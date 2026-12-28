@@ -644,6 +644,7 @@ local function setGroups(groups)
 end
 
 local lost				-- the granted main skill, if the item for it is gone
+-- everything: with the granted skills that do not count, for saving
 local function apply(want, everything)
 	local entry = specFor(want.class, want.ascendancy)
 	local spec = entry.spec
@@ -754,7 +755,7 @@ local function apply(want, everything)
 		if key == mainKey then
 			t_insert(groups, 1, group)
 			lost = nil
-		elseif group.enabled then
+		elseif group.enabled or everything then
 			t_insert(groups, group)
 		end
 	end
@@ -905,7 +906,9 @@ function bf_save(text)
 	local items = build.itemsTab
 	items.itemOrderList = {}
 	local keep = {}
-	for slot in pairs(usedSlots) do keep[slot.selItemId] = items.items[slot.selItemId] end
+	for slot in pairs(usedSlots) do
+		if slot.selItemId then keep[slot.selItemId] = items.items[slot.selItemId] end		-- nil: a rune in the body
+	end
 	local all = items.items
 	items.items = keep
 	for id in pairs(keep) do t_insert(items.itemOrderList, id) end
@@ -967,7 +970,23 @@ local function useAsMain(groups, main, enemy)
 	markGems(list)
 end
 
+-- Only the current passive tree is there. PoB would try to download an older one
+-- and fail, so read those passives as they are today.
+local function onCurrentTree(text)
+	local active, count, old = tonumber(text:match('<Tree%s[^>]-activeSpec="(%d+)"')) or 1, 0, ""
+	text = text:gsub("<Spec%s[^>]*>", function(tag)
+		count = count + 1
+		local version = tag:match('treeVersion="([^"]*)"')
+		if version == latestTreeVersion then return tag end
+		if count == active then old = version or "unknown" end
+		return (tag:gsub('treeVersion="[^"]*"', ""):gsub("^<Spec", '<Spec treeVersion="' .. latestTreeVersion .. '"'))
+	end)
+	return text, old
+end
+
 local function loadForeign(text)
+	local old
+	text, old = onCurrentTree(text)
 	currentGoal = nil
 	launch.promptMsg = nil
 	build.abortSave = true
@@ -992,7 +1011,7 @@ local function loadForeign(text)
 		slot.active = false
 		if build.itemsTab.activeItemSet[slot.slotName] then build.itemsTab.activeItemSet[slot.slotName].active = false end
 	end
-	return foreignGroups(), ignored
+	return foreignGroups(), ignored, old
 end
 
 -- how: the enemy, and behind a "|" the key of the group that counts as main skill
@@ -1020,12 +1039,12 @@ end
 -- The weapons of the main skill become the first set. turn[2] == 1 if it uses the second.
 local function describeGroup(entry, turn)
 	local group = entry.group
-	local odd, gems, supports, count = list(), {}, list(), 0
+	local odd, unknown, gems, supports, count = list(), list(), {}, list(), 0
 	local function strange(why) if not isValueInArray(odd, why) then t_insert(odd, why) end end
 	for _, gem in ipairs(group.gemList) do
 		local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
 		if not effect then
-			strange("a gem Path of Building does not know")
+			if (gem.nameSpec or ""):match("%S") then t_insert(unknown, gem.nameSpec) end
 		elseif gem.enabled then
 			if not effect.support then
 				count = count + 1
@@ -1091,6 +1110,13 @@ local function describeGroup(entry, turn)
 
 	-- the element as PoB saves it, with the weapon sets turned round
 	local copy = copyTable(group, true)
+	-- always written the same way, whoever saved the file
+	copy.label, copy.includeInFullDPS, copy.mainActiveSkillCalcs = group.label or "", group.includeInFullDPS or false, 1
+	copy.mainActiveSkill, copy.gemList = group.mainActiveSkill or 1, {}
+	for i, gem in ipairs(group.gemList) do
+		copy.gemList[i] = copyTable(gem, true)
+		copy.gemList[i].statSet, copy.gemList[i].statSetCalcs = gem.statSet or {}, nil
+	end
 	for set = 1, 3 do copy["set" .. turn[set]] = group["set" .. set] ~= false end
 	copy.slot = group.slot and weaponSetSlotName(group.slot, turn[build.itemsTab.slots[group.slot] and build.itemsTab.slots[group.slot].weaponSet or 1])
 	if group.source and group.source:match("^Item:") then copy.source = "Item" end
@@ -1101,7 +1127,7 @@ local function describeGroup(entry, turn)
 	local node = {}
 	build.skillsTab.Save({ skillSetOrderList = { 1 }, skillSets = { { socketGroupList = { copy } } } }, node)
 	local raw = common.xml.ComposeXML(node[1][1]):gsub("^<%?.-%?>%s*", "")
-	return { key = entry.key, main = entry.main, granted = group.source and true or false, source = copy.source or "", odd = odd, skill = skill,
+	return { key = entry.key, main = entry.main, granted = group.source and true or false, source = copy.source or "", odd = odd, unknown = unknown, skill = skill,
 		supports = supports, raw = raw, dps = entry.dps or 0,
 		always = group.gemList[1] and isPersistent(group.gemList[1].skillId) and group.source ~= "Default Attack" and true or false,
 		changed = (#group.gemList > 1 or group.enabled == false) and true or false, enabled = group.enabled ~= false }
@@ -1135,9 +1161,34 @@ local function describeItem(item)
 		corrupted = item.corrupted and true or false, runes = runes, anoint = anoint, raw = item:BuildRaw() }
 end
 
+-- Items PoB dropped while loading: a base it does not know, or the wrong slot.
+local function unreadItems()
+	local items, names, unread = build.itemsTab, {}, list()
+	for _, section in ipairs(build.xmlSectionList) do
+		for _, node in ipairs(section.elem == "Items" and section or {}) do
+			if node.elem == "Item" then
+				local lines = {}
+				for line in (type(node[1]) == "string" and node[1] or ""):gmatch("[^\n]+") do
+					if #lines < 3 then t_insert(lines, (line:gsub("^%s+", ""):gsub("%s+$", ""))) end
+				end
+				names[node.attrib.id or ""] = (lines[1] or ""):match("^Rarity: [NM]") and lines[2] or table.concat(lines, ", ", 2)
+			elseif node.elem == "ItemSet" and tonumber(node.attrib.id) == items.activeItemSetId then
+				for _, slot in ipairs(node) do
+					local id = slot.elem == "Slot" and slot.attrib.itemId or "0"
+					local there = items.slots[slot.attrib.name or ""]
+					if id ~= "0" and not (there and tostring(there.selItemId) == id) then
+						t_insert(unread, (names[id] or "an item") .. " (" .. (slot.attrib.name or "?") .. ")")
+					end
+				end
+			end
+		end
+	end
+	return unread
+end
+
 function bf_read_xml(text)
 	local ok, result = pcall(function()
-		local groups, ignored = loadForeign(text)
+		local groups, ignored, oldTree = loadForeign(text)
 		local main
 		for _, entry in ipairs(groups) do if entry.main then main = entry end end
 		-- The group that is selected in PoB is not always the one that kills.
@@ -1206,7 +1257,7 @@ function bf_read_xml(text)
 		end
 		return toJson({ class = spec.curClassName, ascendancy = spec.curAscendClassName, level = build.characterLevel, selected = wanted,
 			weaponSet = set, groups = described, nodes = nodes, items = worn, tattoos = tattoos, idleJewels = idle, unknownPassives = unknown,
-			ignored = ignored, sets = m_max(#items.itemSetOrderList, #build.skillsTab.skillSetOrderList, #build.treeTab.specList) })
+			oldTree = oldTree, ignored = ignored, unread = unreadItems(), sets = m_max(#items.itemSetOrderList, #build.skillsTab.skillSetOrderList, #build.treeTab.specList) })
 	end)
 	forget()
 	if not ok then error(result, 0) end

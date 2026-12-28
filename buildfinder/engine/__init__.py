@@ -176,14 +176,21 @@ class Engine:
         text = build_table(self.data, build, goal, CAMPAIGN)
         return to_facts(json.loads(self.worker.ask("measure", text)), build, self.data)
 
+    def _foreign(self, command: str, text: str) -> dict:
+        try:
+            return json.loads(self.worker.ask(command, text, FOREIGN_LIMIT))
+        except EngineError:
+            self.worker.close()                # half of a broken build may still be there, so start afresh
+            raise
+
     def read_xml(self, xml: str) -> dict:
         """What a foreign build consists of, as Path of Building understands it. See importer.py."""
-        return json.loads(self.worker.ask("read_xml", xml, FOREIGN_LIMIT))
+        return self._foreign("read_xml", xml)
 
     def measure_xml(self, xml: str, goal: Goal, skill: str, main: str = "") -> Facts:
         """A foreign build with its own items and tree, but our enemy and settings.
         ``main`` is the key of a gem group from ``read_xml``, "" = the one selected in the file."""
-        raw = json.loads(self.worker.ask("xml", f"{goal.enemy}{f'|{main}' if main else ''}\n{xml}", FOREIGN_LIMIT))
+        raw = self._foreign("xml", f"{goal.enemy}{f'|{main}' if main else ''}\n{xml}")
         from ..model import Group
         return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
 

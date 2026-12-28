@@ -36,14 +36,14 @@ def read(backend: Backend, text: str) -> Imported:
     try:
         found = engine.read_xml(xml)
     except EngineError as error:
-        raise ValueError(f"This build cannot be read. {_short(error)}") from None
+        raise ValueError(f"This build cannot be read. {_short(error)}") from error
     build, notes = convert(data, found)
     main = next(g["key"] for g in found["groups"] if g["main"])
     try:
         ours = judge(engine.measure(build, goal), goal)
         file = judge(engine.measure_xml(xml, goal, build.main.skill, main), goal)
     except EngineError as error:
-        raise ValueError(f"This build cannot be calculated. {_short(error)}") from None
+        raise ValueError(f"This build cannot be calculated. {_short(error)}") from error
     if ours.dps == file.dps == 0:                 # say something about damage that no boss would suffer, too
         dps = _ratio(ours.raw_dps, file.raw_dps)
     else:
@@ -70,9 +70,9 @@ def _open(text: str):
 
 
 def _short(error) -> str:
-    """Lua says where in which file, a player only needs what."""
+    """Players can do something with Path of Building's own messages, but not with those of Lua."""
     first = str(error).strip().split("\n")[0]
-    return re.sub(r"^\S*\.lua:\d+: ", "", first)[:200]
+    return "Path of Building cannot open it." if ".lua:" in first else first[:200].rstrip(".") + "."
 
 
 def _ratio(ours: float, file: float) -> float:
@@ -104,19 +104,19 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
     main = next((g for g in found["groups"] if g["main"] and g["skill"]["name"]), None)
     if main is None:
         raise ValueError("There is no skill gem in this build.")
-    name = main["skill"]["name"]
+    main_name = main["skill"]["name"]
     selected = next((g for g in found["groups"] if g["key"] == found["selected"]), main)
     if main["dps"] <= 0:
         notes.append("None of the skills deals damage that can be calculated.")
     elif selected is not main:
         notes.append(f"{selected['skill']['name'] or 'The selected skill'} is selected in the file but deals no damage. "
-                     f"{name} counts as the main skill instead.")
+                     f"{main_name} counts as the main skill instead.")
     if found["weaponSet"] != 1:
-        notes.append(f"{name} uses weapon set {found['weaponSet']}. It is the first set here, and the first one takes its place.")
+        notes.append(f"{main_name} uses weapon set {found['weaponSet']}. It is the first set here, and the first one takes its place.")
 
     result, off, empty, unsure = [_group(data, main, "main")], 0, 0, set()
     if main["granted"]:
-        notes.append(f"{name} comes with an item or a passive. The skill and its supports stay as they are.")
+        notes.append(f"{main_name} comes with an item or a passive. The skill and its supports stay as they are.")
     buffs = set(data.buffs(found["level"]))
     for g in found["groups"]:
         if g is main or (g["granted"] and not g["changed"]):
@@ -124,19 +124,24 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
         if not g["granted"] and not g["enabled"]:
             off += 1
         elif not g["skill"]["name"]:
-            empty += 1
+            empty += not g["unknown"]
         else:
-            plain = not g["odd"] and not g["granted"]
-            result.append(_group(data, g, "buff" if plain and g["skill"]["name"] in buffs else "kept"))
+            name = g["skill"]["name"]
+            free = name in buffs and not (g["odd"] or g["granted"] or g["skill"]["monster"])
+            # Nobody wants to lose the skill they move with for a bit more damage.
+            result.append(_group(data, g, "buff" if free and "travel" not in data.skills[name].tags else "kept"))
     for g in found["groups"]:
         if g["odd"] and not g["granted"] and g["enabled"] and g["skill"]["name"]:
             notes.append(f"{g['skill']['name']} stays exactly as it is, with its supports: {', '.join(g['odd'])}.")
     for group in result:
         unsure |= {s for s in group.supports if data.supports[s].needs}
+    unknown = sorted({name for g in found["groups"] if g["enabled"] for name in g["unknown"]})
+    if unknown:
+        notes.append(f"Path of Building does not know these gems, they were left out: {', '.join(unknown)}.")
     if off:
-        notes.append(f"{off} switched off gem group{'s' * (off > 1)} left out.")
+        notes.append(f"Left out: {_count(off, 'gem group')} switched off in the file.")
     if empty:
-        notes.append(f"{empty} gem group{'s' * (empty > 1)} without a skill left out.")
+        notes.append(f"Left out: {_count(empty, 'gem group')} without a skill.")
     if unsure:
         notes.append(f"{', '.join(sorted(unsure))}: can stay, but would not be suggested to anyone, "
                      "because Path of Building does not know everything this gem does.")
@@ -175,12 +180,15 @@ def _passives(data: GameData, found: dict, notes: list[str]):
         if n["choice"]:
             choices["attribute" if n["kind"] == "attribute" else "option"][n["id"]] = n["choice"]
     if other_set:
-        notes.append(f"{other_set} passives count only for the other weapon set and were left out.")
+        notes.append(f"Left out: {_count(other_set, 'passive')} for the other weapon set.")
     if found["unknownPassives"]:
-        notes.append(f"{found['unknownPassives']} passives do not exist in this version of the game and were left out.")
+        notes.append(f"Left out: {_count(found['unknownPassives'], 'passive')} that this version of the game does not have.")
     missing = set(CAMPAIGN) - rewards
     if missing:
-        notes.append(f"{len(missing)} rewards of the campaign are missing in the file. They are counted, every character gets them.")
+        notes.append(f"The file lacks {_count(len(missing), 'reward')} of the campaign. Every character gets them, so they count here.")
+    if found["oldTree"]:
+        notes.append(f"The passive tree is from an older version of the game ({found['oldTree'].replace('_', '.')}). "
+                     "The passives count as they are today.")
     _complete_tree(data, found, owned, notes)
     return (frozenset(owned), tuple(sorted(choices["attribute"].items())), tuple(sorted(choices["option"].items())))
 
@@ -189,13 +197,14 @@ def _complete_tree(data: GameData, found: dict, owned: dict[int, dict], notes: l
     """Makes the game data know the passives of this build that the search never offers.
 
     That are those with a condition, like the paths of the Oracle, and those that
-    hang together with the start only because of a jewel. The graph gets just the
-    links that hold this build together, so no path leads on from there."""
+    hang together with the start only because of a jewel. Of the latter the graph
+    gets just the links that hold this build together, no path leads on from there."""
     new = {i: Node(i, n["name"], n["kind"] if n["links"] else "notable", tuple(n["links"]), n["ascendancy"],
                    tuple(n["stats"]), tuple(n["options"]), n["parent"], n["free"])
-           for i, n in owned.items() if i not in data.tree.nodes}
-    tree = TreeGraph({**data.tree.nodes, **new}) if new else data.tree
-    loose = 0
+           for i, n in owned.items() if n["closed"]}
+    tree, loose = data.tree, 0
+    if new or getattr(tree, "bent", False):    # an earlier import must not shape this one
+        tree = TreeGraph({**tree.nodes, **new})
     for start in (data.starts[found["class"]], data.starts[found["ascendancy"]]):
         world = tree.nodes[start].ascendancy
         mine = frozenset(i for i in owned if tree.nodes[i].ascendancy == world)
@@ -205,22 +214,26 @@ def _complete_tree(data: GameData, found: dict, owned: dict[int, dict], notes: l
             continue
         if tree is data.tree:
             tree = TreeGraph(dict(tree.nodes))
-        links = {n: set(tree.links[n]) for n in tree.links}
+        tree.bent = True
         for node in lost:
             hub = owned[node]["hub"] if owned[node]["hub"] in there else start
-            for other in links[node] - lost:
-                links[other].discard(node)
-            links[node] = links[node] & lost | {hub}
-            links[hub].add(node)
-        tree.links = {n: tuple(sorted(near)) for n, near in links.items()}
+            for other in set(tree.links[node]) - lost:
+                tree.links[other] = tuple(n for n in tree.links[other] if n != node)
+            tree.links[node] = tuple(sorted(set(tree.links[node]) & lost | {hub}))
+            tree.links[hub] = tuple(sorted({*tree.links[hub], node}))
         loose += sum(1 for n in lost if owned[n]["links"])
     data.tree = tree
-    if new:
-        notes.append(f"{len(new)} passives have a condition ({', '.join(sorted({n.name for n in new.values()})[:3])}"
-                     f"{', ...' if len({n.name for n in new.values()}) > 3 else ''}). They stay, but more of them are not looked for.")
+    names = sorted({owned[i]["name"] for i in new if not owned[i]["quest"]})
+    if names:
+        notes.append(f"Some passives of this build have a condition ({', '.join(names[:3])}{', ...' * (len(names) > 3)}). "
+                     "They stay, but no others of this kind are looked for.")
     if loose:
-        notes.append(f"{loose} passives are not connected with the start, a jewel or another passive makes that possible. "
-                     "They stay as long as nothing better is found, but no path leads on from them.")
+        notes.append(f"{_count(loose, 'passive')} without a connection to the start: a jewel or another passive allows that. "
+                     "They stay until something better is found, but no path leads on from them.")
+
+
+def _count(number: int, what: str) -> str:
+    return f"{number} {what}{'s' * (number != 1)}"
 
 
 # -- items ------------------------------------------------------------------------
@@ -244,8 +257,10 @@ def _items(data: GameData, found: dict, nodes: frozenset[int], notes: list[str])
         items[tattoo["slot"]] = Item(name, "NORMAL", raw=name)
     if idle_kinds:
         notes.append(f"The {' and '.join(sorted(idle_kinds))} stay in the build. Their effect does not count, it is not there all the time.")
+    if found["unread"]:
+        notes.append(f"Path of Building cannot use these items, they are missing here: {'; '.join(found['unread'])}.")
     if found["idleJewels"]:
-        notes.append(f"{found['idleJewels']} jewel{'s' * (found['idleJewels'] > 1)} in a socket that is not allocated left out.")
+        notes.append(f"Left out: {_count(found['idleJewels'], 'jewel')} in sockets that are not allocated.")
     return tuple(sorted(items.items())), tuple(sorted(jewels.items()))
 
 
