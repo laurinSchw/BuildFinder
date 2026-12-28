@@ -1,4 +1,5 @@
 """The search against an invented game with a known answer and known traps."""
+import hashlib
 import random
 import unittest
 from dataclasses import replace
@@ -10,6 +11,7 @@ from buildfinder.model import Affix, Build, Goal, Group, Item
 from buildfinder.search import buffs, gear, supports, tree
 from buildfinder.search.core import Search
 from buildfinder.search.finder import Effort, Finder
+from buildfinder.search.home import Home
 
 from . import world
 
@@ -89,11 +91,12 @@ class Steps(unittest.TestCase):
     def test_a_passive_that_did_nothing_before_gets_another_chance(self):
         """Mana does nothing without Mana Song. The first look at the tree is remembered,
         and what was worth nothing then was never measured again."""
+        self.search.home = Home(self.data, Goal(), self.bare)
         without = tree.grow(self.search, self.state())
         self.assertFalse(any("mana" in world.EFFECTS[n] for n in without.build.nodes))
         song = self.state(self.bare.with_buffs((Group("Mana Song", role="buff"),)))
         fresh = tree.grow(Search(self.data, self.evaluate, random.Random(0)), song)
-        again = max(tree.grow(self.search, song).score for _ in range(30))
+        again = max(tree.grow(self.search, song).verdict.score for _ in range(30))
         self.assertGreaterEqual(again, 0.99 * fresh.score)
 
     def test_repair_after_losing_twenty_points(self):
@@ -249,6 +252,20 @@ class WholeSearch(unittest.TestCase):
             with self.subTest(seed=seed):
                 _, _, result = self.find(seed)
                 self.assertGreater(result.best.score, by_hand)
+
+    def test_the_same_builds_as_before_there_was_an_optimizer(self):
+        """What was added to improve a player's build must not change an ordinary search. These are
+        the builds of commit c1fb76a. Who changes the search on purpose puts in new ones."""
+        for budget, seed, score, digest in (("any", 2, 30_813_732, "d45fcfffbc62b9ae"),
+                                            ("medium", 1, 12_811_847, "5079fc50f055df6c")):
+            with self.subTest(budget=budget):
+                _, _, result = self.find(seed, effort=Effort(300, 300, 1500, 1), goal=Goal(budget=budget))
+                build = result.best.build
+                worn = [(slot, i.base, i.unique, [a.mod for a in i.affixes], i.runes, i.choices, i.anoint)
+                        for slot, i in build.items]
+                text = repr((build.ascendancy, sorted(build.nodes), build.attributes, build.options, sorted(build.main.supports),
+                             [g.skill for g in build.buffs], worn, [n for n, _ in build.jewels]))
+                self.assertEqual((round(result.best.score), hashlib.sha256(text.encode()).hexdigest()[:16]), (score, digest))
 
     def test_different_seeds_end_at_a_similar_strength(self):
         scores = [self.find(seed, effort=Effort(400, 600, 20_000, 2))[2].best.score for seed in range(4)]

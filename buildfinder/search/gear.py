@@ -61,8 +61,8 @@ def _own(search: Search, state: State, where) -> State:
 
 
 def _anoint_of(search: Search, old: Item | None) -> str:
-    """The anoint that a new amulet can get as well."""
-    data, name = search.data, old.anoint if old else ""
+    """The anoint of the player's amulet that a new one can get as well."""
+    data, name = search.data, old.anoint if old and search.home else ""
     there = name in data.anoints and data.affordable(data.anoint_prices.get(name), search.evaluate.goal)
     return name if there else ""
 
@@ -78,6 +78,8 @@ def _same_anoint(search: Search, state: State, where, old: Item | None) -> State
 def stripped(search: Search, build, where):
     """A plain item in place of the one that is worn, to start over from there. It is of
     a base that can be made, an own item or a unique may be of another."""
+    if not search.home:
+        return build.with_item(where, search.data.plain(build.item(where).base))
     old, bases = build.item(where), [b.name for b in search.data.bases_for(where, build)]
     if old is None or not bases:
         return build

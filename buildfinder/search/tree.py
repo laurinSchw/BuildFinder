@@ -95,10 +95,11 @@ def _attribute(search: Search, build: Build, node: int) -> str:
 def grow(search: Search, state: State, *, ascendancy: bool = False) -> State:
     # target -> last seen gain per point. What an earlier round saw is only a hint,
     # so it counts double: a passive that got better still gets its turn. One that did
-    # nothing does not (mana before there is a buff that uses it), so now and then all
-    # of it is forgotten.
+    # nothing does not (mana before there is a buff that uses it). A search that starts
+    # from a player's build has no other classes to make up for that, so now and then
+    # it forgets all of it.
     worth = search.memo.setdefault("worth", {})
-    if search.rng.random() < FULL_LOOK:
+    if search.home and search.rng.random() < FULL_LOOK:
         worth.clear()
     known = {n: HOPE * v if v > 0 else HOPE_OF_ZERO for n, v in worth.items()}
     if not ascendancy and "jewel" not in search.memo:
