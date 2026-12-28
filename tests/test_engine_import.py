@@ -4,6 +4,7 @@ Skipped when Path of Building is not there.
 """
 import json
 import random
+import re
 import unittest
 import xml.etree.ElementTree as ET
 from dataclasses import replace
@@ -434,7 +435,7 @@ class Trees(Import):
         closed = {n["id"] for n in raw if n["closed"] and not n["ascendancy"]}
         paths = whole.reach(frozenset(), self.data.starts[character])
         way = min((paths[n["id"]] for n in raw if n["id"] in closed and n["id"] in paths
-                   and any("increased Cold Damage" in line or "increased Elemental Damage" in line for line in n["stats"])), key=len)
+                   and any(re.fullmatch(r"\d+% increased (Spell |Elemental )?Damage", line) for line in n["stats"])), key=len)
         done = self.same(self.file(base).nodes(*way))
         self.assertLessEqual(set(way), done.build.nodes)
         self.assertTrue(any("condition" in note for note in done.notes), done.notes)
