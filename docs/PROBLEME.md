@@ -7,7 +7,8 @@
 - **Die neuen Zahlen sind nicht direkt mit den alten Guides vergleichbar.** Die alten nutzten Ringe aus dem Genesis-Baum und Runeforged-Waffen, die hier nicht erlaubt sind.
 - **Überraschende Sieger muss man von Hand prüfen.** Die Suche findet auch die Fehler von Path of Building. Die Tabelle unten wächst deshalb weiter.
 - **Der Vergleich mit einem echten Spieler fehlt.** callyourname lässt sich noch nicht nachrechnen: Sein Schaden kommt aus dem Support Doedre's Undoing, solche Skills kann die Suche noch nicht wählen. Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
-- **Die Preise sind nur ein Anhaltspunkt.** Bei Uniques mit gewürfelten Eigenschaften gilt der Preis des billigsten. Seltene Items und Salbungen haben gar keinen Preis, gute seltene Items können also teurer sein als alle Uniques zusammen.
+- **Die Preise sind nur ein Anhaltspunkt.** Bei Uniques mit gewürfelten Eigenschaften gilt der Preis des billigsten. Seltene Items haben gar keinen Preis, deshalb gibt es für sie nur die Grenze bei den guten Affixen.
+- **poe.ninja bittet Programme um eine Kontaktadresse und um einen eigenen Zwischenspeicher.** Das Programm fragt höchstens einmal am Tag und nennt keinen Kontakt. Wer es an viele Leute weitergibt, sollte das ändern.
 
 ## Annahmen, die das Ergebnis verschieben
 
@@ -15,9 +16,9 @@
 |---|---|---|
 | Radius eines Bosses | 1 m | Bei 0,5 m verlieren Regen-Skills etwa die Hälfte |
 | Rolls auf Items | Mitte | Perfekte Ausrüstung echter Spieler bleibt stärker |
-| Affixe pro Item | 5, nie die beste Stufe ab 4 Stufen, Stiefel immer mit Tempo | Gleich für alle Builds |
+| Affixe pro Item | 5, davon je nach Budget 1 bis 3 gute, nie die beste Stufe ab 3 Stufen, Stiefel immer mit Tempo | Geschätzt. Path of Building kennt keine Wahrscheinlichkeiten für Affixe |
 | Runeforged-Basen und Eigenschaften aus dem Genesis-Baum | nicht erlaubt | Ringe wie im alten Comet-Guide gibt es nicht |
-| Frei gewürfelte Uniques | eine Eigenschaft weniger als möglich | Niemand findet eins, auf dem alles passt |
+| Frei gewürfelte Uniques | mindestens 10 passende Angebote, alle Eigenschaften gleich wahrscheinlich | poe.ninja zählt höchstens 10.000 Angebote, bei sehr häufigen ist die Grenze also etwas streng |
 | Glory und Combo | 1 Einsatz pro 8 oder 4 Sekunden | Geschätzt, nicht gemessen |
 | Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |
 | Effektives Leben über 40.000 | bringt kaum noch Punkte | Sonst sammelt die Suche Ausweichen statt Schaden |
@@ -50,6 +51,7 @@
 | Nach dem Messen eines fremden Builds trug der nächste dessen Ausrüstung | Danach wird alles geleert, Test dazu |
 | Support, der nur allein wirkt, blockierte fünf normale | Mehrere Support-Sets nebeneinander, Vergleich mit vollständiger Suche |
 | Unique, das zwei Passives gleichzeitig braucht, wurde nie gefunden | Passives werden auch paarweise probiert, Test im erfundenen Spiel |
+| Jedes seltene Item hatte fünf Affixe der zweitbesten Stufe, und Megalomaniac genau die zwei besten Passiven. Betraf alle Guides vom 28.12. mittags | Grenzen für gute Affixe und für Angebote, in Suche und Regelprüfung |
 | Zwei oder drei „Legacy of“-Runen in einem Build, das Spiel erlaubt nur eine. Betraf die ersten vier Guides | Runen mit gemeinsamem Limit zählen zusammen, in Suche und Regelprüfung |
 | Zwei Programme schrieben beim ersten Start dieselbe Datei und eins brach ab | Tausch wird wiederholt, Test mit drei Prozessen |
 | Drei verschiedene Two-Stone Rings heißen gleich, das Programm kannte nur einen zufälligen davon | Jede Sorte ist eine eigene Basis, auch bei sieben anderen Namen, Test dazu |

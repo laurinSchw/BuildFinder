@@ -30,18 +30,24 @@ python -m buildfinder measure build.txt
 
 `--classes "Titan,Lich"` sucht nur diese Klassen, `--without "Mageblood"` ohne ein bestimmtes Unique.
 
-## Budget
+## Budget und Grenzen für Ausrüstung
 
-`--budget` legt fest, was ein einzelnes Unique, ein Lineage-Support oder eine Rune höchstens kosten darf:
+`--budget` legt fest, was ein Build kosten darf:
 
-| Stufe | Höchstens pro Item |
-|---|---|
-| `cheap` | 1 Divine |
-| `medium` (voreingestellt) | 10 Divine |
-| `any` | jeder Preis |
-| `none` | keine Uniques, der Rest zu jedem Preis |
+| Stufe | Höchstens pro Unique, Lineage-Support, Rune oder Salbung | Gute Affixe pro seltenem Item |
+|---|---|---|
+| `cheap` | 1 Divine | 1 |
+| `medium` (voreingestellt) | 10 Divine | 2 |
+| `high` | 100 Divine | 3 |
+| `none` | wie `medium`, aber ohne Uniques | 2 |
 
-Die Preise kommen von poe.ninja (aktuelle Softcore-Liga) und werden höchstens einmal am Tag geholt. Ohne Internet gelten die letzten weiter. Was dort keinen Preis hat, ist mit `cheap` und `medium` nicht erlaubt. Der Guide nennt die Preise mit Datum und für jedes Unique über 1 Divine eine günstige Alternative.
+Diese Grenzen gelten in jeder Stufe:
+
+- **Zu selten:** Ein Unique braucht mindestens 50 Angebote. Bei gewürfelten Eigenschaften müssen rechnerisch mindestens 10 davon genau die gewünschten haben. Ein Megalomaniac mit einem bestimmten Passiv geht also, mit zwei bestimmten nicht.
+- **Seltene Items:** höchstens fünf nützliche Affixe mit mittleren Werten, nie die beste Stufe. Als gut zählen die zweit- und drittbeste Stufe, der Rest ist ab der viertbesten. Hat ein Affix weniger als sechs Stufen, zählt nur die zweitbeste als gut.
+- **Ohne Preis:** Was auf poe.ninja keinen Preis hat, ist nicht erlaubt.
+
+Die Preise gelten für die aktuelle Softcore-Liga und werden höchstens einmal am Tag geholt. Ohne Internet gelten die letzten weiter. Der Guide nennt sie mit Datum und für jedes Unique über 1 Divine eine günstige Alternative.
 
 ## Testen
 
