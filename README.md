@@ -72,6 +72,8 @@ The page only works on your own PC, nobody else on the network can open it.
 
 Every search also gets its own folder in `guides`, with the whole guide as `guide.md`.
 
+You can look at finished guides for four skills in [docs/guides](docs/guides).
+
 ### Options
 
 | Option | What it does |
