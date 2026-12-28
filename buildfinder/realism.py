@@ -211,8 +211,8 @@ def misses(facts: Facts, ehp: float, goal: Goal) -> tuple[str, ...]:
              for name, r in zip(("fire", "cold", "lightning"), facts.resists) if r < goal.must_resist]
     if not facts.chaos_immune and facts.chaos_resist < goal.min_chaos_resist:
         found.append(f"{facts.chaos_resist:.0f}% chaos resistance instead of {goal.min_chaos_resist}%")
-    if ehp < goal.min_ehp:
-        found.append(f"{ehp:,.0f} effective HP instead of {goal.min_ehp:,}")
+    if ehp < 0.99 * goal.min_ehp:           # a few points less are no reason to complain
+        found.append(f"{ehp:,.0f} effective HP instead of {goal.min_ehp:,.0f}")
     return tuple(found)
 
 
