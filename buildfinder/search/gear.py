@@ -83,7 +83,7 @@ def stripped(search: Search, build, where):
     old, bases = build.item(where), [b.name for b in search.data.bases_for(where, build)]
     if old is None or not bases:
         return build
-    new = search.data.plain(old.base if old.base in bases else bases[0])
+    new = search.data.plain(old.base if old.base in bases else bases[0], search.item_level(build))
     return place(search, build, where, replace(new, anoint=_anoint_of(search, old)))
 
 
@@ -92,7 +92,8 @@ def craft(search: Search, state: State, where, only=None) -> State:
     bases = [b for b in data.bases_for(slot_name(where), state.build) if not only or b.name in only]
     if not bases:
         return state
-    plain = [(b, place(search, state.build, where, data.plain(b.name))) for b in bases]
+    level = search.item_level(state.build)
+    plain = [(b, place(search, state.build, where, data.plain(b.name, level))) for b in bases]
     rated = sorted(zip(search.states([b for _, b in plain]), plain),
                    key=lambda r: (-r[0].score, r[1][0].name))
     best = state
@@ -176,7 +177,7 @@ def _exchange(search: Search, state: State, where, mods, queue) -> State:
     while True:
         item = worn(state.build, where)
         ideas = []
-        fixed = data.plain(item.base).affixes
+        fixed = data.plain(item.base, search.item_level(state.build)).affixes
         ideas += [place(search, state.build, where, i)
                   for i in _other_tiers(search, item, mods, fixed, state.build.level)]
         for old in item.affixes:
@@ -221,8 +222,7 @@ def runes(search: Search, state: State, where) -> State:
     data = search.data
     if item is None or mirrored(item):
         return state
-    # Ordinary searches do not look at the level of a rune yet, see docs/TODO.md.
-    choices = data.runes_for(item.base, search.evaluate.goal, state.build.level if search.home else 100)
+    choices = data.runes_for(item.base, search.evaluate.goal, search.item_level(state.build))
     sockets = _sockets(search, item)
     if not choices or not sockets:
         return state

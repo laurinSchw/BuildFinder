@@ -388,10 +388,10 @@ class GameData:
             result.append(unique)
         return result
 
-    def plain(self, base: str) -> Item:
+    def plain(self, base: str, level: int = 100) -> Item:
         """An item before the search picks its affixes, with those nobody goes without."""
         wanted = [group for slot, group in self.rules.must_have if slot == self.bases[base].slot]
-        mods = [m for m in self.rollable(base, 100).values() if m.group in wanted]
+        mods = [m for m in self.rollable(base, level).values() if m.group in wanted]
         return Item(base, affixes=tuple(self.affix(m) for m in mods[:1]))
 
     def affix(self, mod: Mod) -> Affix:

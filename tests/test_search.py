@@ -230,6 +230,15 @@ class Steps(unittest.TestCase):
         yours = self.bare.with_item("Weapon 1", Item("Ash Wand", runes=("Gold",), raw="Rarity: RARE\nOld Song\nAsh Wand\nSockets: S"))
         self.assertFalse([p for p in check(self.data, yours, Goal(), yours) if "level" in p], "the player has it already")
 
+    def test_boots_of_a_low_level_player_get_an_affix_that_can_be_worn(self):
+        self.data.rules = replace(self.data.rules, must_have=(("Boots", "Life"),))
+        low = Build("Mage", "Seer", 40, self.bare.groups, items=self.bare.items)
+        self.search.home = Home(self.data, Goal(), low)
+        for made in (gear.craft(self.search, self.state(low), "Boots").build,
+                     gear.stripped(self.search, low.with_item("Boots", self.data.plain("Shoes")), "Boots")):
+            self.assertIn("Life2", [a.mod for a in made.item("Boots").affixes])
+            self.assertEqual(check(self.data, made, Goal(), low), [])
+
     def test_different_runes_can_share_one_limit(self):
         self.data.rune_limits.update(Iron=("one of these", 1), Mind=("one of these", 1))
         build = self.bare.with_item("Helmet", Item("Cap", runes=("Mind",)))
