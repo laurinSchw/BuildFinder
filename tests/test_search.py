@@ -285,12 +285,10 @@ class WholeSearch(unittest.TestCase):
         """What a socket is worth is measured without the way to it. Out of budget right then,
         that build must not be what is kept."""
         data = world.make_data()
-        finder = Finder(data, Evaluator([world.ToyEngine(data)], Goal()), "Bolt", 60)
-        state = finder.search.state(world.fit_by_hand())
-        for budget in range(1, 40, 3):
-            search = finder.search.with_budget(budget)
-            search.memo = {}
-            kept = finder._within(search, state, lambda s, st: tree.grow(s, st))
+        for budget in range(1, 20):
+            finder = Finder(data, Evaluator([world.ToyEngine(data)], Goal()), "Bolt", 60)
+            state = finder.search.state(world.fit_by_hand().with_nodes(range(100, 104)))
+            kept = finder._within(finder.search.with_budget(budget), state, tree.grow)
             self.assertTrue(data.tree.is_connected(data.split(kept.build)[0], 1), budget)
 
     def test_result_is_measured_fresh_with_the_same_score(self):
