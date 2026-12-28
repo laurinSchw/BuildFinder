@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 
 from ..evaluator import Evaluator
 from ..gamedata import GameData, Plan
-from ..model import Build
+from ..model import Build, Goal
+from ..realism import Verdict
 from . import buffs, changes
 from .core import Search, State, Stop
 from .finder import Arm, Finder, describe
@@ -18,8 +19,8 @@ from .home import WORTH, Home
 
 EFFORTS = {"quick": 60_000, "normal": 200_000, "deep": 600_000}      # measured builds
 WALK = 100_000      # of them for one walk
+FALL = 0.05         # a step after which damage or effective HP is lower by more trades one for the other
 PART = 0.03         # a part of the passives that brings less is no step of its own, all of them together are
-PAIRS = 10          # pairs of changes that get a closer look, the best first
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,8 @@ def improve(data: GameData, evaluate: Evaluator, build: Build, *, effort: str | 
     finder = Finder(data, evaluate, build.main.skill, build.level, ascendancies=[build.ascendancy],
                     seed=seed, log=log, stopped=stopped)
     finder.search.home = home
+    if unseen := home.lock_unseen(evaluate):
+        finder.search.say(f"not counted by Path of Building, so it stays: {', '.join(unseen)}")
     aim, complete = _search(finder, home, start, EFFORTS.get(effort, effort))
     finder.search.say(f"found {describe(aim)}, looking for the best order")
     steps = _Route(evaluate, home, aim.build).steps(start)
@@ -117,10 +120,17 @@ class _Route:
 
     def _pays(self, now: State, after: State | None) -> bool:
         """Clearly better, and nothing in it that the player cannot use for want of attributes."""
-        if after is None or after.score <= 0 or after.score < now.score * (1 + WORTH):
+        if after is None or after.score <= 0 or after.score < now.score * (1 + WORTH) or not self._shows(now, after):
             return False
         have = now.verdict.facts.missing_attributes
         return after.verdict.facts.missing_attributes <= max(have, self.missing) + 0.5
+
+    def _shows(self, now: State, after: State) -> bool:
+        """More damage or effective HP, or something repaired. One more percent of a
+        resistance that was high enough is more score, but nobody would pay for it."""
+        old, new = now.verdict, after.verdict
+        return (now.score <= 0 or new.dps >= old.dps * (1 + WORTH) or new.ehp >= old.ehp * (1 + WORTH)
+                or bool(_too_low(old, self.home.goal) - _too_low(new, self.home.goal)))
 
     def _rated(self, now: State, ways) -> list[tuple[State, changes.Change]]:
         """Those that pay off, the best first."""
@@ -131,20 +141,16 @@ class _Route:
         ways = self._ways(now.build)
         rated = self._rated(now, ways)
         split = {w.kind for w in ways if w.whole}
-        strong = {w.kind for s, w in rated if not w.whole and s.score >= now.score * (1 + PART)}
-        for state, way in rated:
-            if way.kind not in split or way.whole != (way.kind in strong):
-                return state
-        if rated:
-            return rated[0][0]
-        pairs = [w for first in ways for w in self._ways(first.build)]
-        for pair, _ in self._rated(now, pairs)[:PAIRS]:
-            if needed := self._needed(now, pair):
-                return needed
-        return self._many(now)
+        for group in ([r for r in rated if not _trades(now, r[0])], rated):     # first what costs nothing
+            strong = {w.kind for s, w in group if not w.whole and s.score >= now.score * (1 + PART)}
+            for state, way in group:
+                if way.kind not in split or way.whole != (way.kind in strong):
+                    return state
+        return rated[0][0] if rated else self._together(now)
 
-    def _many(self, now: State) -> State | None:
-        """Change after change, even if it gets worse on the way, until all of it pays off."""
+    def _together(self, now: State) -> State | None:
+        """No single change pays off. One after the other, even if it gets worse on the
+        way, until they do. Those that turn out to have no part in it are left out again."""
         build = now.build
         while ways := self._ways(build):
             after = max(self._measure(w.build for w in ways), key=lambda s: self.home.hope(s.verdict))
@@ -159,3 +165,19 @@ class _Route:
         less = changes.back(search, search.state(after.build))
         less = State(less.build, less.verdict)
         return less if self._pays(now, less) else None
+
+
+def _trades(now: State, after: State) -> bool:
+    """Gives up damage for effective HP or the other way round. The numbers of a build
+    that breaks a rule are not real, so there is nothing to give up."""
+    old, new = now.verdict, after.verdict
+    return now.score > 0 and (new.dps < old.dps * (1 - FALL) or new.ehp < old.ehp * (1 - FALL))
+
+
+def _too_low(verdict: Verdict, goal: Goal) -> set[str]:
+    """Which minimum values a build misses. Items and gems without their attributes do not work at all."""
+    facts = verdict.facts
+    low = {name for name, r in zip(("fire", "cold", "lightning"), facts.resists) if r < goal.must_resist}
+    return low | {name for name, missed in (
+        ("chaos", not facts.chaos_immune and facts.chaos_resist < goal.min_chaos_resist),
+        ("ehp", verdict.ehp < goal.min_ehp), ("attributes", facts.missing_attributes > 0)) if missed}

@@ -6,8 +6,10 @@ has, and a reason not to change what is good enough: every change is work.
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
+from dataclasses import asdict, is_dataclass, replace
 
 from ..gamedata import GameData
 from ..model import Build, Goal, Item, SLOTS
@@ -38,6 +40,19 @@ def same_item(one: Item | None, other: Item | None) -> bool:
         return one is other
     return (one.raw, one.base, one.rarity, one.unique, one.affixes, one.choices) \
         == (other.raw, other.base, other.rarity, other.unique, other.affixes, other.choices)
+
+
+def _same(one, other) -> bool:
+    """The same measurement in every number, whatever the order it was added up in."""
+    if is_dataclass(one):
+        one, other = asdict(one), asdict(other)
+    if isinstance(one, dict):
+        return one.keys() == other.keys() and all(_same(v, other[k]) for k, v in one.items())
+    if isinstance(one, (list, tuple)):
+        return len(one) == len(other) and all(map(_same, one, other))
+    if isinstance(one, float) or isinstance(other, float):
+        return one == other or math.isclose(one, other, rel_tol=1e-9, abs_tol=1e-9)
+    return one == other
 
 
 def loose(build: Build) -> list:
@@ -117,7 +132,8 @@ class Home:
         for kind, used in limits.items():
             found |= {(kind, name, count) for (name, limit), count in Counter(used).items() if count > limit}
         yours = Counter(i.raw for _, i in self.build.all_items())
-        found |= {("own", raw, count) for raw, count in Counter(i.raw for i in items if i.raw).items() if count > yours[raw]}
+        worn = Counter(i.raw for i in items if i.raw)
+        found |= {("own", raw, count) for raw, count in worn.items() if count > yours[raw]}
         return frozenset(found)
 
     def allows(self, build: Build) -> bool:
@@ -144,6 +160,27 @@ class Home:
         # a jewel allows passives without a connection, and we do not know which one
         slots |= {n for n, i in build.jewels if self.stray(build) or LOOSE.search(i.raw)}
         return Locks(nodes=frozenset(nodes | {s for s in slots if isinstance(s, int)}), slots=frozenset(slots))
+
+    def lock_unseen(self, evaluate) -> list[str]:
+        """Locks what the calculator does not count, and names it. An ascendancy notable, a
+        keystone or an own unique that changes nothing at all when it is taken out does
+        something in the game that we do not see, so giving it up only looks free."""
+        build, tree, without = self.build, self.data.tree, {}
+        for node in sorted(build.nodes - self.locks.nodes):
+            info = tree.nodes[node]
+            if info.kind == "keystone" or (info.ascendancy and info.kind == "notable"):
+                without[node, info.name] = build.with_nodes(build.nodes - {node})
+        for where, item in (*build.items, *build.jewels):
+            jewel = where in self.jewels
+            if item.own and item.unique and where not in self.locks.slots and (jewel or where in SLOTS):
+                take_off = build.with_jewel if jewel else build.with_item
+                without[where, item.unique] = take_off(where, None)
+        now, *others = evaluate.many([build, *without.values()])
+        unseen = [what for what, verdict in zip(without, others) if _same(now.facts, verdict.facts)]
+        places = {where for where, _ in unseen}
+        self.locks = replace(self.locks, nodes=self.locks.nodes | {p for p in places if isinstance(p, int)},
+                             slots=self.locks.slots | {p for p in places if p in SLOTS or p in self.jewels})
+        return [name for _, name in unseen]
 
     def stray(self, build: Build) -> frozenset[int]:
         """Passives that do not hang on the start."""

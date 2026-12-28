@@ -281,6 +281,16 @@ class WholeSearch(unittest.TestCase):
         self.assertEqual(first.best.build, second.best.build)
         self.assertEqual(first.measured, second.measured)
 
+    def test_a_mere_look_is_never_the_result(self):
+        """What a socket is worth is measured without the way to it. Out of budget right then,
+        that build must not be what is kept."""
+        data = world.make_data()
+        for budget in range(1, 20):
+            finder = Finder(data, Evaluator([world.ToyEngine(data)], Goal()), "Bolt", 60)
+            state = finder.search.state(world.fit_by_hand().with_nodes(range(100, 104)))
+            kept = finder._within(finder.search.with_budget(budget), state, tree.grow)
+            self.assertTrue(data.tree.is_connected(data.split(kept.build)[0], 1), budget)
+
     def test_result_is_measured_fresh_with_the_same_score(self):
         _, evaluate, result = self.find(effort=Effort(200, 200, 800, 1))
         self.assertEqual(evaluate.fresh(result.best.build).score, result.best.score)
