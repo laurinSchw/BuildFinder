@@ -45,11 +45,20 @@ class _Rater:
         return sorted(rated, key=lambda r: -r[0])      # stable, so repeatable
 
 
+def offered(search: Search, build, index: int) -> list[str]:
+    """What anybody can get, and what the player has in this gem already."""
+    group = build.groups[index]
+    names = search.data.supports_for(group.skill, build.level, search.evaluate.goal)
+    yours = search.home.build.main.supports if search.home and index == 0 else ()
+    return names + [n for n in yours if n not in names]
+
+
 def optimise(search: Search, state: State, index: int = 0, *, quick: bool = False) -> State:
     group = state.build.groups[index]
+    if group.raw:                       # loaded as it is, its supports are not ours to choose
+        return state
     locked = tuple(s for s in group.supports if s in search.locks.supports)
-    names = [n for n in search.data.supports_for(group.skill, state.build.level, search.evaluate.goal)
-             if n not in locked]
+    names = [n for n in offered(search, state.build, index) if n not in locked]
     if not names:
         return state
     if not quick:
@@ -109,7 +118,7 @@ def _swap(search: Search, state: State, index: int, locked) -> State:
     while True:
         build, group = state.build, state.build.groups[index]
         have = group.supports
-        names = [n for n in search.data.supports_for(group.skill, build.level, search.evaluate.goal) if n not in have]
+        names = [n for n in offered(search, build, index) if n not in have]
         names = search.shortlist(("supports", group.skill), names, 30, 10)
         ideas = [have + (n,) for n in names]
         for old in have:

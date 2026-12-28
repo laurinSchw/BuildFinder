@@ -19,8 +19,9 @@ from dataclasses import dataclass, field, replace
 from ..evaluator import Evaluator
 from ..gamedata import GameData, Plan
 from ..model import Build, Group
-from . import buffs, gear, supports, tree
+from . import buffs, changes, gear, supports, tree
 from .core import MIN_GAIN, Locks, Search, State, Stop, better, gain
+from .home import loose
 
 
 WANDER = 0.06        # how much weaker a build may be to go on from it, at the start
@@ -168,8 +169,9 @@ class Finder:
         try:
             new = step(watched, state)
             return new if better(new, state) or walk else state
-        except Stop:
+        except Stop as stop:
             if search.stopped and search.stopped():
+                stop.best = best[0]
                 raise
             return best[0]
 
@@ -254,9 +256,10 @@ class Finder:
 
     def tidy(self, state: State) -> State:
         """Leave out buffs and supports that stopped doing anything on the way."""
-        for part in [g.skill for g in state.build.buffs] + list(state.build.main.supports):
+        main = state.build.main
+        for part in [g.skill for g in loose(state.build)] + ([] if main.raw else list(main.supports)):
             build = state.build
-            less = build.with_buffs(g for g in build.buffs if g.skill != part).with_main(
+            less = buffs.with_only(build, {g.skill for g in loose(build)} - {part}).with_main(
                 build.main.with_supports(s for s in build.main.supports if s != part))
             new = State(less, self.evaluate(less))
             if new.score >= state.score * (1 - MIN_GAIN):
@@ -303,13 +306,13 @@ class _Watched(Search):
 
     def __init__(self, search: Search, best: list[State]):
         super().__init__(search.data, search.evaluate, search.rng, search.budget,
-                         search.log, search.stopped, search.locks, search.memo)
+                         search.log, search.stopped, search.locks, search.memo, search.home)
         self._best = best
 
     def states(self, builds):
         states = super().states(builds)
         for state in states:
-            if better(state, self._best[0]) and self._keeps_locks(state.build):
+            if better(state, self._best[0]) and self._keeps_locks(state.build) and tree.legal(self, state.build):
                 self._best[0] = state
         return states
 
@@ -342,6 +345,8 @@ class Moves:
             "force buff": self.force_buff,
             "force plan": self.force_plan,
         }
+        if search.home:
+            self.all["back to your own"] = changes.back
         self.paid = {name: 0.0 for name in self.all}
         self.cost = {name: 1.0 for name in self.all}
         self.tries = {name: 0 for name in self.all}
@@ -375,7 +380,7 @@ class Moves:
         spots = self.rng.sample(spots, min(3, len(spots)))
         build = state.build
         for where in spots:
-            build = build.with_item(where, self.data.plain(build.item(where).base))
+            build = gear.stripped(search, build, where)
         now = search.state(build)
         for where in spots * 2:
             now = gear.fit(search, now, where)
@@ -383,6 +388,8 @@ class Moves:
 
     def other_weapon(self, search: Search, state: State) -> State:
         """A staff instead of wand and focus means giving up two items at once."""
+        if "Weapon 1" in search.locks.slots:
+            return state
         now = state.build.item("Weapon 1")
         kind = self.data.bases[now.base].weapon if now else ""
         bases = self.data.bases_for("Weapon 1", state.build)
@@ -440,8 +447,10 @@ class Moves:
 
     def force_unique(self, search: Search, state: State) -> State:
         """A unique can be worthless alone and carry a build made around it."""
-        spots = gear.places(search, state.build)
+        spots = [p for p in gear.places(search, state.build) if p not in search.locks.slots]
         where = self._next("unique slot", self.rng.sample(spots, len(spots)))
+        if where is None:
+            return state
         _, ranked = gear.uniques(search, state, where)
         item = self._next(f"unique {where}", [i for value, i in ranked if value > -3])
         if item is None:
@@ -463,13 +472,12 @@ class Moves:
                             nodes=frozenset({node}))
 
     def force_buff(self, search: Search, state: State) -> State:
-        taken = {g.skill for g in state.build.groups}
-        names = search.data.buffs(state.build.level, taken)
+        names = buffs.offered(search, state.build)
         name = self._next("buff", self.rng.sample(names, len(names)))
         if name is None:
             return state
-        ideas = [state.build.with_buffs(state.build.buffs + (Group(name, role="buff"),)),
-                 state.build.with_buffs((Group(name, role="buff"),))]
+        new = buffs.group(search, name)
+        ideas = [state.build.with_buffs(state.build.buffs + (new,)), buffs.with_only(state.build, (), (new,))]
         forced = max(search.states(ideas), key=lambda s: s.score)
         return self._forced(search, forced.build, state, search.data.skills[name].text,
                             skills=frozenset({name}))
@@ -483,9 +491,10 @@ class Moves:
         build = tree.force(search, state.build, nodes) if nodes else state.build
         if build is None:
             return state
-        rest = tuple(g for g in build.buffs if g.skill not in plan.buffs)
-        wanted = tuple(Group(b, role="buff") for b in plan.buffs)
-        ideas = [build.with_buffs(wanted + rest[:n]) for n in range(len(rest) + 1)]
+        have = {g.skill for g in build.groups}
+        rest = [g.skill for g in loose(build) if g.skill not in plan.buffs]
+        wanted = [buffs.group(search, b) for b in plan.buffs if b not in have]
+        ideas = [buffs.with_only(build, {*plan.buffs, *rest[:n]}, wanted) for n in range(len(rest) + 1)]
         forced = max(search.states(ideas), key=lambda s: s.score)
         return self._forced(search, forced.build, state, "", nodes=frozenset(nodes),
                             skills=frozenset(plan.buffs))

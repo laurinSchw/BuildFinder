@@ -1,9 +1,24 @@
-"""Makes a given build better and says which changes are worth it, best first."""
+"""Makes a given build better and says which changes are worth it, best first.
+
+The same steps as for a new build, only that the search starts from the player's
+and sees every change at a price (home.py). What comes out is then split into
+changes, and those are put in the order in which they pay off.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .core import State
+from ..evaluator import Evaluator
+from ..gamedata import GameData, Plan
+from ..model import Build
+from . import buffs, changes
+from .core import Search, State, Stop
+from .finder import Arm, Finder, describe
+from .home import WORTH, Home
+
+EFFORTS = {"quick": 60_000, "normal": 200_000, "deep": 600_000}      # measured builds
+WALK = 100_000      # of them for one walk
+PAIRS = 10          # pairs of changes that get a closer look, the best first
 
 
 @dataclass(frozen=True)
@@ -14,6 +29,7 @@ class Step:
     where: str                  # slot, socket or skill it is about, "" for the tree
     before: State
     after: State
+    also: tuple[tuple[str, str], ...] = ()      # (kind, where) of what has to change at the same time
 
 
 @dataclass
@@ -26,3 +42,112 @@ class Improvement:
     @property
     def best(self) -> State:
         return self.steps[-1].after if self.steps else self.start
+
+
+def improve(data: GameData, evaluate: Evaluator, build: Build, *, effort: str | int = "normal", seed: int = 0,
+            log=None, stopped=None) -> Improvement:
+    """Class, ascendancy, level and main skill stay. ``effort`` is one of EFFORTS or a number of builds."""
+    began = evaluate.measured
+    start = State(build, evaluate(build))
+    home = Home(data, evaluate.goal, build)
+    finder = Finder(data, evaluate, build.main.skill, build.level, ascendancies=[build.ascendancy],
+                    seed=seed, log=log, stopped=stopped)
+    finder.search.home = home
+    aim, complete = _search(finder, home, start, EFFORTS.get(effort, effort))
+    finder.search.say(f"found {describe(State(aim.build, aim.verdict))}, looking for the best order")
+    steps = _Route(evaluate, home, aim.build).steps(start)
+    return Improvement(start, steps, evaluate.measured - began, complete)
+
+
+def _search(finder: Finder, home: Home, start: State, effort: int) -> tuple[State, bool]:
+    """Several walks, each from the player's build and with other luck: one alone can end
+    at a build that no single step makes better. Over when two in a row found nothing new."""
+    best, end, idle = start, finder.evaluate.measured + effort, 0
+    planned = max(1, round(effort / WALK))
+    while idle < 2 and (left := end - finder.evaluate.measured) > effort / 20:
+        arm = Arm(start.build.ascendancy, Plan("your build"), start, home.locks)
+        try:
+            _walk(finder, home, arm, left // planned)
+        except Stop as stop:
+            return max((s for s in (best, arm.state, stop.best) if s), key=lambda s: s.score), False
+        planned = max(1, planned - 1)
+        idle = 0 if arm.state.score > best.score * (1 + WORTH) else idle + 1
+        best = max(best, arm.state, key=lambda s: s.score)
+    return best, True
+
+
+def _walk(finder: Finder, home: Home, arm: Arm, effort: int) -> None:
+    end = finder.evaluate.measured + effort
+
+    def run(step, budget: int) -> None:
+        arm.state = finder._within(finder._for(arm, budget), arm.state, step)
+        home.mending = arm.state.verdict.score <= 0
+
+    home.mending = arm.state.verdict.score <= 0
+    arm.state = finder.search.state(arm.state.build)
+    if home.mending:
+        run(buffs.optimise, effort // 4)
+    run(finder.settle, effort // 2)
+    finder.improve(arm, max(0, end - finder.evaluate.measured))
+    run(changes.back, effort // 4)
+
+
+class _Route:
+    """Puts the changes between two builds in order."""
+
+    def __init__(self, evaluate: Evaluator, home: Home, aim: Build):
+        self.evaluate, self.home, self.aim = evaluate, home, aim
+        self.missing = evaluate(aim).facts.missing_attributes
+
+    def steps(self, now: State) -> list[Step]:
+        found = []
+        while after := self._next(now):
+            (kind, where), *also = changes.parts(self.home, now.build, after.build)
+            found.append(Step(kind, where, now, after, tuple(also)))
+            now = after
+        return found
+
+    def _measure(self, builds) -> list[State]:
+        builds = list(builds)
+        return [State(b, v) for b, v in zip(builds, self.evaluate.many(builds))]
+
+    def _ways(self, build: Build) -> list[changes.Change]:
+        return changes.between(self.home, self._measure, build, self.aim)
+
+    def _pays(self, now: State, after: State | None) -> bool:
+        """Clearly better, and nothing in it that the player cannot use for want of attributes."""
+        if after is None or after.score <= 0 or after.score < now.score * (1 + WORTH):
+            return False
+        have = now.verdict.facts.missing_attributes
+        return after.verdict.facts.missing_attributes <= max(have, self.missing) + 0.5
+
+    def _best(self, now: State, builds) -> list[State]:
+        return sorted((s for s in self._measure(builds) if self._pays(now, s)), key=lambda s: -s.score)
+
+    def _next(self, now: State) -> State | None:
+        ways = self._ways(now.build)
+        for whole in (False, True):             # the passives in parts, if the parts are worth it
+            if best := self._best(now, [w.build for w in ways if w.whole == whole]):
+                return best[0]
+        pairs = [w.build for first in ways for w in self._ways(first.build)]
+        for pair in self._best(now, pairs)[:PAIRS]:
+            if needed := self._needed(now, pair):
+                return needed
+        return self._many(now)
+
+    def _many(self, now: State) -> State | None:
+        """Change after change, even if it gets worse on the way, until all of it pays off."""
+        build = now.build
+        while ways := self._ways(build):
+            after = max(self._measure(w.build for w in ways), key=lambda s: self.home.hope(s.verdict))
+            if self._pays(now, after) and (needed := self._needed(now, after)):
+                return needed
+            build = after.build
+        return None
+
+    def _needed(self, now: State, after: State) -> State | None:
+        """Without the changes that have no part in it, or nothing if none is worth it."""
+        search = Search(self.home.data, self.evaluate, home=Home(self.home.data, self.home.goal, now.build))
+        less = changes.back(search, search.state(after.build))
+        less = State(less.build, less.verdict)
+        return less if self._pays(now, less) else None
