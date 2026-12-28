@@ -2,49 +2,27 @@
 import http.client
 import json
 import os
-import sys
 import tempfile
 import threading
-import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import buildfinder
 from buildfinder import jobs, pobcode, server
 
 TOY = {"BUILDFINDER_BACKEND": "tests.world:backend", "BUILDFINDER_WORKERS": "1"}
 STEPS = [{"kind": "item", "where": "Belt", "title": "Belt: wear Rich Belt", "out": ["Sash"], "in": ["Rich Belt"],
           "before": {"dps": 100, "ehp": 900, "score": 3000}, "after": {"dps": 150, "ehp": 900, "score": 4500}}]
 
-
-def stand_in():
-    """Only what the page needs of buildfinder/improving.py, so that nothing is measured here."""
-    class Request:
-        @staticmethod
-        def parse(raw):
-            pobcode.parse(pobcode.decode(raw["code"]))
-            return {"kind": "improve", "skill": "Bolt", "level": 60, **raw}
-
-    def create(root, request):
-        folder = root / "my-bolt-60-1"
-        folder.mkdir()
-        jobs.write_json(folder / "request.json", request)
-        jobs.set_state(folder, "waiting")
-        return folder.name
-
-    module = types.ModuleType("buildfinder.improving")
-    module.Request, module.create = Request, create
-    return module
+CODE = pobcode.encode('<PathOfBuilding2><Build level="60"/><Skills><SkillSet><Skill><Gem nameSpec="Bolt"/></Skill>'
+                      "</SkillSet></Skills></PathOfBuilding2>")
 
 
 class Improve(unittest.TestCase):
     def setUp(self):
-        module = stand_in()
-        for patch in (mock.patch.dict(os.environ, TOY), mock.patch.dict(sys.modules, {module.__name__: module}),
-                      mock.patch.object(buildfinder, "improving", module, create=True)):
-            patch.start()
-            self.addCleanup(patch.stop)
+        patch = mock.patch.dict(os.environ, TOY)
+        patch.start()
+        self.addCleanup(patch.stop)
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -67,18 +45,22 @@ class Improve(unittest.TestCase):
         return reply.status, json.loads(text)
 
     def test_a_build_goes_in_and_its_steps_come_out(self):
-        body = {"code": pobcode.encode("<PathOfBuilding2/>"), "effort": "quick", "budget": "cheap", "enemy": "Uber"}
-        status, made = self.call("POST", "/api/improve", body)
+        asked = {"effort": "quick", "budget": "cheap", "enemy": "Uber"}
+        status, made = self.call("POST", "/api/improve", {"code": CODE, **asked})
         self.assertEqual(status, 201)
         job = made["id"]
         info = self.call("GET", "/api/jobs")[1][0]
-        self.assertEqual((info["id"], info["state"], info["request"]), (job, "waiting", {
-            "kind": "improve", "skill": "Bolt", "level": 60, **body}))
+        self.assertEqual((info["id"], info["state"]), (job, "waiting"))
+        self.assertLessEqual({"kind": "improve", "skill": "Bolt", "level": 60, **asked}.items(), info["request"].items())
+        self.assertNotIn("code", info["request"], "the page asks for this list every two seconds")
         self.assertEqual(self.call("GET", f"/api/jobs/{job}/steps")[0], 404, "not finished yet")
-        jobs.write_json(self.root / job / "steps.json", STEPS)
+        for name, value in (("steps", STEPS), ("start", {"nodes": [1, 2, 3]}), ("build", {"nodes": [2, 3, 4, 5]})):
+            jobs.write_json(self.root / job / f"{name}.json", value)
         (self.root / job / "guide.md").write_text("# Bolt\n", encoding="utf-8")
         jobs.set_state(self.root / job, "done", dps=150, ehp=900, start_dps=100, start_ehp=900)
-        self.assertEqual(self.call("GET", f"/api/jobs/{job}/steps"), (200, STEPS))
+        self.assertEqual(self.call("GET", f"/api/jobs/{job}/steps"), (200, {
+            "steps": STEPS, "come": [4, 5], "go": [1],
+            "wanted": {"fire": 75, "cold": 75, "lightning": 75, "chaos": 0}}), "level 60 needs no chaos resistance")
         info = self.call("GET", f"/api/jobs/{job}")[1]
         self.assertEqual((info["start_dps"], info["dps"], info["guide"]), (100, 150, True))
         self.assertEqual(self.call("POST", f"/api/jobs/{job}/save", {"saved": True}), (200, {"saved": True}))
@@ -101,7 +83,7 @@ class Improve(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/jobs"), (200, []))
 
     def test_other_websites_are_locked_out_here_too(self):
-        body = {"code": pobcode.encode("<PathOfBuilding2/>")}
+        body = {"code": CODE}
         for headers in ({"Origin": "http://evil.example"}, {"Host": "evil.example"}, {"X_Build_Finder": "0"}):
             self.assertEqual(self.call("POST", "/api/improve", body, **headers)[0], 403, headers)
         self.assertEqual(self.call("GET", "/api/jobs"), (200, []))

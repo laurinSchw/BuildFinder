@@ -9,9 +9,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import jobs, pobcode
+from . import improving, jobs, pobcode
 from .backend import Backend, load, workers
-from .files import patient
 from .search.finder import Effort
 
 PAGE = Path(__file__).with_name("page.html")
@@ -108,6 +107,15 @@ def choices(backend: Backend) -> dict:
     }
 
 
+def changes(folder: Path) -> dict:
+    """An improvement for the page: its steps, the passives that come and go, and the values it aimed for."""
+    asked = jobs.read_json(folder / "request.json")
+    goal = jobs.Request(asked["skill"], asked["level"]).goal()
+    old, new = (set(jobs.read_json(folder / name)["nodes"]) for name in ("start.json", "build.json"))
+    return {"steps": jobs.read_json(folder / "steps.json"), "come": sorted(new - old), "go": sorted(old - new),
+            "wanted": {**dict.fromkeys(("fire", "cold", "lightning"), goal.min_resist), "chaos": goal.min_chaos_resist}}
+
+
 class Pictures:
     """What the page draws. Each one is made only once."""
 
@@ -180,9 +188,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, info)
             if info and parts[3] == "guide" and info["guide"]:
                 return self._send(200, (self.queue.root / parts[2] / "guide.md").read_bytes(), "text/plain")
-            steps = self.queue.root / parts[2] / "steps.json"
-            if info and parts[3] == "steps" and steps.is_file():
-                return self._send(200, patient(steps.read_bytes))
+            if info and parts[3] == "steps" and (self.queue.root / parts[2] / "steps.json").is_file():
+                return self._send(200, changes(self.queue.root / parts[2]))
             if info and parts[3] == "view" and info["guide"]:
                 return self._picture(lambda: self.pictures.build(self.queue.root / parts[2]))
         self._send(404, {"error": "not found"})
@@ -209,7 +216,6 @@ class Handler(BaseHTTPRequestHandler):
                     {a for names in self.options["classes"].values() for a in names})
                 return self._send(201, {"id": self.queue.add(request)})
             if self.path == "/api/improve":
-                from . import improving
                 return self._send(201, {"id": self.queue.add(improving.Request.parse(raw), improving.create)})
             parts = self.path.strip("/").split("/")
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "save":

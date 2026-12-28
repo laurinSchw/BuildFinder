@@ -6,7 +6,7 @@
 <title>Build finder</title>
 <style>
 :root { color-scheme: dark; --back: #0c0c0e; --panel: #16161a; --deep: #08080a; --line: #35322c; --text: #d8d4ca; --soft: #9a958a;
-  --gold: #d2a95a; --bad: #f0887c; --rare: #ffff77; --unique: #d9793f; }
+  --gold: #d2a95a; --bad: #f0887c; --rare: #ffff77; --unique: #d9793f; --new: #5fd0b5; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--back); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
@@ -45,7 +45,7 @@ details { margin-top: 12px; } summary { cursor: pointer; color: var(--soft); } d
 #parts { flex: 1; min-height: 0; display: flex; } #view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #steps { flex: none; width: 400px; overflow-y: auto; padding: 14px 18px; border-right: 1px solid var(--line); overflow-wrap: anywhere; } #steps h2 { font-size: 17px; color: var(--text); margin: 0; }
 #steps ol { list-style: none; margin: 0; padding: 0; } #steps li { padding: 12px 0; border-top: 1px solid var(--line); } #steps h3 { font-size: 15px; font-weight: 600; margin: 0; } #steps p { margin: 4px 0 10px; }
-#steps dl { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 10px; margin: 6px 0 0; font-size: 13px; } #steps dt { color: var(--soft); } #steps dd { margin: 0; } .gain { color: var(--gold); }
+#steps dl { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 10px; margin: 6px 0 0; font-size: 13px; } #steps dt { color: var(--soft); } #steps dd { margin: 0; } #steps .more { margin-top: 6px; } .gain { color: var(--gold); } .new { color: var(--new); }
 #tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
 #tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--soft); }
 #tabs button[aria-selected=true] { color: var(--text); border-color: var(--gold); }
@@ -55,6 +55,8 @@ details { margin-top: 12px; } summary { cursor: pointer; color: var(--soft); } d
 .pane { min-width: 0; min-height: 0; overflow-y: auto; padding: 18px; } #tree { padding: 0; position: relative; overflow: hidden; background: #050506; }
 canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; } canvas.drag { cursor: grabbing; }
 #zoom { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; }
+#legend { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 14px; padding: 4px 10px; background: rgba(0, 0, 0, .75); font-size: 12px; pointer-events: none; }
+#legend svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; fill: none; stroke-width: 1.6; }
 #tip { position: absolute; pointer-events: none; max-width: 330px; background: rgba(0, 0, 0, .92); border: 1px solid var(--line); padding: 8px 12px; font-size: 13px; z-index: 2; }
 #tip p { margin: 0; } #tip strong { display: block; color: var(--gold); font-size: 14px; } #tip div { color: #8888ff; }
 #items { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; }
@@ -104,8 +106,9 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
     <div id="parts"><section id="steps" aria-label="What to change" tabindex="0" hidden></section><div id="view">
     <div id="tabs" role="tablist"></div>
     <div id="body"><div id="stats" aria-label="Values in Path of Building"></div>
-      <div class="pane" id="tree" role="tabpanel"><canvas id="canvas" tabindex="0" aria-label="Passive tree. The notes list every notable passive."></canvas>
-        <div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit">Show build</button></div><div id="tip" hidden></div></div>
+      <div class="pane" id="tree" role="tabpanel"><canvas id="canvas" tabindex="0" aria-label="Passive tree. The notes list every notable passive, the changes name what is new and what goes."></canvas>
+        <div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit">Show build</button></div>
+        <div id="legend" hidden><span><svg viewBox="0 0 14 14" stroke="var(--new)" aria-hidden="true"><circle cx="7" cy="7" r="6"/><circle cx="7" cy="7" r="2.6" fill="var(--new)"/></svg>New</span><span><svg viewBox="0 0 14 14" stroke="var(--bad)" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"/></svg>Give back</span></div><div id="tip" hidden></div></div>
       <div class="pane" id="items" role="tabpanel" hidden></div><div class="pane" id="skillsPane" role="tabpanel" hidden></div><div class="pane" role="tabpanel" id="notesPane" hidden><div id="notes"></div></div></div>
     </div></div>
   </div>
@@ -241,7 +244,8 @@ let tree = null, view = null;
 async function show(job) {
   $("name").textContent = title(job); $("who").textContent = `${job.ascendancy || "No ascendancy"}, level ${job.request.level}` + (improved(job) && better(job) ? ", with all changes" : "");
   $("dps").textContent = change(job.start_dps, job.dps); $("ehp").textContent = change(job.start_ehp, job.ehp);
-  $("steps").hidden = !improved(job); $("steps").replaceChildren(); if (improved(job)) steps(job);
+  $("steps").hidden = !improved(job); $("steps").replaceChildren(); $("legend").hidden = true;
+  const changes = improved(job) ? api(`/api/jobs/${job.id}/steps`) : null; if (changes) steps(job, changes);
   $("warn").hidden = !job.problems?.length; $("warn").textContent = (improved(job) && !better(job) ? "Do not trust these numbers. " : "Do not use this build. ") + (job.problems || []).join(", ") + ".";
   $("save").onclick = async () => { try { await api(`/api/jobs/${job.id}/save`, { saved: $("save").getAttribute("aria-pressed") !== "true" }); } catch {} refresh(); };
   $("stats").replaceChildren(make("p", "Opening the build ...", "soft")); $("items").replaceChildren(); $("skillsPane").replaceChildren(); view = null; draw();
@@ -254,7 +258,8 @@ async function show(job) {
     const [newView, newTree] = await Promise.all([api(`/api/jobs/${job.id}/view`), tree || api("/api/tree")]);
     if (drawn !== job.id) return;
     if (!tree) prepare(newTree);
-    view = newView; view.own = new Set(view.nodes); view.names = new Map(view.changed.map(c => [c.id, c]));
+    const moved = await changes?.catch(() => null); if (drawn !== job.id) return;
+    view = newView; view.own = new Set(view.nodes); view.come = new Set(moved?.come); view.go = new Set(moved?.go); $("legend").hidden = !view.come.size && !view.go.size; view.names = new Map(view.changed.map(c => [c.id, c]));
     view.asc = view.nodes.map(id => tree.byId.get(id)?.asc).find(Boolean) || view.ascendancy;
     stats(job); items(); skills(); fit();
   } catch (error) { if (drawn === job.id) $("stats").replaceChildren(make("p", error.message, "bad")); }
@@ -266,21 +271,34 @@ function gains(a, b) {
     if (line.firstChild) line.append(", ");
     line.append(make("span", (size === Infinity ? `${short(b[key])} instead of 0 ` : (by > 0 ? "+" : "\u2212") + size.toFixed(size < 9.95 ? 1 : 0) + "% ") + what, by > 0 ? "gain" : "bad"));
   }
-  if (!line.firstChild) line.append(make("span", "same damage and effective HP, but better resistances or attributes", "soft"));
+  if (!line.firstChild) line.append(make("span", "same damage and effective HP", "soft"));
   return line;
 }
-async function steps(job) {
+const kinds = ["fire", "cold", "lightning", "chaos"];
+function reason(a, b, wanted) {        // why a step is worth it although something gets worse
+  const less = key => b[key] < .95 * a[key], more = key => b[key] > 1.05 * a[key];
+  const lost = [["dps", "damage"], ["ehp", "effective HP"]].filter(([key]) => less(key)).map(([, what]) => what);
+  const won = kinds.filter(k => a.resists[k] !== null && a.resists[k] < wanted[k] && (b.resists[k] === null || b.resists[k] >= a.resists[k] + .5))
+    .map(k => b.resists[k] === null ? `${k} immunity` : `${k} resistance from ${Math.round(a.resists[k])}% to ${Math.round(b.resists[k])}%`);
+  const same = ["dps", "ehp"].every(key => Math.abs(b[key] - a[key]) <= .0005 * a[key]);
+  if (!lost.length && !same) return "";
+  if (more("ehp")) won.push(`effective HP from ${short(a.ehp)} to ${short(b.ehp)}`); if (more("dps")) won.push(`damage from ${short(a.dps)} to ${short(b.dps)}`);
+  const what = won.length > 1 ? won.slice(0, -1).join(", ") + " and " + won.at(-1) : won[0];
+  return (lost.length ? `Costs ${lost.join(" and ")}, but brings ` : "Brings ") + (what || "something else the build needs, see the notes") + ".";
+}
+async function steps(job, changes) {
   let found; const box = $("steps"), early = job.state === "done" ? "" : "The search was stopped early. ";
-  try { found = await api(`/api/jobs/${job.id}/steps`); } catch (error) { if (drawn === job.id) box.replaceChildren(make("p", error.message, "bad")); return; }
+  try { found = await changes; } catch (error) { if (drawn === job.id) box.replaceChildren(make("p", error.message, "bad")); return; }
   if (drawn !== job.id) return;
-  if (!found.length) return box.replaceChildren(make("h2", "Nothing to change"), make("p", early + "Nothing better was found within the budget.", "soft"));
+  const notice = job.notice ? [make("p", job.notice, "bad small")] : [];
+  if (!found.steps.length) return box.replaceChildren(make("h2", "Nothing to change"), make("p", early + "Nothing better was found within the budget.", "soft"), ...notice);
   const all = make("ol");
-  found.forEach((step, n) => {
-    const li = make("li"), parts = make("dl");
+  found.steps.forEach((step, n) => {
+    const li = make("li"), parts = make("dl"), why = reason(step.before, step.after, found.wanted);
     for (const [name, lines] of [["Take out", step.out], ["Put in", step.in]]) if (lines.length) { const dd = make("dd"); dd.append(...lines.map(l => make("div", l))); parts.append(make("dt", name), dd); }
-    li.append(make("h3", `${n + 1}. ${step.title}`), gains(step.before, step.after), parts); all.append(li);
+    li.append(make("h3", `${n + 1}. ${step.title}`), gains(step.before, step.after), ...(why ? [make("div", why, "small")] : []), parts, ...step.details.map(d => make("div", d + ".", "small more"))); all.append(li);
   });
-  box.replaceChildren(make("h2", "What to change"), make("p", early + "Best first. Each gain comes on top of the changes above it.", "soft"), all);
+  box.replaceChildren(make("h2", "What to change"), make("p", early + "Best first. Each gain comes on top of the changes above it.", "soft"), ...notice, all);
 }
 function stats(job) {
   const more = view.dps > 1.02 * job.dps ? [make("p", `These are Path of Building's own values. It shows ${short(view.dps)} DPS, we count ${short(job.dps)}, because a player cannot keep all of it up.`, "soft")] : [];
@@ -336,7 +354,13 @@ function notes(text) {
 /* -- passive tree -- */
 const canvas = $("canvas"), pen = canvas.getContext("2d"), size = { Normal: 26, Notable: 44, Socket: 44, Keystone: 62, AscendClassStart: 34, ClassStart: 0 };
 let look = { x: 0, y: 0, zoom: .03 }, hover = null, planned = false;
-const visible = node => node && (node.asc ? node.asc === view.asc : node.linked || view.own.has(node.id));
+const ink = { "": "#3b3a37", own: "#e0b45f", go: "#f0887c", come: "#5fd0b5" };
+const state = id => view.go.has(id) ? "go" : view.come.has(id) ? "come" : view.own.has(id) ? "own" : "";
+function between(link) {        // a link between something new and something given back was never used
+  const a = state(link.a), b = state(link.b); if (!a || !b) return "";
+  return a === b ? a : a === "own" ? b : b === "own" ? a : "";
+}
+const visible = node => node && (node.asc ? node.asc === view.asc : node.linked || view.own.has(node.id) || view.go.has(node.id));
 function prepare(data) {
   tree = data; tree.byId = new Map(tree.nodes.map(n => [n.id, n]));
   for (const l of tree.links) tree.byId.get(l.a).linked = tree.byId.get(l.b).linked = true;
@@ -350,7 +374,7 @@ function prepare(data) {
   for (const l of tree.links) { const by = moved.get(tree.byId.get(l.a).asc); if (by && l.arc) { l.arc[0] -= by[0]; l.arc[1] -= by[1]; } }
 }
 function fit() {
-  const own = view.nodes.map(id => tree.byId.get(id)).filter(Boolean); if (!own.length) return draw();
+  const own = [...view.nodes, ...view.go].map(id => tree.byId.get(id)).filter(Boolean); if (!own.length) return draw();
   const xs = own.map(n => n.x), ys = own.map(n => n.y), box = canvas.getBoundingClientRect(), w = Math.max(...xs) - Math.min(...xs) + 1600, h = Math.max(...ys) - Math.min(...ys) + 1600;
   look = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, zoom: Math.min((box.width || 800) / w, (box.height || 600) / h) }; draw();
 }
@@ -361,24 +385,30 @@ function paint() {
   canvas.width = box.width * ratio; canvas.height = box.height * ratio; pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, box.width, box.height);
   if (!tree || !view) return;
   const z = look.zoom, X = x => (x - look.x) * z + box.width / 2, Y = y => (y - look.y) * z + box.height / 2;
-  const line = own => {
+  const line = kind => {
     pen.beginPath();
     for (const l of tree.links) {
-      const a = tree.byId.get(l.a), b = tree.byId.get(l.b); if (!visible(a) || (view.own.has(l.a) && view.own.has(l.b)) !== own) continue;
+      const a = tree.byId.get(l.a), b = tree.byId.get(l.b); if (!visible(a) || between(l) !== kind) continue;
       if (l.arc) { const [cx, cy, r, from, to] = l.arc; pen.moveTo(X(cx + r * Math.cos(from)), Y(cy + r * Math.sin(from))); pen.arc(X(cx), Y(cy), r * z, from, to); }
       else { pen.moveTo(X(a.x), Y(a.y)); pen.lineTo(X(b.x), Y(b.y)); }
     }
-    pen.strokeStyle = own ? "#e0b45f" : "#3b3a37"; pen.lineWidth = Math.max(own ? 1.8 : .6, (own ? 16 : 9) * z); pen.stroke();
+    pen.strokeStyle = ink[kind]; pen.lineWidth = Math.max(kind ? 1.8 : .6, (kind ? 16 : 9) * z); pen.setLineDash(kind === "go" ? [5, 4] : []); pen.stroke(); pen.setLineDash([]);
   };
-  line(false); line(true);
-  for (const own of [false, true]) for (const n of tree.nodes) {
-    if (!visible(n) || view.own.has(n.id) !== own || !size[n.type]) continue;
+  Object.keys(ink).forEach(line);
+  for (const kind of Object.keys(ink)) for (const n of tree.nodes) {
+    if (!visible(n) || state(n.id) !== kind || !size[n.type]) continue;
+    const own = kind !== "", paint = ink[kind];
     const x = X(n.x), y = Y(n.y), r = Math.max(size[n.type] * z, own ? (n.type === "Normal" ? 1.8 : 3.6) : (n.type === "Normal" ? .7 : 1.4));
     if (x < -30 || y < -30 || x > box.width + 30 || y > box.height + 30) continue;
     pen.beginPath(); if (n.type === "Socket") pen.rect(x - r, y - r, 2 * r, 2 * r); else if (n.type === "Keystone") { pen.moveTo(x, y - r * 1.2); pen.lineTo(x + r * 1.2, y); pen.lineTo(x, y + r * 1.2); pen.lineTo(x - r * 1.2, y); pen.closePath(); } else pen.arc(x, y, r, 0, 7);
-    pen.fillStyle = own ? (n.type === "Normal" ? "#e0b45f" : n.type === "Socket" ? "#6fb7d9" : "#fff0c9") : (n.type === "Normal" ? "#2c2b29" : "#47443e"); pen.fill();
-    if (n.type !== "Normal" || n === hover) { pen.lineWidth = Math.max(.8, 6 * z); pen.strokeStyle = n === hover ? "#fff" : own ? "#e0b45f" : "#5d594f"; pen.stroke(); }
-    if (own && z > .055 && n.type !== "Normal" && n.type !== "AscendClassStart") { pen.fillStyle = "#e9dfc8"; pen.font = "12px 'Segoe UI', system-ui, sans-serif"; pen.textAlign = "center"; pen.fillText(called(n), x, y + r + 14); }
+    pen.fillStyle = kind === "go" ? "#050506" : own ? (n.type === "Normal" ? paint : n.type === "Socket" ? "#6fb7d9" : "#fff0c9") : (n.type === "Normal" ? "#2c2b29" : "#47443e"); pen.fill();
+    if (n.type !== "Normal" || n === hover) { pen.lineWidth = Math.max(.8, 6 * z); pen.strokeStyle = n === hover ? "#fff" : own ? paint : "#5d594f"; pen.stroke(); }
+    if (kind === "come" || kind === "go") {        // a ring or a cross, colour alone is not enough
+      const far = Math.max(r * 1.45, r + 2.2); pen.beginPath();
+      if (kind === "come") pen.arc(x, y, far, 0, 7); else { pen.moveTo(x - far, y - far); pen.lineTo(x + far, y + far); pen.moveTo(x + far, y - far); pen.lineTo(x - far, y + far); }
+      pen.lineWidth = Math.max(1.2, 8 * z); pen.strokeStyle = paint; pen.stroke();
+    }
+    if (own && z > .055 && n.type !== "Normal" && n.type !== "AscendClassStart") { pen.fillStyle = kind === "own" ? "#e9dfc8" : paint; pen.font = "12px 'Segoe UI', system-ui, sans-serif"; pen.textAlign = "center"; pen.fillText(called(n), x, y + r + 14); }
   }
 }
 function called(node) {
@@ -404,7 +434,8 @@ canvas.onpointermove = e => {
   if (best !== hover) { hover = best; draw(); }
   const tip = $("tip"); tip.hidden = !best; if (!best) return;
   const chosen = view.names.get(best.id), jewel = view.items.find(i => i.node === best.id);
-  tip.replaceChildren(make("strong", chosen?.name || best.name), ...(jewel ? jewel.lines.filter(Boolean).map(l => coloured(make("p"), l)) : (chosen?.stats || best.stats).map(s => make("div", s))));
+  const what = { come: "New", go: "Give back" }[state(best.id)];
+  tip.replaceChildren(make("strong", chosen?.name || best.name), ...(what ? [make("p", what, what === "New" ? "new" : "bad")] : []), ...(jewel ? jewel.lines.filter(Boolean).map(l => coloured(make("p"), l)) : (chosen?.stats || best.stats).map(s => make("div", s))));
   tip.style.left = Math.min(mx + 16, box.width - tip.offsetWidth - 8) + "px"; tip.style.top = Math.max(8, Math.min(my + 16, box.height - tip.offsetHeight - 8)) + "px";
 };
 canvas.onkeydown = e => {
