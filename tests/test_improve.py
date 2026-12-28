@@ -328,6 +328,33 @@ class Untouched(Case):
                 where = dict((*build.items, *build.jewels)), dict((*result.items, *result.jewels))
                 self.assertTrue(same_item(where[0][slot], where[1][slot]))
 
+    def test_what_the_calculator_does_not_count_stays(self):
+        """Taking it out looks free, and what comes instead looks better. In the game it is not."""
+        ring = player.own("Quiet Ring", "Band", rarity="UNIQUE", unique="Twin Band")
+        own = world.fit_by_hand().with_item("Ring 1", ring).with_item("Ring 2", player.own("Old Loop", "Band"))
+        for blind in (False, True):
+            for node in (300, 408, 220):            # keystone, ascendancy notable, ordinary notable
+                world.EFFECTS[node] = {} if blind else world.EFFECTS[node]
+            self.assertIn(220, own.nodes)
+            home = Home(self.data, self.goal, own)
+            names = home.lock_unseen(Evaluator([player.Engine(self.data)], self.goal))
+            self.assertEqual(names, ["Mind Well", "Seer 3", "Twin Band"] if blind else ["Twin Band"])
+            self.assertEqual((home.locks.nodes, home.locks.slots), ({300, 408} if blind else set(), {"Ring 1"}))
+        said = []
+        result = self.improve(own, log=said.append).best.build
+        self.assertLessEqual({300, 408}, result.nodes)
+        self.assertNotIn(220, result.nodes, "an ordinary one has to be worth its points")
+        self.assertEqual(result.item("Ring 1"), ring)
+        self.assertNotEqual(result.item("Ring 2"), own.item("Ring 2"))
+        self.assertIn("not counted by Path of Building, so it stays: Mind Well, Seer 3, Twin Band", said)
+
+    def test_a_jewel_the_calculator_does_not_count(self):
+        jewel = player.own("Quiet Stone", "Gem", rarity="UNIQUE", unique="Quiet Stone")
+        nodes = world.fit_by_hand().nodes | self.data.tree.connect(1, [302])
+        for item, stays in ((jewel, True), (player.own("Pebble", "Gem"), False)):
+            own = world.fit_by_hand().with_nodes(nodes).with_jewel(302, item)
+            self.assertEqual(dict(self.improve(own, 1500).best.build.jewels).get(302) == item, stays)
+
     def test_two_weapons(self):
         self.data.bases["Rod"] = Base("Rod", "Weapon", "Sceptre", craftable=False)
         self.data.bases["Reed"] = Base("Reed", "Offhand", "Quiver")

@@ -55,6 +55,8 @@ def improve(data: GameData, evaluate: Evaluator, build: Build, *, effort: str | 
     finder = Finder(data, evaluate, build.main.skill, build.level, ascendancies=[build.ascendancy],
                     seed=seed, log=log, stopped=stopped)
     finder.search.home = home
+    if unseen := home.lock_unseen(evaluate):
+        finder.search.say(f"not counted by Path of Building, so it stays: {', '.join(unseen)}")
     aim, complete = _search(finder, home, start, EFFORTS.get(effort, effort))
     finder.search.say(f"found {describe(aim)}, looking for the best order")
     steps = _Route(evaluate, home, aim.build).steps(start)
