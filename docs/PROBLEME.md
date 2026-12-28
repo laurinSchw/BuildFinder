@@ -30,6 +30,7 @@
 |---|---|
 | Supports, die sich gegenseitig ausschließen, zählen zusammen (Zarokh's Refrain mit Zarokh's Revolt) | Verbot in Suche und Regelprüfung |
 | Strahlen und Blitze, die nur andere Gegner treffen, zählen beim Boss mit (Lightning Arrow) | Liste der Schadensteile, die einen einzelnen Gegner treffen |
+| Boni wie „wenn du kürzlich nicht kritisch getroffen hast“ zählen immer (Moment of Truth) | Beide Fälle werden gerechnet, der schwächere zählt |
 | Schaden, der Kills, Leichen oder einen fehlenden Auslöser braucht | Regel `needs` |
 | Sturm zählte als immer da, jeder Blitz als Treffer | Regeln `uptime` und `rain` |
 | Jeder Zauber zählt als Einschlag, obwohl nur einer kommt (Arohongui's Bloodmoon) | Regel `uses` |
@@ -45,6 +46,7 @@
 |---|---|
 | Probierte Buffs blieben im Build | Builds sind unveränderlich |
 | Ein Skill von einem Passiv zählte beim ersten Messen nicht mit | Test misst in anderer Reihenfolge und mit neuem Prozess |
+| Nach dem Messen eines fremden Builds trug der nächste dessen Ausrüstung | Danach wird alles geleert, Test dazu |
 | Support, der nur allein wirkt, blockierte fünf normale | Mehrere Support-Sets nebeneinander, Vergleich mit vollständiger Suche |
 | Unique, das zwei Passives gleichzeitig braucht, wurde nie gefunden | Passives werden auch paarweise probiert, Test im erfundenen Spiel |
 | Zweiter Fluch, den das Spiel nicht erlaubt | Harte Regel, Wertung 0 |

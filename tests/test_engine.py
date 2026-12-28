@@ -40,6 +40,8 @@ def tearDownModule():
 
 
 class Engine(unittest.TestCase):
+    maxDiff = None
+
     def setUp(self):
         self.data, self.engine = BACKEND.data, BACKEND.engines[0]
         self.goal = Goal()
@@ -111,6 +113,14 @@ class Repeatable(Engine):
             nodes = {int(n) for n in root.find(".//Tree/Spec").get("nodes").split(",")}
             self.assertLessEqual(build.nodes | set(CAMPAIGN), nodes)
 
+    def test_a_foreign_build_leaves_no_items_behind(self):
+        before = self.raw(self.infernalist())
+        for name in ("Comet", "Boneshatter"):
+            xml = (ROOT / "reference" / "builds" / f"{name}.xml").read_text(encoding="utf-8")
+            first = self.engine.measure_xml(xml, self.goal, name).extra
+            self.assertEqual(self.raw(self.infernalist()), before)
+            self.assertEqual(self.engine.measure_xml(xml, self.goal, name).extra, first)
+
     def test_errors_do_not_poison_the_next_build(self):
         good = self.raw(self.comet())
         for bad in (self.comet("No Such Support"), Build("Witch", "Titan", 90, (Group("Comet"),)),
@@ -129,7 +139,8 @@ class Repeatable(Engine):
 class OldBuilds(Engine):
     def test_old_guides_give_the_same_numbers_as_back_then(self):
         """Saved by the old program with Path of Building 0.27. Effective HP must
-        fit exactly, hit damage too where no hand-cast extra skill is involved."""
+        fit exactly, and so must hit damage where no hand-cast extra skill is
+        involved, before we take back bonuses for "not having crit recently"."""
         same_hit = {"Boneshatter": "Boneshatter", "Lightning-Arrow": "Lightning Arrow"}
         for name in glob.glob(str(ROOT / "reference" / "builds" / "*.xml")):
             stem = Path(name).stem
@@ -138,7 +149,8 @@ class OldBuilds(Engine):
                 old = pobcode.stats(pobcode.parse(xml))
                 new = self.engine.measure_xml(xml, self.goal, same_hit.get(stem, "Comet"))
                 self.assertAlmostEqual(new.ehp, old["TotalEHP"], delta=1)
-                hit = sum(s.dps for s in new.sources if s.name == "hit")
+                hit = new.extra["hopefulHit"]
+                self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), hit + 1)
                 if stem in same_hit:
                     self.assertAlmostEqual(hit / old["TotalDPS"], 1, places=4)
                 else:
@@ -153,7 +165,7 @@ class OldBuilds(Engine):
             code.write_text(pobcode.encode(xml), encoding="utf-8")
             done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
                                   capture_output=True, text=True)
-            self.assertIn("Lightning Arrow: 529k DPS, 13.8k EHP", done.stdout, done.stderr)
+            self.assertIn("Lightning Arrow: 496k DPS, 13.8k EHP", done.stdout, done.stderr)
             code.write_text("nonsense", encoding="utf-8")
             done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
                                   capture_output=True, text=True)
@@ -174,6 +186,15 @@ class NoFreeLunch(Engine):
             self.assertIn(inputs.get(name), (None, "0"))
         for block in root.iterfind(".//CustomModifierBlock"):
             self.assertEqual((block.text or "").strip(), "")
+
+    def test_no_bonus_for_not_having_crit_when_the_build_crits(self):
+        """Moment of Truth gives critical damage "if you haven't dealt a Critical Hit
+        Recently". Path of Building grants it always."""
+        def with_passive(name):
+            return self.raw(self.comet().with_item("Amulet", Item("Bloodstone Amulet", anoint=name)))["combined"]
+        nothing = self.raw(self.comet().with_item("Amulet", Item("Bloodstone Amulet")))["combined"]
+        self.assertAlmostEqual(with_passive("Moment of Truth"), nothing)
+        self.assertGreater(with_passive("Arcane Intensity"), nothing)
 
     def test_too_many_auras_and_curses_are_refused(self):
         auras = [n for n in self.data.buffs(90) if self.data.skills[n].spirit >= 60][:4]

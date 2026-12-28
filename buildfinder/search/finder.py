@@ -20,7 +20,7 @@ from ..evaluator import Evaluator
 from ..gamedata import GameData, Plan
 from ..model import Build, Group
 from . import buffs, gear, supports, tree
-from .core import Locks, Search, State, Stop, better, gain
+from .core import MIN_GAIN, Locks, Search, State, Stop, better, gain
 
 
 WANDER = 0.06        # how much weaker a build may be to go on from it, at the start
@@ -231,6 +231,7 @@ class Finder:
         for arm in arms:
             arm.locks = Locks()            # a plan is a start, not a duty
             self.improve(arm, self.effort.final)
+            arm.state = self.tidy(arm.state)
             self.search.say(f"finished  {arm.name}: {describe(arm.state)}")
 
     def settle(self, search: Search, state: State) -> State:
@@ -249,6 +250,17 @@ class Finder:
             state = gear.anoint(search, state)
             if gain(state, before) < 0.05:
                 break
+        return state
+
+    def tidy(self, state: State) -> State:
+        """Leave out buffs and supports that stopped doing anything on the way."""
+        for part in [g.skill for g in state.build.buffs] + list(state.build.main.supports):
+            build = state.build
+            less = build.with_buffs(g for g in build.buffs if g.skill != part).with_main(
+                build.main.with_supports(s for s in build.main.supports if s != part))
+            new = State(less, self.evaluate(less))
+            if new.score >= state.score * (1 - MIN_GAIN):
+                state = new
         return state
 
     def _survivors(self, arms: list[Arm]) -> list[Arm]:

@@ -1,6 +1,7 @@
 """The search against an invented game with a known answer and known traps."""
 import random
 import unittest
+from dataclasses import replace
 
 from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import Plan
@@ -199,6 +200,16 @@ class WholeSearch(unittest.TestCase):
     def test_result_is_measured_fresh_with_the_same_score(self):
         _, evaluate, result = self.find(effort=Effort(200, 200, 800, 1))
         self.assertEqual(evaluate.fresh(result.best.build).score, result.best.score)
+
+    def test_useless_buffs_are_left_out_in_the_end(self):
+        data = world.make_data()
+        finder = Finder(data, Evaluator([world.ToyEngine(data)], Goal()), "Bolt", 60)
+        data.skills["Idle Song"] = replace(data.skills["War Song"], name="Idle Song", spirit=0)
+        best = world.fit_by_hand()
+        padded = best.with_buffs((*best.buffs, Group("Idle Song", role="buff")))
+        tidied = finder.tidy(finder.search.state(padded))
+        self.assertEqual({g.skill for g in tidied.build.buffs}, {"Mana Song", "Doom"})
+        self.assertEqual(tidied.build.main.supports, best.main.supports)
 
     def test_every_class_and_plan_gets_a_look(self):
         _, _, result = self.find(effort=Effort(100, 100, 200, 1))

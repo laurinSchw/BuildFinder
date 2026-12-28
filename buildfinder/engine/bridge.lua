@@ -568,18 +568,64 @@ local function facts(env)
 	}
 end
 
-local function calculate()
+local function calculate(conditions)
 	wipeGlobalCache()
 	build.outputRevision = (build.outputRevision or 0) + 1
-	local env = calcs.initEnv(build, "CALCULATOR")
+	local env = calcs.initEnv(build, "CALCULATOR", conditions and { conditions = conditions } or nil)
 	calcs.perform(env)
 	return env
+end
+
+-- "If you haven't dealt a critical hit recently": PoB assumes that nothing has
+-- happened and grants all of these, even to a build that crits all the time.
+local happens = { "CritRecently", "BeenHitRecently", "DodgeRolledRecently" }
+local isHappening = {}
+for _, name in ipairs(happens) do isHappening[name] = true end
+local calmCache = setmetatable({}, { __mode = "k" })
+local function wantsCalm(modList)
+	if not modList then return false end
+	local known = calmCache[modList]
+	if known == nil then
+		known = false
+		for _, mod in ipairs(modList) do
+			for _, tag in ipairs(mod) do
+				if tag.type == "Condition" and tag.neg then
+					for _, name in ipairs(tag.varList or { tag.var }) do
+						if isHappening[name] then known = true end
+					end
+				end
+			end
+		end
+		calmCache[modList] = known
+	end
+	return known
+end
+
+local function cautiousFacts()
+	local env = calculate()
+	local result = facts(env)
+	result.hopefulHit = tonumber(env.player.output.TotalDPS) or 0
+	local calm = false
+	for _, node in pairs(env.allocNodes) do calm = calm or wantsCalm(node.modList) end
+	for _, item in pairs(env.player.itemList) do calm = calm or wantsCalm(item.modList or item.baseModList) end
+	if not calm then return result end
+	-- Once as if nothing happened, once as if everything did: the weaker one counts.
+	local other = facts(calculate(happens))
+	local function total(f)
+		local sum = 0
+		for _, source in ipairs(f.sources) do sum = sum + source.dps end
+		return sum
+	end
+	local weaker = total(other) < total(result) and other or result
+	weaker.ehp = m_min(other.ehp, result.ehp)
+	weaker.hopefulHit = result.hopefulHit
+	return weaker
 end
 
 function bf_measure(text)
 	local want = assert(loadstring(text))()
 	apply(want)
-	return toJson(facts(calculate()))
+	return toJson(cautiousFacts())
 end
 
 function bf_save(text)
@@ -606,9 +652,7 @@ end
 
 function bf_measure_xml(text, enemy)
 	loadBuildFromXML(text, "foreign")
-	specs, itemCache, usedSlots, currentGoal, grantedCache = {}, {}, {}, nil, {}
-	itemCount = 0
-	for id in pairs(build.itemsTab.items) do itemCount = m_max(itemCount, id) end
+	currentGoal = nil
 	-- The same treatment of granted skills as in our own builds, see above.
 	local main = build.skillsTab.socketGroupList[build.mainSocketGroup]
 	setGoal({ enemy = enemy }, build.characterLevel, isMelee(main and main.gemList[1] and main.gemList[1].gemData))
@@ -621,7 +665,13 @@ function bf_measure_xml(text, enemy)
 		end
 	end
 	build.skillsTab.socketGroupList = groups
-	return toJson(facts(calculate()))
+	local ok, result = pcall(function() return toJson(cautiousFacts()) end)
+	-- An empty build again, or the next one would wear the stranger's items.
+	newBuild()
+	specs, itemCache, usedSlots, currentGoal, grantedCache = {}, {}, {}, nil, {}
+	itemCount = 0
+	if not ok then error(result, 0) end
+	return result
 end
 
 function bf_memory() return tostring(collectgarbage("count") / 1024) end
