@@ -303,7 +303,8 @@ class Items(Import):
 
     def test_the_weapons_of_the_main_skill_become_the_first_set(self):
         both = tree.force(self.search, self.comet(), [self.passive("Arcane Intensity"), self.passive("Heavy Frost")])
-        staff = "Rarity: RARE\nThird Eye\nChiming Staff\nItem Level: 80\nQuality: 5\nImplicits: 1\nGrants Skill: Level 15 Sigil of Power\n80% increased Spell Damage"
+        staff = "\n".join(("Rarity: RARE", "Third Eye", "Chiming Staff", "Item Level: 80", "Quality: 5", "Implicits: 1",
+                           "Grants Skill: Level 15 Sigil of Power", "80% increased Spell Damage"))
         file = self.file(both).item(WAND, "Weapon 1").item(SCEPTRE, "Weapon 2").item(staff, "Weapon 1 Swap")
         file.nodes(WeaponSet1=self.passive("Heavy Frost"), WeaponSet2=self.passive("Arcane Intensity"))
         for name, on in (("set1", "false"), ("set2", "true")):

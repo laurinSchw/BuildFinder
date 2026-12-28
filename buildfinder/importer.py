@@ -97,13 +97,14 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
     main_name = main["skill"]["name"]
     selected = next((g for g in found["groups"] if g["key"] == found["selected"]), main)
     if main["dps"] <= 0:
-        notes.append(f"{main_name} deals no damage that can be calculated, and neither does any other skill." * (not main["skill"]["info"]["minion"])
-                     or f"The minions of {main_name} deal no damage that can be calculated.")
+        who = f"The minions of {main_name} deal" if main["skill"]["info"]["minion"] else f"{main_name} deals"
+        notes.append(f"{who} no damage that can be calculated.")
     elif selected is not main:
         notes.append(f"{selected['skill']['name'] or 'The selected skill'} is selected in the file but deals no damage. "
                      f"{main_name} counts as the main skill instead.")
     if found["weaponSet"] != 1:
-        notes.append(f"{main_name} uses weapon set {found['weaponSet']}. It is the first set here, and the first one takes its place.")
+        notes.append(f"{main_name} uses weapon set {found['weaponSet']}. "
+                     "It is the first set here, and the first one takes its place.")
 
     result, off, empty, unsure = [_group(data, main, "main")], 0, 0, set()
     if main["granted"]:
@@ -176,7 +177,8 @@ def _passives(data: GameData, found: dict, notes: list[str]):
         notes.append(f"Left out: {_count(found['unknownPassives'], 'passive')} that this version of the game does not have.")
     missing = set(CAMPAIGN) - rewards
     if missing:
-        notes.append(f"The file lacks {_count(len(missing), 'reward')} of the campaign. Every character gets them, so they count here.")
+        notes.append(f"The file lacks {_count(len(missing), 'reward')} of the campaign. "
+                     "Every character gets them, so they count here.")
     if found["oldTree"]:
         notes.append(f"The passive tree is from an older version of the game ({found['oldTree'].replace('_', '.')}). "
                      "The passives count as they are today.")
@@ -247,7 +249,8 @@ def _items(data: GameData, found: dict, nodes: frozenset[int], notes: list[str])
         data.bases.setdefault(name, Base(name, "Rune", craftable=False))
         items[tattoo["slot"]] = Item(name, "NORMAL", raw=name)
     if idle_kinds:
-        notes.append(f"The {' and '.join(sorted(idle_kinds))} stay in the build. Their effect does not count, it is not there all the time.")
+        notes.append(f"The {' and '.join(sorted(idle_kinds))} stay in the build. "
+                     "Their effect does not count, it is not there all the time.")
     if found["unread"]:
         notes.append(f"Path of Building cannot use these items, they are missing here: {'; '.join(found['unread'])}.")
     if found["idleJewels"]:
