@@ -28,7 +28,7 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 
 ## Kannte die alte Version, fehlt hier noch
 
-- [ ] Diener, Spectres, Begleiter
+- [ ] Diener, Spectres, Begleiter suchen (messen geht)
 - [ ] Supports für Buffs und Flüche
 - [ ] Trigger, Totems, Herolde, Skills von Items als Hauptskill
 - [ ] Eigene Ladungen und vorbereitende Skills

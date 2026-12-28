@@ -53,20 +53,10 @@ def read(backend: Backend, text: str) -> Imported:
 
 def _open(text: str):
     text = text.strip().lstrip("\ufeff").strip()
-    if not text:
-        raise ValueError("There is nothing to read. Copy the import code from Path of Building and paste it here.")
-    if re.match(r"(https?://|www\.)", text):
-        raise ValueError("This is a link. Open it and copy the import code itself.")
-    try:
-        xml = text if text.startswith("<") else pobcode.decode(text)
-        if len(xml) > pobcode.MAX_XML:
-            raise pobcode.BadCode("far too large")
-        root = pobcode.parse(xml)
-    except pobcode.BadCode as error:
-        raise ValueError(f"This is no import code and no saved build of Path of Building 2 ({error}).") from None
-    if root.tag == "PathOfBuilding":
-        raise ValueError("This build is for the first Path of Exile, not for Path of Exile 2.")
-    return xml, root
+    xml = text if text.startswith("<") else pobcode.decode(text)
+    if len(xml) > pobcode.MAX_XML or re.search(r"Sockets:[ SJ]{100}", xml):    # Path of Building would try for minutes
+        raise pobcode.BadCode("This is far too large for a build.")
+    return xml, pobcode.parse(xml)
 
 
 def _short(error) -> str:
@@ -107,7 +97,8 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
     main_name = main["skill"]["name"]
     selected = next((g for g in found["groups"] if g["key"] == found["selected"]), main)
     if main["dps"] <= 0:
-        notes.append("None of the skills deals damage that can be calculated.")
+        notes.append(f"{main_name} deals no damage that can be calculated, and neither does any other skill." * (not main["skill"]["info"]["minion"])
+                     or f"The minions of {main_name} deal no damage that can be calculated.")
     elif selected is not main:
         notes.append(f"{selected['skill']['name'] or 'The selected skill'} is selected in the file but deals no damage. "
                      f"{main_name} counts as the main skill instead.")

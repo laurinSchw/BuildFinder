@@ -129,6 +129,18 @@ local function treeData()
 	return nodes, classes
 end
 
+local function onlySummons(gem)
+	-- Unearth also hits by itself, its parts are its own. All others have the skills of the minion as parts.
+	return gem.grantedEffect.minionList and not gem.grantedEffect.skillTypes[SkillType.Damage]
+end
+
+local function minionSkills(monster)
+	-- what PoB can calculate of it, in the order in which it counts them
+	local ids = {}
+	for _, id in ipairs(d.minions[monster].skillList) do if d.skills[id] then t_insert(ids, id) end end
+	return ids
+end
+
 local function gemData()
 	local skills, supports, seen = list(), list(), {}
 	local actives = {}
@@ -151,13 +163,20 @@ local function gemData()
 				local types = {}
 				for name, number in pairs(SkillType) do if effect.skillTypes[number] then types[name] = true end end
 				local parts = list()
-				for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
+				if onlySummons(gem) then
+					for _, id in ipairs(effect.minionList[1] and minionSkills(effect.minionList[1]) or {}) do
+						t_insert(parts, d.skills[id].name)
+					end
+					if not parts[1] then t_insert(parts, "") end		-- depends on the monster
+				else
+					for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
+				end
 				local level = effect.levels[20] or effect.levels[#effect.levels]
 				t_insert(skills, { name = gem.name, id = id, tags = tags, weapons = weapons, types = types, parts = parts,
 					level = effect.levels[1].levelRequirement or 0, maxLevel = gem.naturalMaxLevel or 20,
 					spirit = level.spiritReservationFlat or 0, text = effect.description or "", kind = gem.gemType or "",
 					unmodelled = hidden, fromItem = effect.fromItem and true or false, fromTree = effect.fromTree and true or false,
-					minion = effect.minionList and #effect.minionList > 0 or false })
+					minion = effect.minionList and true or false })		-- empty for spectres, the player picks the monster
 				actives[gem.name] = gem
 			end
 		end
@@ -613,11 +632,6 @@ local function markGems(groups)
 	end
 end
 
-local function onlySummons(gem)
-	-- Unearth hits by itself too, its parts are its own
-	return gem.grantedEffect.minionList and not gem.grantedEffect.skillTypes[SkillType.Damage]
-end
-
 local function bindMonsters(groups)
 	-- PoB looks for spectres and tamed beasts in two lists of the whole build and
 	-- takes the first one there for a monster that is missing.
@@ -630,6 +644,9 @@ local function bindMonsters(groups)
 			if known then
 				if not d.minions[gem.skillMinion] then error("unknown monster " .. gem.skillMinion) end
 				if not isValueInArray(known, gem.skillMinion) then t_insert(known, gem.skillMinion) end
+				-- PoB only takes the Spirit this monster costs if the gem was drawn before,
+				-- else 50 for every spectre and nothing for a companion.
+				gem.displayEffect = gem.displayEffect or { grantedEffect = {} }
 			end
 		end
 	end
@@ -718,7 +735,7 @@ local function apply(want, everything)
 			enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = group.count or 1, corrupted = corrupted or false,
 			corruptLevel = group.exact and m_max(group.level - most, 0) or 0,
 			statSet = { [gem.grantedEffectId] = group.part }, statSetCalcs = {} })
-		if onlySummons(gem) then					-- the parts are the skills of the minion
+		if onlySummons(gem) then
 			gems[1].statSet, gems[1].skillMinionSkill = {}, group.part
 			gems[1].skillMinion = group.monster ~= "" and group.monster or nil
 		end
@@ -768,34 +785,100 @@ end
 -- measuring ------------------------------------------------------------------------
 local damageTypes = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 
+-- PoB does not read how many of these there are.
+local PACKS = { WolfPackPlayer = "skill_wolf_pack_size", RavenousSwarmPlayer = "ravenous_swarm_maximum_swarm_count" }
+local FIRE_SPELLS = 1		-- per second beside commanding minions, estimated
+
+-- Does the character have another skill of this type that somebody uses by hand?
+local function usesBeside(...)
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(i ~= build.mainSocketGroup and group.enabled and group.gemList or {}) do
+			local types = gem.enabled and gem.gemData and gem.gemData.grantedEffect.skillTypes
+			local fits = types and types[SkillType.Damage] and not types[SkillType.Persistent]
+			for _, kind in ipairs({ ... }) do fits = fits and types[SkillType[kind]] end
+			if fits then return true end
+		end
+	end
+	return false
+end
+
+-- How many minions of the main skill are really out, or why nobody knows. PoB
+-- just multiplies with the number that was typed in.
+local function minionCount(env, skill)
+	local o, types, effect = env.player.output, skill.skillTypes, skill.activeEffect.grantedEffect
+	local limit = tonumber(o.ActiveMinionLimit) or 0
+	if types[SkillType.MultipleReservation] then
+		local wanted = math.floor(calcs.getActiveSkillCount(skill))
+		local free = skill.skillModList:Sum("BASE", skill.skillCfg, "MinionFreeSpiritCount")
+		local paid, missing = m_max(wanted - free, 0), -(tonumber(o.SpiritUnreserved) or 0)
+		local each = paid > 0 and (skill.skillData.SpiritReservedBase or 0) / paid or 0
+		if missing > 0 and each > 0 then wanted = wanted - m_min(math.ceil(missing / each), paid) end
+		return m_max(wanted, 0)
+	elseif PACKS[effect.id] then
+		return calcLib.buildSkillInstanceStats(skill.activeEffect, effect, effect.statSets[1])[PACKS[effect.id]]
+	elseif effect.id == "RagingSpiritsPlayer" then
+		-- two for every fire spell, somebody has to cast those
+		if not usesBeside("Fire", "Spell") then return 0, "no_trigger" end
+		return m_min(limit, 2 * FIRE_SPELLS * o.Duration)
+	elseif types[SkillType.Triggered] or types[SkillType.OngoingSkill] and types[SkillType.Duration]
+			or effect.id == "WardboundMinionsPlayer" then		-- as many as Runic Ward can pay for
+		return 0, types[SkillType.TargetsDestructibleCorpses] and "corpse" or "uncounted"
+	elseif types[SkillType.HasReservation] then
+		return m_max(limit, 1)
+	elseif limit > 0 and o.Duration and o.Speed then		-- summoned by hand, for a time
+		return m_min(limit, (o.SummonedMinionsPerCast or 1) * o.Speed * o.Duration), types[SkillType.TargetsDestructibleCorpses] and "corpse"
+	end
+	return 0, "uncounted"
+end
+
 local function facts(env)
 	local o, skill = env.player.output, env.player.mainSkill
 	local effect = skill.activeEffect.grantedEffect
 	local data = skill.skillData
 	local n = function(name) return tonumber(o[name]) or 0 end
-	local rate = o.HitSpeed or o.Speed or 0
 	local problems = list()
 	local flags = skill.activeEffect.statSet.skillFlags or {}
 	if flags.disable or skill.disableReason then t_insert(problems, skill.disableReason or "the skill cannot be used like this") end
-	local perHit = n("HitChance") / 100 * rate * (o.DpsMultiplier or 1)
 	local sources = list()
-	local function add(name, dps, more)
-		if dps and dps > 0 then
-			local source = more or {}
-			source.name, source.dps = name, dps
-			t_insert(sources, source)
+	-- The damage of one actor, the character or one of its minions.
+	local function deals(o, data, count, more)
+		local n = function(name) return tonumber(o[name]) or 0 end
+		local function add(name, dps, source)
+			if dps and dps > 0 then
+				for key, value in pairs(more or {}) do if source[key] == nil then source[key] = value end end
+				source.name, source.dps = name, dps
+				t_insert(sources, source)
+			end
 		end
+		local perHit = n("HitChance") / 100 * (o.HitSpeed or o.Speed or 0) * (o.DpsMultiplier or 1) * count
+		local interval = (o.Speed or 0) > 0 and 1 / o.Speed or nil
+		local lasting = o.HitSpeed and o.Duration and o.Speed and not data.triggered
+		add("hit", n("TotalDPS") * count, { duration = lasting and o.Duration or nil, interval = lasting and interval or nil,
+			lasting = lasting and true or false, uses = o.Speed, count = count })
+		-- Of the rest an enemy only suffers from the strongest one, however many cause it.
+		add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = interval, lasting = o.Duration and true or false })
+		for _, ailment in ipairs({ "Bleed", "Ignite", "Poison" }) do
+			add(ailment:lower(), n(ailment .. "DPS"), { kind = "ailment", chance = n(ailment .. "Chance") / 100, hits = perHit,
+				duration = n(ailment .. "Duration") })
+		end
+		add("impale", n("ImpaleDPS") * count, { count = count })
 	end
-	local lasting = o.HitSpeed and o.Duration and o.Speed and not data.triggered
-	add("hit", n("TotalDPS"), { duration = lasting and o.Duration or nil, interval = lasting and o.Speed > 0 and 1 / o.Speed or nil,
-		lasting = lasting and true or false, uses = o.Speed })
-	add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = (o.Speed or 0) > 0 and 1 / o.Speed or nil,
-		lasting = o.Duration and true or false })
-	for _, ailment in ipairs({ "Bleed", "Ignite", "Poison" }) do
-		add(ailment:lower(), n(ailment .. "DPS"), { kind = "ailment", chance = n(ailment .. "Chance") / 100, hits = perHit,
-			duration = n(ailment .. "Duration") })
+	deals(o, data, 1)
+	local minion, minions = env.minion, nil
+	if minion and minion.mainSkill then
+		local used, out = minion.mainSkill, o.Minion
+		local count, need = minionCount(env, skill)
+		local using = used.activeEffect.grantedEffect
+		minions = { name = minion.minionData.name, skill = using.name, id = using.id, count = count, need = need or "",
+			typed = calcs.getActiveSkillCount(skill), level = minion.level, dps = out.TotalDPS or 0, combined = out.CombinedDPS or 0,
+			speed = out.Speed or 0, cooldown = out.Cooldown or 0, range = minion.minionData.attackRange or 0,
+			melee = using.skillTypes[SkillType.Melee] and true or false, onlyAverage = used.skillData.showAverage and true or false,
+			commanded = used.skillModList:Flag(used.skillCfg, "Condition:CommandableSkill") and true or false,
+			later = (skill.activeEffect.srcInstance.skillMinionSkill or 1) > 1, noAttackTime = minion.minionData.attackTime == 0 }
+		if used.activeEffect.statSet.skillFlags.disable then t_insert(problems, used.disableReason or "the minion cannot use its skill") end
+		-- With no known number the damage of one shows what is left out.
+		deals(out, used.skillData, need and m_max(count, 1) or count, { minion = true })
 	end
-	add("impale", n("ImpaleDPS"), {})
 	local reasons = list()
 	for _, name in ipairs({ "Str", "Dex", "Int" }) do
 		local need, have = n("Req" .. name), n(name)
@@ -829,14 +912,37 @@ local function facts(env)
 		onlyAverage = data.showAverage and true or false,
 		hitChance = n("HitChance"), area = tonumber(o.AreaOfEffectRadiusMetres) or 0,
 		area2 = tonumber(o.AreaOfEffectRadiusSecondaryMetres) or 0, combined = n("CombinedDPS"),
-		movement = n("EffectiveMovementSpeedMod"),
+		movement = n("EffectiveMovementSpeedMod"), minions = minions,
 	}
+end
+
+local function prepareMinions(env)
+	local skill = env.player.mainSkill
+	-- PoB asks if a support fits the gem. The gem of a spectre takes everything, so
+	-- a support for spells also helped a wolf that only bites.
+	local used = d.skills[minionSkills(skill.minion.type)[skill.activeEffect.srcInstance.skillMinionSkill or 1]]
+	if used then skill.minionSkillTypes = used.skillTypes end
+	-- "Minions deal more damage if you've hit recently" looks at the hits of the
+	-- minion, but means those of the character.
+	local mods = env.modDB.mods.MinionModifier
+	if mods and not skill.skillTypes[SkillType.Damage] and not usesBeside() then
+		local kept = {}
+		for _, mod in ipairs(mods) do
+			local needsHit = false
+			for _, tag in ipairs(type(mod.value) == "table" and mod.value.mod or {}) do
+				needsHit = needsHit or tag.type == "Condition" and tag.var == "HitRecently" and not tag.neg
+			end
+			if not needsHit then t_insert(kept, mod) end
+		end
+		env.modDB.mods.MinionModifier = kept
+	end
 end
 
 local function calculate(conditions)
 	wipeGlobalCache()
 	build.outputRevision = (build.outputRevision or 0) + 1
 	local env = calcs.initEnv(build, "CALCULATOR", conditions and { conditions = conditions } or nil)
+	if env.player.mainSkill.minion then prepareMinions(env) end
 	calcs.perform(env)
 	return env
 end
@@ -1075,11 +1181,15 @@ local function describeGroup(entry, turn)
 			if (gem.skillMinionSkill or 1) ~= 1 then strange("a chosen skill of the minion") end
 		end
 		local types, parts, weapons, tags = {}, list(), list(), list()
-		for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
+		if gem.gemData and onlySummons(gem.gemData) then
+			for _, id in ipairs(d.minions[gem.skillMinion] and minionSkills(gem.skillMinion) or {}) do t_insert(parts, d.skills[id].name) end
+		else
+			for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
+		end
 		for name, on in pairs(effect.weaponTypes or {}) do if on then t_insert(weapons, name) end end
 		for tag, on in pairs(gem.gemData and gem.gemData.tags or {}) do if on then t_insert(tags, tag) end end
 		skill.info = { parts = parts, weapons = weapons, tags = tags, text = effect.description or "",
-			minion = effect.minionList and #effect.minionList > 0 or false,
+			minion = effect.minionList and true or false,
 			spirit = (effect.levels[20] or effect.levels[#effect.levels] or {}).spiritReservationFlat or 0 }
 
 		if count > 1 then strange("several skills in one group") end
@@ -1197,7 +1307,8 @@ function bf_read_xml(text)
 			useAsMain(groups, main, "Pinnacle")
 			main.dps = combined()
 		end
-		if not main or main.dps <= 0 then
+		local gem = main and leader(main.group)
+		if not main or main.dps <= 0 and not (gem and gem.grantedEffect.minionList) then
 			local best
 			for _, entry in ipairs(groups) do
 				if entry.group.enabled and entry.group.gemList[1] and entry.group.source ~= "Explode" and entry.group.source ~= "Thorns" then

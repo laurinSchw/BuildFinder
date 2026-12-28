@@ -3,17 +3,55 @@
 Written on purpose without using the search's own helpers: if the search breaks
 a rule because of a mistake in its code, this check must not share the mistake.
 Returns a list of broken rules in plain words, empty means legal.
+
+``own`` is the player's build an improvement started from. Players have things
+our rules do not know, so whatever is in there is allowed as it is. Everything
+that is new has to obey every rule.
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
+from dataclasses import replace
 
 from .gamedata import GameData
-from .model import Build, SLOTS
+from .model import Build, Item, SLOTS
 
 
-def check(data: GameData, build: Build, goal=None) -> list[str]:
-    return [*_tree(data, build), *_gems(data, build, goal), *_items(data, build, goal)]
+def check(data: GameData, build: Build, goal=None, own: Build | None = None) -> list[str]:
+    return [*_player(build, own), *_tree(data, build, own), *_gems(data, build, goal, own),
+            *_items(data, build, goal, own)]
+
+
+def _bare(item: Item) -> Item:
+    """The item without what can be exchanged on it."""
+    return replace(item, runes=(), anoint="")
+
+
+def _player(build: Build, own: Build | None):
+    """Is it still the same character, and is everything called the player's own really that?"""
+    kept = Counter(g for g in build.groups if g.role == "kept" or g.raw)
+    worn = Counter(_bare(i) for _, i in build.all_items() if i.raw)
+    if own is not None:
+        for what, now, before in (
+            ("class", build.character, own.character), ("ascendancy", build.ascendancy, own.ascendancy),
+            ("level", build.level, own.level), ("main skill", build.main.skill, own.main.skill),
+            ("minion of the main skill", build.main.monster, own.main.monster),
+        ):
+            if now != before:
+                yield f"the {what} is {now or 'gone'}, the player has {before or 'none'}"
+        had = Counter(g for g in own.groups if g.role == "kept" or g.raw)
+        for group in had - kept:
+            yield f"the player's {group.skill or 'group of gems'} is gone or changed"
+        kept -= had
+        worn -= Counter(_bare(i) for _, i in own.all_items() if i.raw)
+        for slot, item in own.items:
+            if slot not in SLOTS and build.item(slot) != item:
+                yield f"the player's {slot} is gone or changed"
+    for group in kept:
+        yield f"{group.skill or 'a group of gems'} is not the player's own"
+    for item in worn:
+        yield f"{item.title} is not the player's own"
 
 
 def _flood(links, owned, start):
@@ -26,88 +64,122 @@ def _flood(links, owned, start):
     return seen
 
 
-def _tree(data: GameData, build: Build):
+def _loose(links, owned, start) -> set[int]:
+    return owned - {start} - (_flood(links, owned, start) if start is not None else set())
+
+
+def _tree(data: GameData, build: Build, own: Build | None):
     nodes = data.tree.nodes
-    if data.classes.get(build.ascendancy) != build.character:
+    same = own is not None and (own.character, own.ascendancy) == (build.character, build.ascendancy)
+    if data.classes.get(build.ascendancy) != build.character and not same:
         yield f"{build.ascendancy} is not an ascendancy of {build.character}"
         return
-    unknown = [n for n in build.nodes if n not in nodes]
+    before = own.nodes if own else frozenset()
+    unknown = [n for n in build.nodes - before if n not in nodes]
     if unknown:
         yield f"unknown passives {unknown[:3]}"
         return
+    have, had = ({n for n in some if n in nodes} for some in (build.nodes, before))
     asc_points = sum(2 for at in (22, 38, 60, 75) if build.level >= at)
     points = build.level - 1 + (24 if build.level >= 65 else round(24 * build.level / 65))
+    # Some jewels let their owner take passives that hang on nothing.
+    jewel_gone = own is not None and any(i.unique and dict(build.jewels).get(n) != i for n, i in own.jewels)
     for name, world, limit, start in (
-        ("passive", "", points, data.starts[build.character]),
-        ("ascendancy", data.worlds.get(build.ascendancy, build.ascendancy), asc_points,
-         data.starts[build.ascendancy]),
+        ("passive", "", points, data.starts.get(build.character)),
+        ("ascendancy", data.worlds.get(build.ascendancy, build.ascendancy) or "none", asc_points,
+         data.starts.get(build.ascendancy)),
     ):
-        owned = {n for n in build.nodes if bool(nodes[n].ascendancy) == bool(world)}
-        if any(nodes[n].ascendancy != world for n in owned):
+        owned, earlier = ({n for n in some if bool(nodes[n].ascendancy) == bool(world)} for some in (have, had))
+        if any(nodes[n].ascendancy != world for n in owned - earlier):
             yield "passives of a foreign ascendancy"
-        if any(nodes[n].kind == "start" and n != start for n in owned):
+        if any(nodes[n].kind == "start" and n != start for n in owned - earlier):
             yield "walks through the start of another class"
-        used = sum(1 for n in owned if not nodes[n].free and nodes[n].kind != "start")
-        if used > limit:
-            yield f"{used} {name} points, only {limit} exist at level {build.level}"
-        parents = [nodes[n].parent for n in owned if nodes[n].parent]
-        if len(set(parents)) < len(parents):
+        used, paid = (sum(1 for n in some if not nodes[n].free and nodes[n].kind != "start")
+                      for some in (owned, earlier))
+        if used > max(limit, paid):
+            yield f"{used} {name} points, only {max(limit, paid)} exist at level {build.level}"
+        parents, others = (Counter(nodes[n].parent for n in some if nodes[n].parent) for some in (owned, earlier))
+        if any(count > max(1, others[parent]) for parent, count in parents.items()):
             yield "two answers to the same choice"
-        if owned - {start} - _flood(data.tree.links, owned, start):
+        loose = _loose(data.tree.links, owned, start)
+        if loose - _loose(data.tree.links, earlier, start) or (loose and jewel_gone):
             yield f"{name} tree is not connected"
+    options, attributes = (set(own.options), set(own.attributes)) if own else (set(), set())
     for node, choice in build.options:
-        if node not in build.nodes or choice not in nodes[node].options:
+        if node not in before and (node, choice) in options:
+            continue                    # the player's choice of a campaign reward, no passive of the build
+        if node not in build.nodes or ((node, choice) not in options and choice not in nodes[node].options):
             yield f"impossible choice {choice} on an ascendancy passive"
-    made = {node for node, _ in build.options}
-    for node in build.nodes - made:
+    open_before = had - {node for node, _ in options}
+    for node in have - {node for node, _ in build.options} - open_before:
         if nodes[node].options and nodes[node].kind != "attribute":
             yield f"no choice made on {nodes[node].name}"
     for node, choice in build.attributes:
-        if node not in build.nodes or nodes[node].kind != "attribute" \
-                or choice not in ("Strength", "Dexterity", "Intelligence"):
+        if node not in build.nodes or ((node, choice) not in attributes and (
+                nodes[node].kind != "attribute" or choice not in ("Strength", "Dexterity", "Intelligence"))):
             yield "attribute chosen on a passive that offers none"
 
 
-def _gems(data: GameData, build: Build, goal):
-    seen = Counter(g.skill for g in build.groups)
-    for name, count in seen.items():
-        if count > 1 and any(g.role == "buff" and g.skill == name for g in build.groups):
+def _gems(data: GameData, build: Build, goal, own: Build | None):
+    theirs = own.groups if own else ()
+    before = Counter(g.skill for g in theirs)
+    bought = {s for g in theirs for s in g.supports}
+    for name, count in Counter(g.skill for g in build.groups).items():
+        if count > max(1, before[name]) and any(g.role == "buff" and g.skill == name for g in build.groups):
             yield f"{name} is used twice"
-    lineage = Counter()
+    worn, had = ({i.unique for _, i in b.items} if b else set() for b in (build, own))
     for group in build.groups:
         skill = data.skills.get(group.skill)
-        if skill is None:
-            yield f"unknown skill {group.skill}"
-            continue
-        if skill.level_req > build.level:
-            yield f"{group.skill} needs level {skill.level_req}"
-        if skill.granted_by and skill.granted_by not in {i.unique for _, i in build.items}:
+        if skill and skill.granted_by and skill.granted_by not in worn \
+                and (group not in theirs or skill.granted_by in had):
             yield f"{group.skill} only comes from {skill.granted_by}, which is not worn"
-        if not 1 <= group.level <= 20 or not 0 <= group.quality <= 20:
-            yield f"{group.skill} has an impossible gem level or quality"
-        if len(group.supports) > 5:
-            yield f"{group.skill} has {len(group.supports)} supports"
-        families = Counter()
-        for name in group.supports:
-            support = data.supports.get(name)
-            if support is None or name not in data.fits.get(group.skill, ()):
-                yield f"{name} cannot support {group.skill}"
-                continue
-            if support.level_req > build.level:
-                yield f"{name} needs level {support.level_req}"
-            for other in group.supports:
-                if other in support.conflicts:
-                    yield f"{name} refuses a skill with {other}"
-            if support.lineage and _too_expensive(support.price, goal):
-                yield f"{name} is too expensive"
-            families[support.family or name] += 1
-            lineage[name] += support.lineage
-        for name, count in families.items():
-            if count > 1:
-                yield f"{count} supports of the kind {name} on {group.skill}"
+        if group not in theirs:
+            old = next((g for g in theirs if g.skill == group.skill), None)
+            yield from _group(data, build.level, goal, group, old, bought)
+    lineage, twice = (Counter(s for g in groups for s in g.supports if s in data.supports and data.supports[s].lineage)
+                      for groups in (build.groups, theirs))
     for name, count in lineage.items():
-        if count > 1:
+        if count > max(1, twice[name]):
             yield f"{name} is one of a kind but used {count} times"
+
+
+def _group(data: GameData, level: int, goal, group, old, bought):
+    """One group of gems. ``old`` is what the player had around the same skill."""
+    skill = data.skills.get(group.skill)
+    if skill is None and old is None:
+        yield f"unknown skill {group.skill}"
+        return
+    if old is None and skill.level_req > level:
+        yield f"{group.skill} needs level {skill.level_req}"
+    if not 1 <= group.level <= max(20, old.level if old else 0) \
+            or not 0 <= group.quality <= max(20, old.quality if old else 0):
+        yield f"{group.skill} has an impossible gem level or quality"
+    if old and skill and group.part != old.part and group.part not in skill.usable:
+        yield f"{group.skill} is counted with a part that does not hit in normal use"
+    before = old.supports if old else ()
+    if len(group.supports) > max(5, len(before)):
+        yield f"{group.skill} has {len(group.supports)} supports"
+    for name in group.supports:
+        support = data.supports.get(name)
+        if name not in before and (support is None or name not in data.fits.get(group.skill, ())):
+            yield f"{name} cannot support {group.skill}"
+            continue
+        if support is None:
+            continue
+        for other in group.supports:
+            if other in support.conflicts and not (name in before and other in before):
+                yield f"{name} refuses a skill with {other}"
+        if name in bought:
+            continue
+        if support.level_req > level:
+            yield f"{name} needs level {support.level_req}"
+        if support.lineage and _too_expensive(support.price, goal):
+            yield f"{name} is too expensive"
+    families, earlier = (Counter(data.supports[n].family or n for n in names if n in data.supports)
+                         for names in (group.supports, before))
+    for name, count in families.items():
+        if count > max(1, earlier[name]):
+            yield f"{count} supports of the kind {name} on {group.skill}"
 
 
 # budget -> most divine orbs for one thing, most affixes of a good tier on a rare item
@@ -132,77 +204,129 @@ def _hard_to_find(unique, item) -> bool:
     return left < 9.999
 
 
-def _items(data: GameData, build: Build, goal):
+def _sockets(base, item: Item, old: Item | None) -> int:
+    """How many runes fit. The player's item can have more sockets than its base usually has."""
+    found = re.search(r"^\s*Sockets:(.*)$", item.raw, re.M)
+    real = found[1].split().count("S") if found else 0
+    fixed = real and re.search(r"^\s*(Twice )?Corrupted\s*$", item.raw, re.M)
+    return max(real if fixed else max(base.sockets, real), len(old.runes) if old else 0)
+
+
+def _items(data: GameData, build: Build, goal, own: Build | None):
     kinds = {"Weapon 1": ("Weapon",), "Weapon 2": ("Offhand", "Weapon"), "Ring 1": ("Ring",),
              "Ring 2": ("Ring",)}
-    uniques = Counter()
+    had = dict(own.all_items()) if own else {}
     for where, item in build.all_items():
+        # What the player had of it: the same item, preferably from the same place.
+        mine = [i for i in (had.get(where), *had.values()) if i and item.raw and _bare(i) == _bare(item)]
+        old = mine[0] if mine else None
+        moved = old is None or where not in had or _bare(had[where]) != _bare(item)
         base = data.bases.get(item.base)
         if base is None:
-            yield f"{where}: unknown base {item.base}"
+            if item != old:
+                yield f"{where}: unknown base {item.base}"
             continue
-        jewel = where.startswith("Jewel")
-        if not jewel and where not in SLOTS:
-            yield f"there is no slot {where}"
-        if base.slot not in (("Jewel",) if jewel else kinds.get(where, (where,))):
-            yield f"{where}: {item.base} does not go there"
-        if base.level_req > build.level:
-            yield f"{where}: {item.base} needs level {base.level_req}"
-        if item.anoint and (base.slot != "Amulet" or item.anoint not in data.anoints):
-            yield f"{where}: impossible anoint {item.anoint}"
-        if item.anoint and _too_expensive(data.anoint_prices.get(item.anoint), goal):
-            yield f"{where}: the anoint {item.anoint} is too expensive"
-        if len(item.runes) > base.sockets:
+        if moved:
+            jewel = where.startswith("Jewel")
+            if not jewel and where not in SLOTS:
+                yield f"there is no slot {where}"
+            if base.slot not in (("Jewel",) if jewel else kinds.get(where, (where,))):
+                yield f"{where}: {item.base} does not go there"
+            if base.level_req > build.level:
+                yield f"{where}: {item.base} needs level {base.level_req}"
+        if item.anoint and (old is None or item.anoint != old.anoint):
+            if base.slot != "Amulet" or item.anoint not in data.anoints:
+                yield f"{where}: impossible anoint {item.anoint}"
+            if _too_expensive(data.anoint_prices.get(item.anoint), goal):
+                yield f"{where}: the anoint {item.anoint} is too expensive"
+        if len(item.runes) > _sockets(base, item, old):
             yield f"{where}: more runes than sockets"
-        for rune in item.runes:
+        for rune in (Counter(item.runes) - Counter(old.runes if old else ())).elements():
             if not any(rune in kind for kind in data.rune_kinds(item.base)):
                 yield f"{where}: {rune} does not fit"
             if _too_expensive(data.rune_prices.get(rune), goal):
                 yield f"{where}: {rune} is too expensive"
-        if item.rarity == "UNIQUE":
-            unique = data.uniques.get(item.unique)
-            if unique is None or unique.base != item.base:
-                yield f"{where}: there is no {item.unique} on {item.base}"
-                continue
-            uniques[unique.name] += 1
-            if unique.level_req > build.level:
-                yield f"{where}: {unique.name} needs level {unique.level_req}"
-            if item.affixes:
-                yield f"{where}: extra affixes on a unique"
-            if unique.slots:
-                if len(item.choices) > max(1, unique.slots - 1) or set(item.choices) - set(unique.pool):
-                    yield f"{where}: impossible properties on {unique.name}"
-                if any(not unique.fits(item.choices[:i], c) for i, c in enumerate(item.choices)):
-                    yield f"{where}: the same property twice on {unique.name}"
-            elif item.choices not in unique.choices:
-                yield f"{where}: {unique.name} does not exist in this version"
-            if goal and unique.name in goal.banned:
-                yield f"{where}: {unique.name} is on the ban list"
-            if goal and goal.budget == "none":
-                yield f"{where}: {unique.name} is a unique"
-            if goal and goal.budget in ALLOWED and _hard_to_find(unique, item):
-                yield f"{where}: hardly anyone sells {unique.name} like this"
-            if _too_expensive(unique.price, goal):
-                yield f"{where}: {unique.name} is too expensive"
-        elif not base.craftable:
+        if not item.raw:                # one with a text is the player's, or _player has reported it
+            yield from _made(data, where, item, base, build.level, goal)
+    yield from _together(data, build, own)
+
+
+def _made(data: GameData, where, item: Item, base, level, goal):
+    """An item the search came up with."""
+    if item.rarity != "UNIQUE":
+        if not base.craftable:
             yield f"{where}: {item.base} exists only as a unique"
         else:
-            yield from _affixes(data, where, item, base, build.level, goal)
+            yield from _affixes(data, where, item, base, level, goal)
+        return
+    unique = data.uniques.get(item.unique)
+    if unique is None or unique.base != item.base:
+        yield f"{where}: there is no {item.unique} on {item.base}"
+        return
+    if unique.level_req > level:
+        yield f"{where}: {unique.name} needs level {unique.level_req}"
+    if item.affixes:
+        yield f"{where}: extra affixes on a unique"
+    if unique.slots:
+        if len(item.choices) > max(1, unique.slots - 1) or set(item.choices) - set(unique.pool):
+            yield f"{where}: impossible properties on {unique.name}"
+        if any(not unique.fits(item.choices[:i], c) for i, c in enumerate(item.choices)):
+            yield f"{where}: the same property twice on {unique.name}"
+    elif item.choices not in unique.choices:
+        yield f"{where}: {unique.name} does not exist in this version"
+    if goal and unique.name in goal.banned:
+        yield f"{where}: {unique.name} is on the ban list"
+    if goal and goal.budget == "none":
+        yield f"{where}: {unique.name} is a unique"
+    if goal and goal.budget in ALLOWED and _hard_to_find(unique, item):
+        yield f"{where}: hardly anyone sells {unique.name} like this"
+    if _too_expensive(unique.price, goal):
+        yield f"{where}: {unique.name} is too expensive"
+
+
+def _limited_runes(data: GameData, build: Build | None) -> dict[str, list[str]]:
     together: dict[str, list[str]] = {}
-    for _, item in build.all_items():
+    for _, item in build.all_items() if build else ():
         for rune in item.runes:
             if rune in data.rune_limits:
                 together.setdefault(data.rune_limits[rune][0], []).append(rune)
-    for used in together.values():
+    return together
+
+
+def _in_the_air(data: GameData, build: Build | None) -> set[int]:
+    """Jewels without an allocated socket."""
+    nodes = data.tree.nodes
+    return {n for n, _ in build.jewels if n not in build.nodes or n not in nodes or nodes[n].kind != "socket"} \
+        if build else set()
+
+
+def _together(data: GameData, build: Build, own: Build | None):
+    """What counts for all items at once."""
+    before = _limited_runes(data, own)
+    for kind, used in _limited_runes(data, build).items():
         limit = data.rune_limits[used[0]][1]
-        if len(used) > limit:
+        if len(used) > max(limit, len(before.get(kind, ()))):
             yield f"only {limit} of these runes per character: {', '.join(used)}"
+    uniques, earlier = (Counter(i.unique for _, i in b.all_items() if i.unique) if b else Counter()
+                        for b in (build, own))
     for name, count in uniques.items():
-        if count > data.uniques[name].limit:
+        if name in data.uniques and count > max(data.uniques[name].limit, earlier[name]):
             yield f"{name} is worn {count} times"
-    sockets = {n for n in build.nodes if n in data.tree.nodes and data.tree.nodes[n].kind == "socket"}
-    if any(node not in sockets for node, _ in build.jewels):
+    if _in_the_air(data, build) - _in_the_air(data, own):
         yield "jewel without an allocated socket"
+    if own is None or not _settled(data, build, own):
+        yield from _weapons(data, build)
+
+
+def _settled(data: GameData, build: Build, own: Build) -> bool:
+    """The same kinds of weapons as before, and still every keystone that may allow them."""
+    keystones = {n for n in own.nodes if n in data.tree.nodes and data.tree.nodes[n].kind == "keystone"}
+    return keystones <= build.nodes and all(
+        (build.item(hand) and build.item(hand).base) == (own.item(hand) and own.item(hand).base)
+        for hand in ("Weapon 1", "Weapon 2"))
+
+
+def _weapons(data: GameData, build: Build):
     main, other = build.item("Weapon 1"), build.item("Weapon 2")
     if main and main.base in data.bases:
         weapon = data.bases[main.base]

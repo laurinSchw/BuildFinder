@@ -14,6 +14,10 @@ Braucht Windows und Python 3.12 oder neuer, sonst nichts. Path of Building 2 geh
 git clone --depth 1 --branch v0.28.0 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git pob
 ```
 
+## Path of Building
+
+Gerechnet wird mit dem echten [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) der Path of Building Community (MIT-Lizenz, Copyright (c) 2016 David Gowor). Es läuft unverändert in eigenen Prozessen, der Build Finder stellt ihm Builds ein und liest die Ergebnisse. Sein Code liegt nicht in diesem Repo. Eine kleine Funktion in `view.lua`, die Bögen im Passivbaum berechnet, folgt der Formel aus dessen `PassiveTree.lua`.
+
 ## Starten
 
 `Build finder.cmd` doppelklicken. Auf der Seite einen Skill wählen und „Find a build“ drücken. Der Build öffnet sich, sobald die Suche fertig ist. „Save“ legt ihn links unter „Saved builds“ ab, „Copy import code“ kopiert ihn für Path of Building.

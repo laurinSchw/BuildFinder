@@ -9,14 +9,16 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import jobs
+from . import jobs, pobcode
 from .backend import Backend, load, workers
+from .files import patient
 from .search.finder import Effort
 
 PAGE = Path(__file__).with_name("page.html")
 HOME = Path(__file__).resolve().parent.parent
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 MOST_BODY = 20_000
+MOST_CODE = 220_000                        # an import code can have 200 kB
 SPEED = 150                                # builds per second and process, measured on this PC
 
 
@@ -41,8 +43,8 @@ class Queue:
         found = [d for d in self.root.iterdir() if d.is_dir() and (d / "state.json").is_file()]
         return [d.name for d in sorted(found, key=lambda d: -d.stat().st_ctime)]
 
-    def add(self, request: jobs.Request) -> str:
-        job = jobs.create(self.root, request)
+    def add(self, request, create=jobs.create) -> str:
+        job = create(self.root, request)
         with self.wake:
             self.wake.notify()
         return job
@@ -178,6 +180,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, info)
             if info and parts[3] == "guide" and info["guide"]:
                 return self._send(200, (self.queue.root / parts[2] / "guide.md").read_bytes(), "text/plain")
+            steps = self.queue.root / parts[2] / "steps.json"
+            if info and parts[3] == "steps" and steps.is_file():
+                return self._send(200, patient(steps.read_bytes))
             if info and parts[3] == "view" and info["guide"]:
                 return self._picture(lambda: self.pictures.build(self.queue.root / parts[2]))
         self._send(404, {"error": "not found"})
@@ -193,14 +198,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "only for this PC"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= size <= MOST_BODY:
-                raise ValueError("request too large")
+            if not 0 <= size <= (MOST_CODE if self.path == "/api/improve" else MOST_BODY):
+                self.rfile.read(max(0, min(size, 20 * MOST_CODE)))      # or the browser sees a cut connection only
+                raise ValueError("This is too long for an import code." if self.path == "/api/improve"
+                                 else "request too large")
             raw = json.loads(self.rfile.read(size) or b"{}")
             if self.path == "/api/jobs":
                 request = jobs.Request.parse(
                     raw, {s["name"] for s in self.options["skills"]},
                     {a for names in self.options["classes"].values() for a in names})
                 return self._send(201, {"id": self.queue.add(request)})
+            if self.path == "/api/improve":
+                from . import improving
+                return self._send(201, {"id": self.queue.add(improving.Request.parse(raw), improving.create)})
             parts = self.path.strip("/").split("/")
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "save":
                 if not isinstance(raw, dict) or not isinstance(raw.get("saved"), bool):
@@ -210,6 +220,9 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "stop":
                 done = self.queue.stop(parts[2])
                 return self._send(200 if done else 409, {"stopped": done})
+        except pobcode.BadCode:
+            return self._send(400, {"error": "This is not an import code from Path of Building 2, or a part of it "
+                                             "is missing. Please copy it again."})
         except (ValueError, UnicodeDecodeError) as error:
             return self._send(400, {"error": str(error)})
         self._send(404, {"error": "not found"})
