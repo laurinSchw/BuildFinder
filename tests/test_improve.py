@@ -51,6 +51,8 @@ class Case(unittest.TestCase):
         for step in result.steps:
             self.assertIs(step.before, now)
             self.assertGreater(step.after.score, step.before.score * 1.0099)
+            old, new = step.before.verdict, step.after.verdict
+            self.assertTrue(not old.score or new.dps > 1.0099 * old.dps or new.ehp > 1.0099 * old.ehp, "nobody sees it")
             self.assertEqual(step.after.score, self.evaluate.fresh(step.after.build).score, "not the real score")
             self.assertEqual(check(self.data, step.after.build, self.goal, build), [])
             self.assertEqual([(step.kind, step.where), *step.also],
@@ -395,6 +397,44 @@ class Steps(Case):
         self.assertEqual([(s.kind, s.where) for s in steps],
                          [("supports", "Bolt"), ("buffs", "Mana Song"), ("item", "Ring 1"), ("buffs", "Doom")])
         self.assertEqual(steps[-1].after.build, aim)
+
+    def test_what_costs_nothing_comes_before_a_trade(self):
+        """The amulet brings the most score, but for a quarter of the damage."""
+        aim = world.fit_by_hand()
+        aim = aim.with_item("Amulet", Item("Pendant", affixes=tuple(Affix(m) for m in ("Life3", "Fire3", "Cold3", "Light3"))))
+        plain = {"Helmet": ("Mana3", "Life3"), "Body Armour": ("Mana3", "Life3", "Light3")}
+        for slot, mods in plain.items():
+            aim = aim.with_item(slot, replace(aim.item(slot), affixes=tuple(Affix(m) for m in mods)))
+        start = aim.with_buffs(aim.buffs[:1]).with_item("Amulet", world.fit_by_hand().item("Amulet")) \
+            .with_item("Boots", Item("Shoes", affixes=(Affix("Light3"),)))
+        steps = self.route(start, aim)
+        changed = [(s.after.verdict.dps / s.before.verdict.dps, s.after.verdict.ehp / s.before.verdict.ehp) for s in steps]
+        self.assertEqual([s.where for s in steps], ["Doom", "Boots", "Amulet"])
+        self.assertLess(changed[-1][0], 0.95)
+        self.assertGreater(min(min(c) for c in changed[:-1]), 0.95)
+        alone = self.evaluate(start.with_item("Amulet", aim.item("Amulet"))).score
+        self.assertGreater(alone, steps[0].after.score, "by score alone it would be the first")
+
+    def test_a_step_has_to_show(self):
+        """More score, but neither damage nor effective HP: only if a minimum is reached that was missed."""
+        class Engine(player.Engine):
+            def measure(self, build, goal):
+                return replace(super().measure(build, goal), **now[len(build.item("Helmet").runes)])
+
+        start = world.fit_by_hand()
+        start = start.with_item("Helmet", replace(start.item("Helmet"), runes=()))
+        aim = start.with_item("Helmet", replace(start.item("Helmet"), runes=("Odd Rune",)))
+        fire, chaos, ehp = [{"resists": (r, 75, 75)} for r in (74, 75)], [{"chaos_resist": r} for r in (28, 30)], \
+            [{"ehp": e} for e in (19_850, 20_040)]
+        for now, goal, there in ((fire, Goal(must_resist=70), False), (fire, Goal(must_resist=75), True),
+                                 (chaos, Goal(min_chaos_resist=31), False), (chaos, Goal(min_chaos_resist=30), True),
+                                 (ehp, Goal(min_ehp=21_000), False), (ehp, Goal(min_ehp=20_000), True),
+                                 ([{"missing_attributes": 2}, {}], Goal(), True)):
+            with self.subTest(now, goal=goal):
+                evaluate = Evaluator([Engine(self.data)], goal)
+                self.assertGreater(evaluate(aim).score, 1.01 * evaluate(start).score)
+                steps = _Route(evaluate, Home(self.data, goal, start), aim).steps(State(start, evaluate(start)))
+                self.assertEqual([s.kind for s in steps], ["runes"] * there)
 
     def test_the_tree_in_independent_parts(self):
         start = world.fit_by_hand()
