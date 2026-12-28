@@ -5,6 +5,7 @@
 -- bf_measure(text)    one build (a Lua table as text) -> measured facts as JSON
 -- bf_save(text)       the same build as PoB save file (XML)
 -- bf_measure_xml(xml) facts of a foreign build under our settings
+-- bf_read_xml(xml)    what a foreign build consists of, for buildfinder/importer.py
 
 local calcs = build.calcsTab.calcs
 local d = build.data
@@ -78,41 +79,43 @@ local function recipe(node)
 	return names
 end
 
+local function nodeFacts(id, node)
+	local kind = "normal"
+	if node.type == "ClassStart" or node.type == "AscendClassStart" then kind = "start"
+	elseif node.type == "Keystone" then kind = "keystone"
+	elseif node.type == "Socket" then kind = "socket"
+	elseif node.type == "Notable" then kind = "notable"
+	elseif node.isAttribute then kind = "attribute" end
+	local options = list()
+	if node.isMultipleChoiceVariant then
+		for _, option in ipairs(node.options) do t_insert(options, tostring(option.effectId)) end
+	end
+	local parent = 0
+	if node.isMultipleChoiceOption then
+		for _, other in ipairs(build.spec.nodes[id].linked) do
+			if other.isMultipleChoice then parent = other.id end
+		end
+	end
+	local links = list()
+	for _, other in ipairs(node.linkedId) do t_insert(links, other) end
+	local stats = list()
+	for _, line in ipairs(node.sd or {}) do t_insert(stats, line) end
+	return {
+		id = id, name = node.dn or node.name or "", kind = kind, links = links, stats = stats,
+		ascendancy = node.ascendancyName or "", options = options, parent = parent,
+		free = (node.isFreeAllocate or node.isMultipleChoiceOption) and true or false,
+		anoint = recipe(node),
+		-- passives that only open under conditions the search does not know
+		closed = (node.unlockConstraint or node.variantRequirement or node.isOnlyWeaponSet
+			or node.isQuestReward or node.isQuestFlagNode or node.isGrantedPassive or node.sinister
+			or node.type == "Mastery" or node.type == "OnlyImage") and true or false,
+	}
+end
+
 local function treeData()
 	local nodes = list()
 	for id, node in pairs(build.spec.tree.nodes) do
-		if build.spec.nodes[id] and not node.isOnlyImage and not node.isProxy then
-			local kind = "normal"
-			if node.type == "ClassStart" or node.type == "AscendClassStart" then kind = "start"
-			elseif node.type == "Keystone" then kind = "keystone"
-			elseif node.type == "Socket" then kind = "socket"
-			elseif node.type == "Notable" then kind = "notable"
-			elseif node.isAttribute then kind = "attribute" end
-			local options = list()
-			if node.isMultipleChoiceVariant then
-				for _, option in ipairs(node.options) do t_insert(options, tostring(option.effectId)) end
-			end
-			local parent = 0
-			if node.isMultipleChoiceOption then
-				for _, other in ipairs(build.spec.nodes[id].linked) do
-					if other.isMultipleChoice then parent = other.id end
-				end
-			end
-			local links = list()
-			for _, other in ipairs(node.linkedId) do t_insert(links, other) end
-			local stats = list()
-			for _, line in ipairs(node.sd or {}) do t_insert(stats, line) end
-			t_insert(nodes, {
-				id = id, name = node.dn or node.name or "", kind = kind, links = links, stats = stats,
-				ascendancy = node.ascendancyName or "", options = options, parent = parent,
-				free = (node.isFreeAllocate or node.isMultipleChoiceOption) and true or false,
-				anoint = recipe(node),
-				-- passives that only open under conditions the search does not know
-				closed = (node.unlockConstraint or node.variantRequirement or node.isOnlyWeaponSet
-					or node.isQuestReward or node.isQuestFlagNode or node.isGrantedPassive or node.sinister
-					or node.type == "Mastery" or node.type == "OnlyImage") and true or false,
-			})
-		end
+		if build.spec.nodes[id] and not node.isOnlyImage and not node.isProxy then t_insert(nodes, nodeFacts(id, node)) end
 	end
 	local classes = list()
 	for classId, class in pairs(build.spec.tree.classes) do
@@ -124,6 +127,18 @@ local function treeData()
 		end
 	end
 	return nodes, classes
+end
+
+local function onlySummons(gem)
+	-- Unearth also hits by itself, its parts are its own. All others have the skills of the minion as parts.
+	return gem.grantedEffect.minionList and not gem.grantedEffect.skillTypes[SkillType.Damage]
+end
+
+local function minionSkills(monster)
+	-- what PoB can calculate of it, in the order in which it counts them
+	local ids = {}
+	for _, id in ipairs(d.minions[monster].skillList) do if d.skills[id] then t_insert(ids, id) end end
+	return ids
 end
 
 local function gemData()
@@ -148,13 +163,20 @@ local function gemData()
 				local types = {}
 				for name, number in pairs(SkillType) do if effect.skillTypes[number] then types[name] = true end end
 				local parts = list()
-				for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
+				if onlySummons(gem) then
+					for _, id in ipairs(effect.minionList[1] and minionSkills(effect.minionList[1]) or {}) do
+						t_insert(parts, d.skills[id].name)
+					end
+					if not parts[1] then t_insert(parts, "") end		-- depends on the monster
+				else
+					for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
+				end
 				local level = effect.levels[20] or effect.levels[#effect.levels]
 				t_insert(skills, { name = gem.name, id = id, tags = tags, weapons = weapons, types = types, parts = parts,
 					level = effect.levels[1].levelRequirement or 0, maxLevel = gem.naturalMaxLevel or 20,
 					spirit = level.spiritReservationFlat or 0, text = effect.description or "", kind = gem.gemType or "",
 					unmodelled = hidden, fromItem = effect.fromItem and true or false, fromTree = effect.fromTree and true or false,
-					minion = effect.minionList and #effect.minionList > 0 or false })
+					minion = effect.minionList and true or false })		-- empty for spectres, the player picks the monster
 				actives[gem.name] = gem
 			end
 		end
@@ -297,11 +319,15 @@ local function makeItem(want)
 	if cached then return cached end
 	local item = new("Item"):Item(want.raw)
 	if not item.base then error("unknown item: " .. want.raw:sub(1, 80)) end
-	if item.quality ~= nil and (item.base.weapon or item.base.armour) then item.quality = 20 end
+	if not want.own and item.quality ~= nil and (item.base.weapon or item.base.armour) then item.quality = 20 end
+	if want.anoint then
+		t_insert(item.enchantModLines, 1, { line = "Allocates " .. want.anoint, enchant = true, implicit = true, modTags = {}, modList = {} })
+	end
 	if want.runes and #want.runes > 0 then
-		item.itemSocketCount = #want.runes
+		-- an own item can have more sockets than there are runes in it
+		item.itemSocketCount = m_max(#want.runes, want.own and item.itemSocketCount or 0)
 		item.sockets = {}
-		for i = 1, #want.runes do item.sockets[i] = { color = "S", group = i - 1 } end
+		for i = 1, item.itemSocketCount do item.sockets[i] = { color = "S", group = i - 1 } end
 		item.runes = want.runes
 		item:UpdateRunes()
 	end
@@ -357,6 +383,77 @@ local function chosenNode(entry, id, pick)
 	if treeNode.isMultipleChoiceVariant then node.variantEffectId = option.effectId end		-- or the choice is not saved
 	entry.choice[key] = node
 	return node
+end
+
+-- A timeless jewel changes the passives around it. PoB does that while it looks
+-- for all paths through the tree, far too slow for every single measurement.
+local attributeNames = { Strength = true, Dexterity = true, Intelligence = true, Attribute = true }
+local function conqueredNode(entry, node, conqueror)
+	local key = node.id .. ":" .. node.dn .. ":" .. conqueror.type .. conqueror.id
+	if entry.choice[key] ~= nil then return entry.choice[key] end
+	local spec, other = entry.spec, nil
+	local legion = spec.tree.legion.nodes
+	if node.type == "Keystone" then
+		for _, candidate in ipairs(legion) do
+			if candidate.id == conqueror.type .. "_keystone_" .. conqueror.id then other = candidate end
+		end
+	elseif node.type == "Normal" and conqueror.type == "abyss" then
+		other = attributeNames[node.dn] and "tribute" or legion[201]
+	end
+	local new = false
+	if other then
+		new = copyTableSafe(node, true, true)
+		if other == "tribute" then spec:NodeAdditionOrReplacementFromString(new, " \n+3 to Tribute")
+		else spec:ReplaceNode(new, other) end
+		spec:ReconnectNodeToClassStart(new)
+		new.alloc, new.allocMode = true, 0
+	end
+	entry.choice[key] = new
+	return new
+end
+
+-- What jewels do to the tree itself, not to the character.
+local function jewelsChangeTree(entry, alloc)
+	local spec, conquered = entry.spec, false
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local node = slot.nodeId and alloc[slot.nodeId]
+		local item = node and build.itemsTab.items[slot.selItemId]
+		local data = item and item.jewelData
+		if data and data.jewelIncEffectFromClassStart then
+			node.connectedToStart = true
+			spec:SetNodeDistanceToClassStart(node)
+		end
+		if data and data.conqueredBy and data.conqueredBy.conqueror and not conquered then
+			conquered = true			-- only one historic jewel counts
+			for id in pairs(node.nodesInRadius and node.nodesInRadius[item.jewelRadiusIndex] or {}) do
+				if alloc[id] and not alloc[id].ascendancyName then
+					alloc[id] = conqueredNode(entry, alloc[id], data.conqueredBy.conqueror) or alloc[id]
+				end
+			end
+		end
+	end
+end
+
+-- Some passives can only be taken with another one, or with one version of it.
+-- Without that they do nothing, whatever a build says.
+local function isOpen(node, want, taken)
+	local other, nodes = node.variantRequirement, build.spec.nodes
+	if other and (not taken[other.nodeId] or other.effectId and tostring(other.effectId) ~= want.choices[other.nodeId]) then return false end
+	for _, id in ipairs(node.unlockConstraint and node.unlockConstraint.nodes or {}) do
+		if not taken[id] or nodes[id] and not isOpen(nodes[id], want, taken) then return false end
+	end
+	return true
+end
+
+-- Few things look at it, so gems need not remember that they are corrupted.
+local function corruptionCounts()
+	for _, item in pairs(build.itemsTab.items) do
+		if (item.raw or ""):match("[Cc]orrupted Gems") then return true end
+	end
+	for _, node in pairs(build.spec.allocNodes) do
+		for _, line in ipairs(node.sd or {}) do if line:match("[Cc]orrupted Gems") then return true end end
+	end
+	return false
 end
 
 local usedSlots, currentGoal = {}, nil
@@ -415,7 +512,13 @@ local function isPersistent(skillId)
 		and not types[SkillType.Triggered] and not types[SkillType.Meta] and not types[SkillType.Herald]
 end
 
-local function grantedGroups(level)
+-- Which of the skills that items and passives grant a group is.
+local function grantKey(group)
+	return (group.gemList[1] and group.gemList[1].skillId or "") .. "@" .. (group.slot or group.source)
+end
+
+-- wanted: grant keys that count although nobody has them on all the time
+local function grantedGroups(level, wanted)
 	local names = {}
 	for id, node in pairs(build.spec.allocNodes) do
 		-- node.grantedSkills is only filled by a calculation, the modifiers are always there
@@ -428,19 +531,26 @@ local function grantedGroups(level)
 		for _, skill in ipairs(item and item.grantedSkills or {}) do
 			if isPersistent(skill.skillId) then t_insert(names, "i" .. item.id .. slot.slotName .. skill.skillId) end
 		end
+		if item and next(wanted) then t_insert(names, "w" .. item.id .. slot.slotName) end
 	end
+	for key in pairs(wanted) do t_insert(names, key) end
 	if #names == 0 then return {} end
 	table.sort(names)
 	local key = level .. "|" .. table.concat(names, "|")
 	local found = grantedCache[key]
 	if not found then
-		-- PoB creates these groups itself, but only in its main calculation
+		-- PoB creates these groups itself, but only in its main calculation. That one
+		-- also tidies up the tree and the weapons, which is not wanted here.
 		found = {}
 		wipeGlobalCache()
-		calcs.initEnv(build, "MAIN")
+		build.itemsTab.lastWeaponFlagState = nil
+		build.spec.SetGrantedPassiveNodes = function() return false end
+		local ok, message = pcall(calcs.initEnv, build, "MAIN")
+		build.spec.SetGrantedPassiveNodes = nil
+		if not ok then error(message, 0) end
 		for _, group in ipairs(build.skillsTab.socketGroupList) do
 			local gem = group.gemList[1]
-			if group.source and group.source ~= "Default Attack" and gem and isPersistent(gem.skillId) then
+			if group.source and gem and (isPersistent(gem.skillId) and group.source ~= "Default Attack" or wanted[grantKey(group)]) then
 				group.displayGemList, group.displaySkillList = nil, nil
 				t_insert(found, group)
 			end
@@ -451,112 +561,324 @@ local function grantedGroups(level)
 	return found
 end
 
-local function apply(want)
-	setGoal(want.goal, want.level, isMelee(skillByName[want.groups[1].skill]))
+-- What a player can change on a granted skill: its supports and its settings.
+local function customized(group, custom)
+	local new, gems = copyTable(group, true), { copyTable(group.gemList[1], true) }
+	for _, field in ipairs({ "enabled", "groupCount", "mainActiveSkill" }) do new[field] = custom[field] end
+	if not group.slot then new.set1, new.set2, new.set3 = custom.set1, custom.set2, custom.set3 end
+	for _, field in ipairs({ "statSet", "skillPart", "skillStageCount", "skillMinion", "skillMinionItemSet", "skillMinionSkill",
+		"skillMinionSkillStatSetIndexLookup" }) do gems[1][field] = custom.gemList[1][field] end
+	for i = 2, #custom.gemList do gems[i] = custom.gemList[i] end
+	new.gemList = gems
+	return new
+end
+
+-- A <Skill> element, read by PoB's own loader
+local rawNodes = setmetatable({}, { __mode = "v" })
+local function rawGroup(text)
+	local skills = build.skillsTab
+	local node = rawNodes[text]
+	if not node then
+		local parsed = common.xml.ParseXML(text)
+		node = parsed and parsed[1]
+		if type(node) ~= "table" or node.elem ~= "Skill" then error("broken gem group: " .. text:sub(1, 80)) end
+		rawNodes[text] = node
+	end
+	local set = { socketGroupList = {}, removedSocketGroupList = {} }
+	skills.skillSets.finder = set
+	local ok, message = pcall(skills.LoadSkill, skills, node, "finder")
+	skills.skillSets.finder = nil
+	if not ok then error(message, 0) end
+	return set.socketGroupList[1]
+end
+
+-- The gem that a group is about: supports can come first in the list.
+local function leader(group)
+	for _, gem in ipairs(group.gemList) do
+		if gem.gemData and not gem.gemData.grantedEffect.support then return gem.gemData end
+	end
+	return group.gemList[1] and group.gemList[1].gemData
+end
+
+local function effectsOf(gem)
+	if not gem.gemData then return { gem.grantedEffect } end
+	return { gem.gemData.grantedEffect, unpack(gem.gemData.additionalGrantedEffects or {}) }
+end
+
+-- PoB's main calculation notes in every gem what it supports. Later calculations
+-- need that for the attributes that supports cost, for Spirit and for some levels.
+local function markGems(groups)
+	local meta = false
+	for _, group in ipairs(groups) do
+		for _, gem in ipairs(group.gemList) do
+			gem.supportEffect = nil
+			gem.displayEffect = gem.displayEffect or { grantedEffect = {} }
+			local active
+			for _, effect in ipairs(effectsOf(gem)) do
+				if effect.support then gem.supportEffect = { grantedEffect = effect, isSupporting = {} } else active = true end
+			end
+			meta = meta or active and gem.supportEffect and gem.enabled and group.enabled
+		end
+	end
+	if not meta then return end
+	-- A gem that is a skill and supports others: only a calculation knows which.
+	wipeGlobalCache()
+	local env = calcs.initEnv(build, "CALCULATOR")
+	for _, skill in ipairs(env.player.activeSkillList) do
+		for _, effect in ipairs(skill.effectList) do
+			local gem = effect.isSupporting and effect.srcInstance
+			if gem and gem.supportEffect then gem.supportEffect = effect end
+		end
+	end
+end
+
+local function bindMonsters(groups)
+	-- PoB looks for spectres and tamed beasts in two lists of the whole build and
+	-- takes the first one there for a monster that is missing.
+	wipeTable(build.spectreList)
+	wipeTable(build.beastList)
+	for _, group in ipairs(groups) do
+		for _, gem in ipairs(group.gemList) do
+			local effect = gem.skillMinion and gem.gemData and gem.gemData.grantedEffect
+			local known = effect and (effect.name:match("^Spectre") and build.spectreList or effect.name:match("^Companion") and build.beastList)
+			if known then
+				if not d.minions[gem.skillMinion] then error("unknown monster " .. gem.skillMinion) end
+				if not isValueInArray(known, gem.skillMinion) then t_insert(known, gem.skillMinion) end
+				-- PoB only takes the Spirit this monster costs if the gem was drawn before,
+				-- else 50 for every spectre and nothing for a companion.
+				gem.displayEffect = gem.displayEffect or { grantedEffect = {} }
+			end
+		end
+	end
+end
+
+local function setGroups(groups)
+	local skills = build.skillsTab
+	bindMonsters(groups)
+	skills.socketGroupList = groups
+	skills.skillSets[skills.activeSkillSetId].socketGroupList = groups
+	build.mainSocketGroup = 1
+end
+
+local lost				-- the granted main skill, if the item for it is gone
+-- everything: with the granted skills that do not count, for saving
+local function apply(want, everything)
 	local entry = specFor(want.class, want.ascendancy)
 	local spec = entry.spec
 	build.spec = spec
-	for id, node in pairs(spec.allocNodes) do node.alloc = false end
+	for id, node in pairs(spec.allocNodes) do
+		node.alloc, spec.nodes[id].alloc = false, false
+	end
 	local alloc, notables, smith = {}, 0, 0
+	spec.allocNodes = alloc
 	for id, node in pairs(entry.base) do node.alloc = true; alloc[id] = node end
+	local taken = {}
+	for _, id in ipairs(want.nodes) do taken[id] = true end
 	for _, id in ipairs(want.nodes) do
 		local node = spec.nodes[id]
 		if not node then error("unknown passive " .. id) end
-		if want.choices[id] then node = chosenNode(entry, id, want.choices[id]) end
-		node.alloc, node.allocMode = true, 0
-		alloc[id] = node
-		if node.type == "Notable" then
-			notables = notables + 1
-			if node.applyToArmour then smith = smith + 1 end
+		if isOpen(node, want, taken) then
+			node.alloc, node.allocMode = true, node.isOnlyWeaponSet and 1 or 0
+			if want.choices[id] then node = chosenNode(entry, id, want.choices[id]) end
+			alloc[id] = node
+			if node.type == "Notable" then
+				notables = notables + 1
+				if node.applyToArmour then smith = smith + 1 end
+			end
 		end
 	end
-	spec.allocNodes = alloc
 	spec.allocatedNotableCount, spec.allocatedSmithBodyArmourNodeCount = notables, smith
 	spec.allocatedMasteryCount, spec.allocatedMasteryTypeCount, spec.allocatedMasteryTypes = 0, 0, {}
 	wipeTable(spec.jewels)
 
 	local items = build.itemsTab
-	for slot in pairs(usedSlots) do slot.selItemId = 0; usedSlots[slot] = nil end
+	items.activeItemSet.weaponSet = 1
+	for slot in pairs(usedSlots) do
+		if items.runeSlots[slot.slotName] then
+			slot:SelByValue("None", "name")
+			items.activeItemSet[slot.slotName].runeName = "None"
+		else
+			slot.selItemId = 0
+			if items.activeItemSet[slot.slotName] then items.activeItemSet[slot.slotName].selItemId = 0 end
+		end
+		usedSlots[slot] = nil
+	end
 	if cachedItems > MOST_ITEMS then
 		itemCache, grantedCache, cachedItems = {}, {}, 0
 		wipeTable(items.items)
 	end
 	for slotName, itemWant in pairs(want.items) do
-		local slot = items.slots[slotName]
-		if not slot then error("no slot " .. slotName) end
-		local item = makeItem(itemWant)
-		slot.selItemId = item.id
-		if items.activeItemSet[slotName] then items.activeItemSet[slotName].selItemId = item.id end
-		if slot.nodeId then spec.jewels[slot.nodeId] = item.id end
-		usedSlots[slot] = true
+		local slot, tattoo = items.slots[slotName], items.runeSlots[slotName]
+		if tattoo then
+			tattoo.slotName = slotName
+			tattoo:SelByValue(itemWant.raw, "name")
+			items.activeItemSet[slotName].runeName = itemWant.raw
+			usedSlots[tattoo] = true
+		else
+			if not slot then error("no slot " .. slotName) end
+			local item = makeItem(itemWant)
+			slot.selItemId = item.id
+			if items.activeItemSet[slotName] then items.activeItemSet[slotName].selItemId = item.id end
+			if slot.nodeId then spec.jewels[slot.nodeId] = item.id end
+			usedSlots[slot] = true
+		end
 	end
+	jewelsChangeTree(entry, alloc)
 
-	local function makeGroups()
-	local groups = {}
-	for i, group in ipairs(want.groups) do
+	local function plainGroup(group)
 		local gems = {}
 		local gem = skillByName[group.skill]
 		if not gem then error("unknown gem " .. group.skill) end
-		t_insert(gems, { gemId = gem.id, nameSpec = gem.name, level = m_min(group.level, gem.naturalMaxLevel or 20), quality = group.quality,
-			enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = group.count or 1, corrupted = false, corruptLevel = 0,
+		local most = gem.naturalMaxLevel or 20
+		local corrupted = group.exact and (group.level > most or group.quality > 20)
+		t_insert(gems, { gemId = gem.id, nameSpec = gem.name, level = m_min(group.level, most), quality = group.quality,
+			enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = group.count or 1, corrupted = corrupted or false,
+			corruptLevel = group.exact and m_max(group.level - most, 0) or 0,
 			statSet = { [gem.grantedEffectId] = group.part }, statSetCalcs = {} })
+		if onlySummons(gem) then
+			gems[1].statSet, gems[1].skillMinionSkill = {}, group.part
+			gems[1].skillMinion = group.monster ~= "" and group.monster or nil
+		end
 		for _, name in ipairs(group.supports) do
 			local support = supportByName[name]
 			if not support then error("unknown support " .. name) end
 			t_insert(gems, { gemId = support.id, nameSpec = support.name, level = 1, quality = 0, enabled = true,
 				enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0, statSet = {}, statSetCalcs = {} })
 		end
-		groups[i] = { label = "", enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
-		build.skillsTab:ProcessSocketGroup(groups[i])
+		local made = { label = "", enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
+		build.skillsTab:ProcessSocketGroup(made)
+		return made
 	end
-	return groups
+
+	local groups, customs, wanted, mainKey = {}, {}, {}, nil
+	for i, group in ipairs(want.groups) do
+		local made = group.raw and rawGroup(group.raw) or plainGroup(group)
+		if made.source then
+			local key = grantKey(made)
+			customs[key] = made
+			if i == 1 then mainKey = key end
+			if i == 1 or everything then wanted[key] = true end
+		else
+			t_insert(groups, made)
+		end
 	end
-	local skills = build.skillsTab
-	local function setGroups(value)
-		skills.socketGroupList = value
-		skills.skillSets[skills.activeSkillSetId].socketGroupList = value
-		build.mainSocketGroup = 1
+	local main = mainKey and customs[mainKey] or groups[1]
+	setGoal(want.goal, want.level, isMelee(leader(main)))
+	setGroups({})
+	lost = mainKey and leader(main) and leader(main).name or mainKey
+	for _, group in ipairs(grantedGroups(want.level, wanted)) do
+		local key = grantKey(group)
+		if customs[key] then group = customized(group, customs[key]) end
+		if key == mainKey then
+			t_insert(groups, 1, group)
+			lost = nil
+		elseif group.enabled or everything then
+			t_insert(groups, group)
+		end
 	end
-	setGroups(makeGroups())
-	local extra = grantedGroups(want.level)
-	-- PoB's main calculation leaves marks in the gems it saw, so start with new ones
-	local own = makeGroups()
-	for _, group in ipairs(extra) do t_insert(own, group) end
-	setGroups(own)
+	if lost then t_insert(groups, 1, main) end
+	setGroups(groups)
+	markGems(groups)
 	return entry
 end
 
 -- measuring ------------------------------------------------------------------------
 local damageTypes = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 
+-- PoB does not read how many of these there are.
+local PACKS = { WolfPackPlayer = "skill_wolf_pack_size", RavenousSwarmPlayer = "ravenous_swarm_maximum_swarm_count" }
+local FIRE_SPELLS = 1		-- per second beside commanding minions, estimated
+
+-- Does the character have another skill of this type that somebody uses by hand?
+local function usesBeside(...)
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(i ~= build.mainSocketGroup and group.enabled and group.gemList or {}) do
+			local types = gem.enabled and gem.gemData and gem.gemData.grantedEffect.skillTypes
+			local fits = types and types[SkillType.Damage] and not types[SkillType.Persistent]
+			for _, kind in ipairs({ ... }) do fits = fits and types[SkillType[kind]] end
+			if fits then return true end
+		end
+	end
+	return false
+end
+
+-- How many minions of the main skill are really out, or why nobody knows. PoB
+-- just multiplies with the number that was typed in.
+local function minionCount(env, skill)
+	local o, types, effect = env.player.output, skill.skillTypes, skill.activeEffect.grantedEffect
+	local limit = tonumber(o.ActiveMinionLimit) or 0
+	if types[SkillType.MultipleReservation] then
+		local wanted = math.floor(calcs.getActiveSkillCount(skill))
+		local free = skill.skillModList:Sum("BASE", skill.skillCfg, "MinionFreeSpiritCount")
+		local paid, missing = m_max(wanted - free, 0), -(tonumber(o.SpiritUnreserved) or 0)
+		local each = paid > 0 and (skill.skillData.SpiritReservedBase or 0) / paid or 0
+		if missing > 0 and each > 0 then wanted = wanted - m_min(math.ceil(missing / each), paid) end
+		return m_max(wanted, 0)
+	elseif PACKS[effect.id] then
+		return calcLib.buildSkillInstanceStats(skill.activeEffect, effect, effect.statSets[1])[PACKS[effect.id]]
+	elseif effect.id == "RagingSpiritsPlayer" then
+		-- two for every fire spell, somebody has to cast those
+		if not usesBeside("Fire", "Spell") then return 0, "no_trigger" end
+		return m_min(limit, 2 * FIRE_SPELLS * o.Duration)
+	elseif types[SkillType.Triggered] or types[SkillType.OngoingSkill] and types[SkillType.Duration]
+			or effect.id == "WardboundMinionsPlayer" then		-- as many as Runic Ward can pay for
+		return 0, types[SkillType.TargetsDestructibleCorpses] and "corpse" or "uncounted"
+	elseif types[SkillType.HasReservation] then
+		return m_max(limit, 1)
+	elseif limit > 0 and o.Duration and o.Speed then		-- summoned by hand, for a time
+		return m_min(limit, (o.SummonedMinionsPerCast or 1) * o.Speed * o.Duration), types[SkillType.TargetsDestructibleCorpses] and "corpse"
+	end
+	return 0, "uncounted"
+end
+
 local function facts(env)
 	local o, skill = env.player.output, env.player.mainSkill
 	local effect = skill.activeEffect.grantedEffect
 	local data = skill.skillData
 	local n = function(name) return tonumber(o[name]) or 0 end
-	local rate = o.HitSpeed or o.Speed or 0
 	local problems = list()
 	local flags = skill.activeEffect.statSet.skillFlags or {}
 	if flags.disable or skill.disableReason then t_insert(problems, skill.disableReason or "the skill cannot be used like this") end
-	local perHit = n("HitChance") / 100 * rate * (o.DpsMultiplier or 1)
 	local sources = list()
-	local function add(name, dps, more)
-		if dps and dps > 0 then
-			local source = more or {}
-			source.name, source.dps = name, dps
-			t_insert(sources, source)
+	-- The damage of one actor, the character or one of its minions.
+	local function deals(o, data, count, more)
+		local n = function(name) return tonumber(o[name]) or 0 end
+		local function add(name, dps, source)
+			if dps and dps > 0 then
+				for key, value in pairs(more or {}) do if source[key] == nil then source[key] = value end end
+				source.name, source.dps = name, dps
+				t_insert(sources, source)
+			end
 		end
+		local perHit = n("HitChance") / 100 * (o.HitSpeed or o.Speed or 0) * (o.DpsMultiplier or 1) * count
+		local interval = (o.Speed or 0) > 0 and 1 / o.Speed or nil
+		local lasting = o.HitSpeed and o.Duration and o.Speed and not data.triggered
+		add("hit", n("TotalDPS") * count, { duration = lasting and o.Duration or nil, interval = lasting and interval or nil,
+			lasting = lasting and true or false, uses = o.Speed, count = count })
+		-- Of the rest an enemy only suffers from the strongest one, however many cause it.
+		add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = interval, lasting = o.Duration and true or false })
+		for _, ailment in ipairs({ "Bleed", "Ignite", "Poison" }) do
+			add(ailment:lower(), n(ailment .. "DPS"), { kind = "ailment", chance = n(ailment .. "Chance") / 100, hits = perHit,
+				duration = n(ailment .. "Duration") })
+		end
+		add("impale", n("ImpaleDPS") * count, { count = count })
 	end
-	local lasting = o.HitSpeed and o.Duration and o.Speed and not data.triggered
-	add("hit", n("TotalDPS"), { duration = lasting and o.Duration or nil, interval = lasting and o.Speed > 0 and 1 / o.Speed or nil,
-		lasting = lasting and true or false, uses = o.Speed })
-	add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = (o.Speed or 0) > 0 and 1 / o.Speed or nil,
-		lasting = o.Duration and true or false })
-	for _, ailment in ipairs({ "Bleed", "Ignite", "Poison" }) do
-		add(ailment:lower(), n(ailment .. "DPS"), { kind = "ailment", chance = n(ailment .. "Chance") / 100, hits = perHit,
-			duration = n(ailment .. "Duration") })
+	deals(o, data, 1)
+	local minion, minions = env.minion, nil
+	if minion and minion.mainSkill then
+		local used, out = minion.mainSkill, o.Minion
+		local count, need = minionCount(env, skill)
+		local using = used.activeEffect.grantedEffect
+		minions = { name = minion.minionData.name, skill = using.name, id = using.id, count = count, need = need or "",
+			typed = calcs.getActiveSkillCount(skill), level = minion.level, dps = out.TotalDPS or 0, combined = out.CombinedDPS or 0,
+			speed = out.Speed or 0, cooldown = out.Cooldown or 0, range = minion.minionData.attackRange or 0,
+			melee = using.skillTypes[SkillType.Melee] and true or false, onlyAverage = used.skillData.showAverage and true or false,
+			commanded = used.skillModList:Flag(used.skillCfg, "Condition:CommandableSkill") and true or false,
+			later = (skill.activeEffect.srcInstance.skillMinionSkill or 1) > 1, noAttackTime = minion.minionData.attackTime == 0 }
+		if used.activeEffect.statSet.skillFlags.disable then t_insert(problems, used.disableReason or "the minion cannot use its skill") end
+		-- With no known number the damage of one shows what is left out.
+		deals(out, used.skillData, need and m_max(count, 1) or count, { minion = true })
 	end
-	add("impale", n("ImpaleDPS"), {})
 	local reasons = list()
 	for _, name in ipairs({ "Str", "Dex", "Int" }) do
 		local need, have = n("Req" .. name), n(name)
@@ -590,14 +912,37 @@ local function facts(env)
 		onlyAverage = data.showAverage and true or false,
 		hitChance = n("HitChance"), area = tonumber(o.AreaOfEffectRadiusMetres) or 0,
 		area2 = tonumber(o.AreaOfEffectRadiusSecondaryMetres) or 0, combined = n("CombinedDPS"),
-		movement = n("EffectiveMovementSpeedMod"),
+		movement = n("EffectiveMovementSpeedMod"), minions = minions,
 	}
+end
+
+local function prepareMinions(env)
+	local skill = env.player.mainSkill
+	-- PoB asks if a support fits the gem. The gem of a spectre takes everything, so
+	-- a support for spells also helped a wolf that only bites.
+	local used = d.skills[minionSkills(skill.minion.type)[skill.activeEffect.srcInstance.skillMinionSkill or 1]]
+	if used then skill.minionSkillTypes = used.skillTypes end
+	-- "Minions deal more damage if you've hit recently" looks at the hits of the
+	-- minion, but means those of the character.
+	local mods = env.modDB.mods.MinionModifier
+	if mods and not skill.skillTypes[SkillType.Damage] and not usesBeside() then
+		local kept = {}
+		for _, mod in ipairs(mods) do
+			local needsHit = false
+			for _, tag in ipairs(type(mod.value) == "table" and mod.value.mod or {}) do
+				needsHit = needsHit or tag.type == "Condition" and tag.var == "HitRecently" and not tag.neg
+			end
+			if not needsHit then t_insert(kept, mod) end
+		end
+		env.modDB.mods.MinionModifier = kept
+	end
 end
 
 local function calculate(conditions)
 	wipeGlobalCache()
 	build.outputRevision = (build.outputRevision or 0) + 1
 	local env = calcs.initEnv(build, "CALCULATOR", conditions and { conditions = conditions } or nil)
+	if env.player.mainSkill.minion then prepareMinions(env) end
 	calcs.perform(env)
 	return env
 end
@@ -651,21 +996,25 @@ end
 function bf_measure(text)
 	local want = assert(loadstring(text))()
 	apply(want)
-	return toJson(cautiousFacts())
+	local result = cautiousFacts()
+	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
+	return toJson(result)
 end
 
 function bf_save(text)
 	local want = assert(loadstring(text))()
-	local entry = apply(want)
+	local entry = apply(want, true)
 	local spec = entry.spec
 	-- a complete spec, so that PoB shows the same tree after import
-	for id, pick in pairs(want.choices) do spec.hashOverrides[id] = spec.allocNodes[id] end
+	for id in pairs(want.choices) do spec.hashOverrides[id] = spec.allocNodes[id] end
 	build.treeTab.specList = { spec }
 	build.treeTab.activeSpec = 1
 	local items = build.itemsTab
 	items.itemOrderList = {}
 	local keep = {}
-	for slot in pairs(usedSlots) do keep[slot.selItemId] = items.items[slot.selItemId] end
+	for slot in pairs(usedSlots) do
+		if slot.selItemId then keep[slot.selItemId] = items.items[slot.selItemId] end		-- nil: a rune in the body
+	end
 	local all = items.items
 	items.items = keep
 	for id in pairs(keep) do t_insert(items.itemOrderList, id) end
@@ -676,26 +1025,352 @@ function bf_save(text)
 	return xml
 end
 
-function bf_measure_xml(text, enemy)
-	loadBuildFromXML(text, "foreign")
-	currentGoal = nil
-	-- The same treatment of granted skills as in our own builds, see above.
-	local main = build.skillsTab.socketGroupList[build.mainSocketGroup]
-	setGoal({ enemy = enemy }, build.characterLevel, isMelee(main and main.gemList[1] and main.gemList[1].gemData))
-	local groups = {}
-	for _, group in ipairs(build.skillsTab.socketGroupList) do
-		local gem = group.gemList[1]
-		if group == main or not group.source or gem and isPersistent(gem.skillId) then
-			t_insert(groups, group)
-			if group == main then build.mainSocketGroup = #groups end
+-- foreign builds ---------------------------------------------------------------------
+local function forget()
+	-- An empty build again, or the next one would wear the stranger's items.
+	for _, node in pairs(build.spec and build.spec.allocNodes or {}) do
+		-- PoB writes the weapon set into modifiers that all trees share
+		for _, mod in ipairs((node.allocMode or 0) ~= 0 and node.modList or {}) do
+			for i = #mod, 1, -1 do
+				if mod[i].type == "Condition" and mod[i].var and mod[i].var:match("^WeaponSet") then table.remove(mod, i) end
+			end
 		end
 	end
-	build.skillsTab.socketGroupList = groups
-	local ok, result = pcall(function() return toJson(cautiousFacts()) end)
-	-- An empty build again, or the next one would wear the stranger's items.
+	launch.promptMsg = nil
+	wipeTable(main.popups)
+	build.abortSave = true			-- or PoB tries to save it, and complains that it may not
 	newBuild()
 	specs, itemCache, usedSlots, currentGoal, grantedCache = {}, {}, {}, nil, {}
 	itemCount, cachedItems, specCount = 0, 0, 0
+end
+
+-- Names the same group every time a file is read: the n-th one of the player, or
+-- the skill and the place it is granted by.
+local function foreignGroups()
+	local groups, count = {}, 0
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		local key
+		if group.source then key = grantKey(group)
+		else count = count + 1; key = "#" .. count end
+		t_insert(groups, { key = key, group = group, main = i == build.mainSocketGroup })
+	end
+	return groups
+end
+
+-- The same treatment as our own builds get: the main skill comes first, and skills
+-- of items and passives count if they are always on, see above.
+local function useAsMain(groups, main, enemy)
+	local list = { main.group }
+	main.group.enabled = true
+	for _, entry in ipairs(groups) do
+		local group = entry.group
+		local gem = group.gemList[1]
+		if entry ~= main and group.enabled and (not group.source or group.source ~= "Default Attack" and gem and isPersistent(gem.skillId)) then
+			t_insert(list, group)
+		end
+	end
+	local items = build.itemsTab
+	items.activeItemSet.weaponSet = build.skillsTab:GetSocketGroupWeaponSet(main.group)
+	setGoal({ enemy = enemy }, build.characterLevel, isMelee(leader(main.group)))
+	setGroups(list)
+	markGems(list)
+end
+
+-- Only the current passive tree is there. PoB would try to download an older one
+-- and fail, so read those passives as they are today.
+local function onCurrentTree(text)
+	local active, count, old = tonumber(text:match('<Tree%s[^>]-activeSpec="(%d+)"')) or 1, 0, ""
+	text = text:gsub("<Spec%s[^>]*>", function(tag)
+		count = count + 1
+		local version = tag:match('treeVersion="([^"]*)"')
+		if version == latestTreeVersion then return tag end
+		if count == active then old = version or "unknown" end
+		return (tag:gsub('treeVersion="[^"]*"', ""):gsub("^<Spec", '<Spec treeVersion="' .. latestTreeVersion .. '"'))
+	end)
+	return text, old
+end
+
+local function loadForeign(text)
+	local old
+	text, old = onCurrentTree(text)
+	currentGoal = nil
+	launch.promptMsg = nil
+	build.abortSave = true
+	loadBuildFromXML(text, "foreign")
+	if launch.promptMsg or main.mode ~= "BUILD" or main.popups[1] or not build.calcsTab or not build.calcsTab.mainEnv then
+		local message = launch.promptMsg and StripEscapes(launch.promptMsg):match("Error:%s*([^\n]+)")
+		error("Path of Building cannot open it" .. (message and ": " .. message or ""), 0)
+	end
+	-- Neither other players nor modifiers somebody typed in, and flasks and charms
+	-- are not running all the time.
+	local config, party, ignored = build.configTab, build.partyTab, list()
+	for _, block in ipairs(config.configSets[config.activeConfigSetId].customModsList or {}) do
+		if block.enabled ~= false and (block.text or ""):match("%S") then ignored[1] = "modifiers typed in by hand" end
+	end
+	config.configSets[config.activeConfigSetId].customModsList = {}
+	if #party.enemyModList > 0 or next(party.actor.Aura) or next(party.actor.Curse) or next(party.actor.Warcry) or next(party.actor.Link)
+		or next(party.actor.modDB.mods) then t_insert(ignored, "buffs of other players") end
+	party.actor = { Aura = {}, Curse = {}, Warcry = {}, Link = {}, modDB = new("ModDB"):ModDB(), output = {} }
+	party.actor.modDB.actor = party.actor
+	party.enemyModList = new("ModList"):ModList()
+	for _, slot in pairs(build.itemsTab.slots) do
+		slot.active = false
+		if build.itemsTab.activeItemSet[slot.slotName] then build.itemsTab.activeItemSet[slot.slotName].active = false end
+	end
+	return foreignGroups(), ignored, old
+end
+
+-- how: the enemy, and behind a "|" the key of the group that counts as main skill
+function bf_measure_xml(text, how)
+	local enemy, key = how:match("^([^|]*)|?(.*)$")
+	local ok, result = pcall(function()
+		local groups = loadForeign(text)
+		local main
+		for _, entry in ipairs(groups) do
+			if key == "" and entry.main or entry.key == key then main = main or entry end
+		end
+		if main then useAsMain(groups, main, enemy) else setGoal({ enemy = enemy }, build.characterLevel, false) end
+		return toJson(cautiousFacts())
+	end)
+	forget()
+	if not ok then error(result, 0) end
+	return result
+end
+
+local function combined()
+	local o = calculate().player.output
+	return (tonumber(o.CombinedDPS) or 0) + (o.Minion and tonumber(o.Minion.CombinedDPS) or 0)
+end
+
+-- The weapons of the main skill become the first set. turn[2] == 1 if it uses the second.
+local function describeGroup(entry, turn)
+	local group = entry.group
+	local odd, unknown, gems, supports, count = list(), list(), {}, list(), 0
+	local function strange(why) if not isValueInArray(odd, why) then t_insert(odd, why) end end
+	for _, gem in ipairs(group.gemList) do
+		local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+		if not effect then
+			if (gem.nameSpec or ""):match("%S") then t_insert(unknown, gem.nameSpec) end
+		elseif gem.enabled then
+			if not effect.support then
+				count = count + 1
+				t_insert(gems, gem)
+			else
+				local name = gem.gemData and gem.gemData.name or effect.name
+				if supportByName[name] ~= gem.gemData then strange("a support that is not an ordinary gem") end
+				if gem.level ~= 1 or (gem.quality or 0) ~= 0 or (gem.corruptLevel or 0) ~= 0 then strange("supports with a level or quality") end
+				t_insert(supports, { name = name, family = gem.gemData and gem.gemData.gemFamily or name, lineage = effect.isLineage and true or false,
+					level = effect.levels[1] and effect.levels[1].levelRequirement or 0, tier = gem.gemData and gem.gemData.Tier or 0 })
+			end
+		end
+	end
+	local gem = gems[1]
+	local skill = { name = "", level = 1, quality = 0, count = 1, part = 1, monster = "" }
+	if gem then
+		local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+		local monster = effect.name:match("^Spectre") or effect.name:match("^Companion")
+		skill.name = gem.gemData and gem.gemData.name or effect.name
+		skill.level, skill.quality = m_max(gem.level + (gem.corruptLevel or 0), 1), gem.quality or 0
+		skill.count = group.groupCount or gem.count or 1
+		if gem.gemData and onlySummons(gem.gemData) then
+			skill.part = gem.skillMinionSkill or 1
+			if monster then skill.monster = gem.skillMinion or ""
+			elseif gem.skillMinion and gem.skillMinion ~= effect.minionList[1] then strange("a chosen kind of minion") end
+		else
+			skill.part = gem.statSet and gem.statSet[effect.id] or 1
+			if (gem.skillMinionSkill or 1) ~= 1 then strange("a chosen skill of the minion") end
+		end
+		local types, parts, weapons, tags = {}, list(), list(), list()
+		if gem.gemData and onlySummons(gem.gemData) then
+			for _, id in ipairs(d.minions[gem.skillMinion] and minionSkills(gem.skillMinion) or {}) do t_insert(parts, d.skills[id].name) end
+		else
+			for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
+		end
+		for name, on in pairs(effect.weaponTypes or {}) do if on then t_insert(weapons, name) end end
+		for tag, on in pairs(gem.gemData and gem.gemData.tags or {}) do if on then t_insert(tags, tag) end end
+		skill.info = { parts = parts, weapons = weapons, tags = tags, text = effect.description or "",
+			minion = effect.minionList and true or false,
+			spirit = (effect.levels[20] or effect.levels[#effect.levels] or {}).spiritReservationFlat or 0 }
+
+		if count > 1 then strange("several skills in one group") end
+		if skillByName[skill.name] ~= gem.gemData then strange("a skill that is not an ordinary gem") end
+		for id, index in pairs(gem.statSet or {}) do
+			if id ~= effect.id and type(index) == "number" and index ~= 1 then strange("a chosen part of a second skill") end
+		end
+		for _, map in pairs(gem.skillMinionSkillStatSetIndexLookup or {}) do
+			for _, index in pairs(map) do if index ~= 1 then strange("a chosen part of the minion's skill") end end
+		end
+		if (gem.skillPart or 1) ~= 1 or (gem.skillStageCount or 1) ~= 1 or (gem.skillMineCount or 1) ~= 1 then strange("a chosen number of stages") end
+		if gem.skillMinionItemSet then strange("items for the minion") end
+		if gem.gemData and gem.gemData.grantedEffectList[2] and (gem.enableGlobal1 == false or gem.enableGlobal2 == false)
+			and (gem.gemData.vaalGem or effect.hasGlobalEffect) then strange("a part of the skill is switched off") end
+		if gem.corrupted and skill.level <= (gem.gemData and gem.gemData.naturalMaxLevel or 20) and skill.quality <= 20 and corruptionCounts() then
+			strange("a corrupted gem")
+		end
+		for _, effect in ipairs(effectsOf(gem)) do
+			if effect.support then strange("a skill that uses other skills") end
+		end
+	end
+	if entry.main and (group.mainActiveSkill or 1) ~= 1 then
+		strange("a skill that comes from a support")
+		local used = calculate().player.mainSkill.activeEffect
+		skill.name = used.grantedEffect.name
+		skill.part = used.statSet and used.statSet.index or 1
+	end
+
+	-- the element as PoB saves it, with the weapon sets turned round
+	local copy = copyTable(group, true)
+	-- always written the same way, whoever saved the file
+	copy.label, copy.includeInFullDPS, copy.mainActiveSkillCalcs = group.label or "", group.includeInFullDPS or false, 1
+	copy.mainActiveSkill, copy.gemList = group.mainActiveSkill or 1, {}
+	for i, gem in ipairs(group.gemList) do
+		copy.gemList[i] = copyTable(gem, true)
+		copy.gemList[i].statSet, copy.gemList[i].statSetCalcs = gem.statSet or {}, nil
+	end
+	for set = 1, 3 do copy["set" .. turn[set]] = group["set" .. set] ~= false end
+	copy.slot = group.slot and weaponSetSlotName(group.slot, turn[build.itemsTab.slots[group.slot] and build.itemsTab.slots[group.slot].weaponSet or 1])
+	if group.source and group.source:match("^Item:") then copy.source = "Item" end
+	if not group.source then
+		copy.slot = nil
+		if not copy.set1 then strange("used with the other weapons") end
+	end
+	local node = {}
+	build.skillsTab.Save({ skillSetOrderList = { 1 }, skillSets = { { socketGroupList = { copy } } } }, node)
+	local raw = common.xml.ComposeXML(node[1][1]):gsub("^<%?.-%?>%s*", "")
+	return { key = entry.key, main = entry.main, granted = group.source and true or false, source = copy.source or "", odd = odd, unknown = unknown, skill = skill,
+		supports = supports, raw = raw, dps = entry.dps or 0,
+		always = group.gemList[1] and isPersistent(group.gemList[1].skillId) and group.source ~= "Default Attack" and true or false,
+		changed = (#group.gemList > 1 or group.enabled == false) and true or false, enabled = group.enabled ~= false }
+end
+
+local function describeItem(item)
+	local runes, anoint = list(), ""
+	local known = #item.runes > 0
+	for _, name in ipairs(item.runes) do known = known and (name == "None" or d.itemMods.Runes[name] ~= nil) end
+	if known then
+		for _, name in ipairs(item.runes) do if name ~= "None" then t_insert(runes, name) end end
+		item.runes = {}
+		wipeTable(item.runeModLines)
+	end
+	for i, line in ipairs(item.base.type == "Amulet" and item.enchantModLines or {}) do
+		local name = line.line:match("^Allocates (.+)$")
+		if name and not line.disabled then
+			anoint = name
+			table.remove(item.enchantModLines, i)
+			break
+		end
+	end
+	local tags = list()
+	for tag, on in pairs(item.base.tags or {}) do if on then t_insert(tags, tag) end end
+	table.sort(tags)
+	item.uniqueID = nil
+	-- Uniques list all bases they ever had, in a new order every time.
+	item.baseLines = { [item.baseName] = item.baseLines[item.baseName] }
+	return { base = { id = item.base.id or "", name = item.baseName, type = item.base.type, subType = item.base.subType or "", tags = tags,
+		level = item.base.req and item.base.req.level or 0, implicit = item.base.implicit or "" }, rarity = item.rarity, title = item.title or "",
+		corrupted = item.corrupted and true or false, runes = runes, anoint = anoint, raw = item:BuildRaw() }
+end
+
+-- Items PoB dropped while loading: a base it does not know, or the wrong slot.
+local function unreadItems()
+	local items, names, unread = build.itemsTab, {}, list()
+	for _, section in ipairs(build.xmlSectionList) do
+		for _, node in ipairs(section.elem == "Items" and section or {}) do
+			if node.elem == "Item" then
+				local lines = {}
+				for line in (type(node[1]) == "string" and node[1] or ""):gmatch("[^\n]+") do
+					if #lines < 3 then t_insert(lines, (line:gsub("^%s+", ""):gsub("%s+$", ""))) end
+				end
+				names[node.attrib.id or ""] = (lines[1] or ""):match("^Rarity: [NM]") and lines[2] or table.concat(lines, ", ", 2)
+			elseif node.elem == "ItemSet" and tonumber(node.attrib.id) == items.activeItemSetId then
+				for _, slot in ipairs(node) do
+					local id = slot.elem == "Slot" and slot.attrib.itemId or "0"
+					local there = items.slots[slot.attrib.name or ""]
+					if id ~= "0" and not (there and tostring(there.selItemId) == id) then
+						t_insert(unread, (names[id] or "an item") .. " (" .. (slot.attrib.name or "?") .. ")")
+					end
+				end
+			end
+		end
+	end
+	return unread
+end
+
+function bf_read_xml(text)
+	local ok, result = pcall(function()
+		local groups, ignored, oldTree = loadForeign(text)
+		local main
+		for _, entry in ipairs(groups) do if entry.main then main = entry end end
+		-- The group that is selected in PoB is not always the one that kills.
+		local wanted = main and main.key or ""
+		if main then
+			useAsMain(groups, main, "Pinnacle")
+			main.dps = combined()
+		end
+		local gem = main and leader(main.group)
+		if not main or main.dps <= 0 and not (gem and gem.grantedEffect.minionList) then
+			local best
+			for _, entry in ipairs(groups) do
+				if entry.group.enabled and entry.group.gemList[1] and entry.group.source ~= "Explode" and entry.group.source ~= "Thorns" then
+					useAsMain(groups, entry, "Pinnacle")
+					entry.dps = combined()
+					if not best or entry.dps > best.dps then best = entry end
+				end
+			end
+			if best and best.dps > 0 or not main then
+				if main then main.main = false end
+				main = best
+				if main then main.main = true end
+			end
+		end
+		if main then useAsMain(groups, main, "Pinnacle") end
+		local spec, items = build.spec, build.itemsTab
+		local set = items.activeItemSet.weaponSet
+		local turn = { 1, 2, 3 }
+		turn[1], turn[set] = set, 1
+
+		local described, empty = list(), 0
+		for _, entry in ipairs(groups) do
+			if entry.group.source ~= "Explode" and entry.group.source ~= "Thorns" and entry.group.gemList[1] then
+				t_insert(described, describeGroup(entry, turn))
+			end
+		end
+		local nodes, unknown = list(), spec.allocSubgraphNodes and #spec.allocSubgraphNodes or 0
+		for id, node in pairs(spec.allocNodes) do
+			if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and spec.tree.nodes[id] then
+				local fact = nodeFacts(id, spec.tree.nodes[id])
+				local override = spec.hashOverrides[id]
+				fact.choice = override and (override.variantEffectId and tostring(override.variantEffectId) or override.isAttribute and override.dn) or ""
+				fact.set = (node.allocMode or 0) == 0 and 0 or turn[node.allocMode]
+				fact.quest = node.isQuestReward and true or false
+				fact.granted = node.isGrantedPassive and node.isFreeAllocate and not spec.tree.nodes[id].isFreeAllocate and true or false
+				fact.hub = node.intuitiveLeapLikesAffecting and node.intuitiveLeapLikesAffecting[1] and node.intuitiveLeapLikesAffecting[1].id or 0
+				t_insert(nodes, fact)
+			end
+		end
+		local worn, idle = list(), 0
+		for _, slot in ipairs(items.orderedSlots) do
+			local item = items.items[slot.selItemId]
+			if item and slot.nodeId and not spec.allocNodes[slot.nodeId] then
+				idle = idle + 1
+			elseif item then
+				-- the same item may lie in two slots, so describe a copy
+				local fact = describeItem(new("Item"):Item(item:BuildRaw()))
+				fact.slot = slot.weaponSet and weaponSetSlotName(slot.slotName, turn[slot.weaponSet]) or slot.slotName
+				fact.node = slot.nodeId or 0
+				t_insert(worn, fact)
+			end
+		end
+		local tattoos = list()
+		for name, slot in pairs(items.runeSlots) do
+			local rune = slot:GetSelValue()
+			if rune and rune.name ~= "None" then t_insert(tattoos, { slot = name, rune = rune.name }) end
+		end
+		return toJson({ class = spec.curClassName, ascendancy = spec.curAscendClassName, level = build.characterLevel, selected = wanted,
+			weaponSet = set, groups = described, nodes = nodes, items = worn, tattoos = tattoos, idleJewels = idle, unknownPassives = unknown,
+			oldTree = oldTree, ignored = ignored, unread = unreadItems(), sets = m_max(#items.itemSetOrderList, #build.skillsTab.skillSetOrderList, #build.treeTab.specList) })
+	end)
+	forget()
 	if not ok then error(result, 0) end
 	return result
 end

@@ -25,6 +25,16 @@
 | Effektives Leben | höchstens 6-mal der mittlere überlebte Treffer | Fängt den alten Fehler mit 372.000 EHP ab |
 | Mana | muss auf Dauer reichen, Flaschen zählen nicht | Vorsichtig gerechnet |
 | Skills von Items und Passives | zählen nur, wenn sie dauerhaft an sind | Sigil of Power eines Stabs zählt zum Beispiel nicht |
+| Flaschen und Charms in einem eingelesenen Build | bleiben im Build, ihre Wirkung zählt nicht | Path of Building zeigt mehr, wenn sie dort eingeschaltet sind |
+| Von Hand eingetippte Modifikatoren und Buffs von Mitspielern in einem eingelesenen Build | zählen nicht | Der Guide sagt es dazu |
+| Belohnungen der Kampagne | hat jeder Charakter, auch wenn sie im eingelesenen Build fehlen | Bei Builds aus der Suche zählen die 7 mit einer Auswahl noch gar nicht |
+| Anzahl der Diener | so viele, wie Spirit bezahlt, Rudel laut Gem, beschworene nach Dauer und Zauberzeit | Die im Build eingetippte Zahl zählt nur bei Dienern, die einzeln Spirit kosten |
+| Befehle an Diener | einer pro Sekunde für alle zusammen, jeder erreicht einen Diener | Geschätzt |
+| Fähigkeit eines Spectres oder Begleiters | es zählt nur die im Build gewählte. Ist sie nicht seine erste und ohne bekannte Abklingzeit, höchstens alle 4 Sekunden | Was er wirklich benutzt, entscheidet das Spiel. Die 4 Sekunden sind geschätzt |
+| Bonebreaker der Skeletal Brutes | alle 8 Sekunden | Geschätzt, braucht einen fast betäubten Gegner |
+| Raging Spirits | zwei pro Sekunde, wenn der Build einen Feuerzauber hat, sonst keine | Geschätzt |
+| Tote Diener, Opfergaben, Buffs von Spectres | Diener sterben nie, Pain Offering und Buffs sind immer an | Zu großzügig, wenn Diener oft sterben |
+| Diener, deren Zahl niemand kennt | zählen 0: Zombies und Bone Constructs beim Boss (brauchen Leichen), Wardbound Minions, Azmerian Swarms, Corpse Beetles, Ancestral Spirits. Diener von Items und Passives nur als Hauptskill | Zu streng, zum Beispiel bei Zombies aus Power Charges |
 
 ## Fehler von Path of Building und was sie verhindert
 
@@ -41,6 +51,13 @@
 | Seltene Blutung zählte als dauerhaft | Regel `luck` |
 | Hammer of the Gods ohne genug Glory | Regel `uses` |
 | Nachteile von Supports, die Path of Building nicht kennt | 68 Supports bleiben draußen |
+| „Full DPS“ von Dienern ist Schaden mal eingetippte Zahl, auch wenn der Spirit nicht reicht | Anzahl wird aus dem Build berechnet |
+| Ein Spectre kostet immer 50 Spirit und ein Begleiter nichts, solange sein Gem nicht angezeigt wurde | Kosten des Monsters werden gesetzt, Test dazu |
+| Supports werden am Gem geprüft statt an dem, was das Monster tut (Controlled Destruction machte den Biss eines Wolfs 41 % stärker) | Es zählen nur Supports, die zur benutzten Fähigkeit passen |
+| „Wenn du kürzlich getroffen hast“ für Diener (Emboldening Lead) gilt schon, wenn der Diener trifft | Zählt nur, wenn der Build einen eigenen Schadensskill hat |
+| Vier Spectres ohne Angriffszeit greifen 30-mal pro Sekunde an (Firebreather, Riptide, Krell Throatgnasher, Blackbark Demolisher) | Höchstens ein Angriff alle 1,5 Sekunden, geschätzt |
+| Explosionen sterbender Diener zählen pausenlos (Minion Instability, Explosive Demise) | Regel `needs` |
+| Kurgal's Leash zählt, als gäbe man ununterbrochen Befehle | Bleibt in der Suche draußen |
 
 ## Eigene Fehler und was sie verhindert
 
@@ -59,6 +76,7 @@
 | Import-Codes verloren die Auswahl bei Passiven wie Projectile Proximity Specialisation, Path of Building zählte dann alle Versionen | Test für jede Auswahl, und jede Suche lädt ihren eigenen Code zur Probe |
 | Das Ergebnis hing davon ab, wie viele Prozesse rechnen | Feste Schrittgröße, Test mit einem und sieben Prozessen |
 | Jeder Prozess brauchte über 1 GB, bei 16 lief der Arbeitsspeicher voll | Alte Items werden regelmäßig verworfen, Test dazu |
+| Summon Spectre galt als Aura und wurde als Buff angeboten | Diener sind als solche markiert, Test dazu |
 | Zweiter Fluch, den das Spiel nicht erlaubt | Harte Regel, Wertung 0 |
 | Suche hing bei Klassen mit vielen Zweigen | Festes Budget an Messungen je Schritt |
 | Guter Skill oder gute Klasse flog zu früh raus | Schrittweise Halbierung statt fester Vorauswahl |

@@ -129,7 +129,8 @@ class Build:
             self,
             nodes=nodes,
             attributes=tuple(p for p in self.attributes if p[0] in nodes),
-            options=tuple(p for p in self.options if p[0] in nodes),
+            # rewards of the campaign have a choice too, but are no passives of the build
+            options=tuple(p for p in self.options if p[0] in nodes or p[0] not in self.nodes),
             jewels=tuple(p for p in self.jewels if p[0] in nodes),
         )
 
