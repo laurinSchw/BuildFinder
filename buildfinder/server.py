@@ -9,14 +9,16 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import jobs
-from .backend import load, workers
+from . import jobs, pobcode
+from .backend import Backend, load, workers
+from .files import patient
 from .search.finder import Effort
 
 PAGE = Path(__file__).with_name("page.html")
 HOME = Path(__file__).resolve().parent.parent
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 MOST_BODY = 20_000
+MOST_CODE = 220_000                        # an import code can have 200 kB
 SPEED = 150                                # builds per second and process, measured on this PC
 
 
@@ -41,8 +43,8 @@ class Queue:
         found = [d for d in self.root.iterdir() if d.is_dir() and (d / "state.json").is_file()]
         return [d.name for d in sorted(found, key=lambda d: -d.stat().st_ctime)]
 
-    def add(self, request: jobs.Request) -> str:
-        job = jobs.create(self.root, request)
+    def add(self, request, create=jobs.create) -> str:
+        job = create(self.root, request)
         with self.wake:
             self.wake.notify()
         return job
@@ -90,12 +92,9 @@ class Queue:
         self.thread.join(10)
 
 
-def choices() -> dict:
+def choices(backend: Backend) -> dict:
     """What can be picked on the page."""
-    backend = load(1)
     data = backend.data
-    for engine in backend.engines:
-        engine.close()
     classes: dict[str, list[str]] = {}
     for ascendancy, character in sorted(data.classes.items()):
         classes.setdefault(character, []).append(ascendancy)
@@ -109,10 +108,34 @@ def choices() -> dict:
     }
 
 
+class Pictures:
+    """What the page draws. Each one is made only once."""
+
+    def __init__(self, picture):
+        self.picture = picture
+        self.lock = threading.Lock()
+        self.drawn = ""
+
+    def _need(self):
+        if self.picture is None:
+            raise RuntimeError("there is nothing that could draw a build")
+        return self.picture
+
+    def tree(self) -> str:
+        with self.lock:
+            self.drawn = self.drawn or self._need()(None)
+            return self.drawn
+
+    def build(self, folder: Path) -> str:
+        with self.lock:
+            return jobs.view(folder, self._need())
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "BuildFinder"
     queue: Queue
     options: dict
+    pictures: Pictures
 
     def _local(self) -> bool:
         """Only this PC's own page may talk to us, no other website can."""
@@ -143,6 +166,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, PAGE.read_bytes(), "text/html")
         if path == "/api/options":
             return self._send(200, self.options)
+        if path == "/api/tree":
+            return self._picture(self.pictures.tree)
         if path == "/api/jobs":
             infos = [jobs.read(self.queue.root, j) for j in self.queue.ids()]
             for info in infos:
@@ -155,25 +180,49 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, info)
             if info and parts[3] == "guide" and info["guide"]:
                 return self._send(200, (self.queue.root / parts[2] / "guide.md").read_bytes(), "text/plain")
+            steps = self.queue.root / parts[2] / "steps.json"
+            if info and parts[3] == "steps" and steps.is_file():
+                return self._send(200, patient(steps.read_bytes))
+            if info and parts[3] == "view" and info["guide"]:
+                return self._picture(lambda: self.pictures.build(self.queue.root / parts[2]))
         self._send(404, {"error": "not found"})
+
+    def _picture(self, make):
+        try:
+            return self._send(200, make().encode())
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            return self._send(500, {"error": str(error)})
 
     def do_POST(self):
         if not self._local() or self.headers.get("X-Build-Finder") != "1":
             return self._send(403, {"error": "only for this PC"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= size <= MOST_BODY:
-                raise ValueError("request too large")
+            if not 0 <= size <= (MOST_CODE if self.path == "/api/improve" else MOST_BODY):
+                self.rfile.read(max(0, min(size, 20 * MOST_CODE)))      # or the browser sees a cut connection only
+                raise ValueError("This is too long for an import code." if self.path == "/api/improve"
+                                 else "request too large")
             raw = json.loads(self.rfile.read(size) or b"{}")
             if self.path == "/api/jobs":
                 request = jobs.Request.parse(
                     raw, {s["name"] for s in self.options["skills"]},
                     {a for names in self.options["classes"].values() for a in names})
                 return self._send(201, {"id": self.queue.add(request)})
+            if self.path == "/api/improve":
+                from . import improving
+                return self._send(201, {"id": self.queue.add(improving.Request.parse(raw), improving.create)})
             parts = self.path.strip("/").split("/")
+            if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "save":
+                if not isinstance(raw, dict) or not isinstance(raw.get("saved"), bool):
+                    raise ValueError("saved has to be true or false")
+                done = jobs.save(self.queue.root, parts[2], raw["saved"])
+                return self._send(200 if done else 404, {"saved": done and raw["saved"]})
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "stop":
                 done = self.queue.stop(parts[2])
                 return self._send(200 if done else 409, {"stopped": done})
+        except pobcode.BadCode:
+            return self._send(400, {"error": "This is not an import code from Path of Building 2, or a part of it "
+                                             "is missing. Please copy it again."})
         except (ValueError, UnicodeDecodeError) as error:
             return self._send(400, {"error": str(error)})
         self._send(404, {"error": "not found"})
@@ -183,8 +232,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make(root: Path, port: int):
+    backend = load(1)
+    for engine in backend.engines:
+        engine.close()
     queue = Queue(root)
-    handler = type("BoundHandler", (Handler,), {"queue": queue, "options": choices()})
+    handler = type("BoundHandler", (Handler,), {
+        "queue": queue, "options": choices(backend), "pictures": Pictures(backend.picture)})
     return ThreadingHTTPServer(("127.0.0.1", port), handler), queue
 
 

@@ -5,72 +5,143 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Build finder</title>
 <style>
-:root { color-scheme: light dark;
-  --back: light-dark(#f5f3ee, #15161a); --panel: light-dark(#fff, #1d1f25);
-  --text: light-dark(#23241f, #e6e3da); --soft: light-dark(#66675f, #9d9b93);
-  --line: light-dark(#d9d6cc, #33363f); --accent: light-dark(#8a4b14, #e0a35c); --bad: light-dark(#a3261c, #f08a7e); }
+:root { color-scheme: dark; --back: #0c0c0e; --panel: #16161a; --deep: #08080a; --line: #35322c; --text: #d8d4ca; --soft: #9a958a;
+  --gold: #d2a95a; --bad: #f0887c; --rare: #ffff77; --unique: #d9793f; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--back); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
-main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 24px; grid-template-columns: 380px minmax(0, 1fr); }
-@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
-h1 { font-size: 22px; margin: 0 0 16px; } h2 { font-size: 17px; margin: 24px 0 8px; }
-form, section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; min-width: 0; }
-label.field, fieldset { display: block; margin: 0 0 16px; } label.field > span, legend { display: block; font-weight: 600; margin-bottom: 4px; }
-input[type=text], input[type=number], select { width: 100%; padding: 8px 10px; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 6px; }
-fieldset { border: 0; padding: 0; min-width: 0; } .classes { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
-.classes div { margin: 4px 0 8px; } .classes label { display: block; } .classes .sub { padding-left: 24px; color: var(--soft); }
-button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
-button.go { background: var(--accent); color: var(--panel); border-color: var(--accent); font-weight: 600; width: 100%; }
-button.link { border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-ul#jobs { list-style: none; margin: 0; padding: 0; } ul#jobs li { border-top: 1px solid var(--line); padding: 12px 0; display: flex; gap: 12px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
-ul#jobs li:first-child { border-top: 0; } .soft { color: var(--soft); font-size: 14px; } .bad { color: var(--bad); }
-.line { overflow-wrap: anywhere; } #error { min-height: 24px; margin: 8px 0 0; }
-#reader { overflow-wrap: anywhere; } #reader table { border-collapse: collapse; display: block; overflow-x: auto; margin: 8px 0; } #reader td, #reader th { border-bottom: 1px solid var(--line); padding: 4px 12px 4px 0; text-align: left; }
-#reader pre { max-height: 120px; overflow: auto; background: var(--back); border: 1px solid var(--line); padding: 10px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
-#reader blockquote { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 6px; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--back); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--gold); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+h1 { font-size: 20px; margin: 0; } h2 { font-size: 13px; font-weight: 600; margin: 24px 0 6px; color: var(--soft); }
+.soft { color: var(--soft); } .bad { color: var(--bad); } .small { font-size: 13px; } [hidden] { display: none !important; }
+
+#side { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 16px; overflow-y: auto; }
+#side form { margin-top: 14px; } #side label { display: block; margin-bottom: 10px; }
+#side input[type=text], #side input[type=number], #side select, #side textarea { width: 100%; padding: 8px 10px; background: var(--deep); border: 1px solid var(--line); border-radius: 4px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+#side textarea { display: block; height: 96px; resize: vertical; font: 12px/1.4 Consolas, monospace; overflow-wrap: anywhere; } #where { margin: -4px 0 12px; }
+#way { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--deep); }
+#side #way label { margin: 0; position: relative; } #way input { position: absolute; opacity: 0; } #way span { display: block; padding: 6px 4px; text-align: center; color: var(--soft); border-radius: 3px; cursor: pointer; }
+#way :checked + span { background: var(--line); color: var(--text); } #way :focus-visible + span { outline: 2px solid var(--gold); outline-offset: 1px; }
+#go { width: 100%; background: var(--gold); border-color: var(--gold); color: #14100a; font-weight: 600; padding: 9px; }
+#error { margin: 8px 0 0; } #error:empty { display: none; } #error::first-letter { text-transform: uppercase; }
+details { margin-top: 12px; } summary { cursor: pointer; color: var(--soft); } details[open] summary { margin-bottom: 10px; }
+.classes { max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin-bottom: 10px; }
+#side .classes label { margin: 0; } .classes .sub { padding-left: 20px; color: var(--soft); }
+.jobs { list-style: none; margin: 0; padding: 0; }
+.jobs button { display: block; width: 100%; text-align: left; border-color: transparent; background: none; padding: 7px 8px; overflow-wrap: anywhere; }
+.jobs button:hover { background: var(--deep); } .jobs button[aria-current=true] { background: var(--deep); border-color: var(--line); }
+
+#main { min-width: 0; height: 100vh; display: flex; flex-direction: column; }
+#empty, #progress { margin: auto; max-width: 520px; padding: 24px; text-align: center; }
+#progress ol { text-align: left; list-style: none; padding: 0; margin: 18px 0; font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+#build { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#top { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#top .who { margin-right: auto; } #top strong { font-size: 20px; font-weight: 600; } #top .number { text-align: right; } #top .number span { display: block; font-size: 12px; color: var(--soft); line-height: 1.2; }
+#save[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
+#warn { padding: 8px 18px; border-bottom: 1px solid var(--line); }
+#parts { flex: 1; min-height: 0; display: flex; } #view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#steps { flex: none; width: 400px; overflow-y: auto; padding: 14px 18px; border-right: 1px solid var(--line); overflow-wrap: anywhere; } #steps h2 { font-size: 17px; color: var(--text); margin: 0; }
+#steps ol { list-style: none; margin: 0; padding: 0; } #steps li { padding: 12px 0; border-top: 1px solid var(--line); } #steps h3 { font-size: 15px; font-weight: 600; margin: 0; } #steps p { margin: 4px 0 10px; }
+#steps dl { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 10px; margin: 6px 0 0; font-size: 13px; } #steps dt { color: var(--soft); } #steps dd { margin: 0; } .gain { color: var(--gold); }
+#tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--soft); }
+#tabs button[aria-selected=true] { color: var(--text); border-color: var(--gold); }
+#body { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+#stats { overflow-y: auto; border-right: 1px solid var(--line); background: var(--deep); padding: 10px 12px; font-size: 13px; }
+#stats div { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; line-height: 1.38; } #stats div > :first-child { text-align: right; } #stats .gap { height: 9px; }
+.pane { min-width: 0; min-height: 0; overflow-y: auto; padding: 18px; } #tree { padding: 0; position: relative; overflow: hidden; background: #050506; }
+canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; } canvas.drag { cursor: grabbing; }
+#zoom { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; }
+#tip { position: absolute; pointer-events: none; max-width: 330px; background: rgba(0, 0, 0, .92); border: 1px solid var(--line); padding: 8px 12px; font-size: 13px; z-index: 2; }
+#tip p { margin: 0; } #tip strong { display: block; color: var(--gold); font-size: 14px; } #tip div { color: #8888ff; }
+#items { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; }
+.item { background: #000; border: 1px solid var(--line); text-align: center; font-size: 13px; padding-bottom: 10px; }
+.item h3 { margin: 0 0 8px; padding: 4px; font-size: 12px; font-weight: 400; color: var(--soft); background: var(--panel); border-bottom: 1px solid var(--line); }
+.item p { margin: 0 10px; } .item hr { border: 0; border-top: 1px solid var(--line); margin: 7px 24%; } .item .name { font-size: 16px; line-height: 1.3; }
+.item.RARE { border-color: #6d6b32; } .item.UNIQUE { border-color: #7d4a28; }
+.group { background: var(--panel); border: 1px solid var(--line); padding: 14px 16px; margin-bottom: 12px; max-width: 820px; } .group ul { list-style: none; margin: 0; padding: 0; }
+.group li { padding: 6px 0 6px 18px; } .group li:first-child { padding-left: 0; font-size: 17px; } .group li div { font-size: 13px; color: var(--soft); }
+#notes { max-width: 900px; overflow-wrap: anywhere; } #notes h2 { font-size: 17px; color: var(--text); margin: 26px 0 8px; } #notes h3 { margin: 18px 0 6px; font-size: 15px; }
+#notes table { border-collapse: collapse; } #notes td { border-bottom: 1px solid var(--line); padding: 4px 16px 4px 0; vertical-align: top; } #notes blockquote { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--bad); }
+@media (max-width: 1500px) { #parts { flex-direction: column; } #steps dl { grid-template-columns: 62px minmax(0, 1fr) 50px minmax(0, 1fr); } #steps { width: auto; max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--line); } }
+@media (max-width: 900px) { html, body { height: auto; } body { display: block; } #side { border-right: 0; border-bottom: 1px solid var(--line); } #main { height: auto; } #body, #parts { display: block; } #steps { max-height: none; } #steps dl { grid-template-columns: 62px minmax(0, 1fr); } #stats { border-right: 0; } #tree { height: 70vh; } }
 </style>
 </head>
 <body>
-<main>
-<form id="form">
+<div id="side">
   <h1>Build finder</h1>
-  <label class="field"><span>Skill gem</span>
-    <input type="text" id="skill" list="skills" autocomplete="off" required placeholder="Type a name"><datalist id="skills"></datalist></label>
-  <fieldset><legend>Classes to test</legend><div class="classes" id="classes"></div></fieldset>
-  <label class="field"><span>Level</span><input type="number" id="level" min="20" max="100" value="90" required></label>
-  <label class="field"><span>How thorough</span><select id="effort">
-    <option value="quick">Quick, a first impression</option><option value="normal" selected>Normal</option><option value="deep">Deep, takes the longest</option></select></label>
-  <label class="field"><span>Budget</span><select id="budget" aria-describedby="prices"><option value="cheap">Cheap, at most 1 divine per item</option><option value="medium" selected>Medium, at most 10 divine per item</option><option value="high">High, at most 100 divine per item</option><option value="none">Medium, but no unique items</option></select></label>
-  <p id="prices" class="soft">Counts for uniques, lineage supports, runes and anoints, with prices from poe.ninja. It also limits how many good affixes a rare item has.</p>
-  <details><summary>More options</summary><br>
-    <label class="field"><span>Enemy</span><select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
-    <label class="field"><span>Uniques you do not want</span><input type="text" id="banned" placeholder="Mageblood, ..."></label>
-  </details><br>
-  <p id="time" class="soft"></p>
-  <button class="go">Start the search</button>
-  <p id="error" class="bad" role="alert"></p>
-</form>
-<section>
-  <h1>Searches</h1>
-  <ul id="jobs" aria-live="polite"><li class="soft">Nothing here yet. Pick a skill and start.</li></ul>
-  <div id="reader"></div>
-</section>
-</main>
+  <form id="form">
+    <div id="way" role="radiogroup" aria-label="What to do"><label><input type="radio" name="way" value="find" checked><span>New build</span></label><label><input type="radio" name="way" value="improve"><span>Improve mine</span></label></div>
+    <fieldset data-way="find"><label>Skill<input type="text" id="skill" list="skills" autocomplete="off" required placeholder="Comet"></label><datalist id="skills"></datalist></fieldset>
+    <fieldset data-way="improve" hidden disabled><label>Import code of your build<textarea id="code" required spellcheck="false" autocomplete="off" aria-describedby="where"></textarea></label>
+      <p id="where" class="soft small">In Path of Building, open Import/Export, press Generate, then Copy.</p></fieldset>
+    <button id="go">Find a build</button>
+    <p id="error" class="bad small" role="alert"></p>
+    <details><summary>Options</summary>
+      <fieldset data-way="find"><label>Level<input type="number" id="level" min="20" max="100" value="90" required></label></fieldset>
+      <label>Budget<select id="budget"><option value="cheap">Cheap, up to 1 divine per item</option><option value="medium" selected>Medium, up to 10 divine per item</option><option value="high">High, up to 100 divine per item</option><option value="none">Medium, no unique items</option></select></label>
+      <label>How thorough<select id="effort"><option value="quick">Quick</option><option value="normal" selected>Normal</option><option value="deep">Deep</option></select></label>
+      <label>Enemy<select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
+      <fieldset data-way="find"><label>Uniques you do not want<input type="text" id="banned" placeholder="Megalomaniac, ..."></label>
+      <span>Classes</span><div class="classes" id="classes"></div></fieldset>
+    </details>
+    <p id="time" class="soft small" data-way="find"></p>
+  </form>
+  <div id="savedBox" hidden><h2>Saved builds</h2><ul class="jobs" id="saved"></ul></div>
+  <div id="recentBox" hidden><h2>Searches</h2><ul class="jobs" id="recent"></ul></div>
+</div>
+<div id="main">
+  <div id="empty"><h1>Pick a skill or paste your build</h1><p class="soft">The finished build opens here, with its passive tree, items and skills.</p></div>
+  <div id="progress" hidden><h1 id="what"></h1><p id="state" class="soft"></p><ol id="log" aria-live="polite"></ol><button id="stop">Stop the search</button></div>
+  <div id="build" hidden>
+    <div id="top"><div class="who"><strong id="name"></strong><div id="who" class="soft small"></div></div>
+      <div class="number"><span>DPS</span><strong id="dps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
+      <button id="save" aria-pressed="false">Save</button><button id="copy">Copy import code</button></div>
+    <div id="warn" class="bad" hidden></div>
+    <div id="parts"><section id="steps" aria-label="What to change" tabindex="0" hidden></section><div id="view">
+    <div id="tabs" role="tablist"></div>
+    <div id="body"><div id="stats" aria-label="Values in Path of Building"></div>
+      <div class="pane" id="tree" role="tabpanel"><canvas id="canvas" tabindex="0" aria-label="Passive tree. The notes list every notable passive."></canvas>
+        <div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit">Show build</button></div><div id="tip" hidden></div></div>
+      <div class="pane" id="items" role="tabpanel" hidden></div><div class="pane" id="skillsPane" role="tabpanel" hidden></div><div class="pane" role="tabpanel" id="notesPane" hidden><div id="notes"></div></div></div>
+    </div></div>
+  </div>
+</div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const make = (tag, text, name) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (name) e.className = name; return e; };
 const memory = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const words = { waiting: "waiting", running: "running", done: "finished", stopped: "stopped", failed: "failed", interrupted: "interrupted, please start it again" };
-const short = v => v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : Math.round(v || 0);
+const words = { waiting: "waiting for its turn", running: "searching", done: "", stopped: "stopped early", failed: "failed", interrupted: "interrupted" };
+const short = v => v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : String(Math.round(v || 0));
+const improved = job => job.request.kind === "improve";
+const title = job => improved(job) ? "Your " + (job.request.skill || "build") : job.request.skill;
+const busy = job => job.state === "running" || job.state === "waiting";
 
 async function api(path, body) {
-  const reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Build-Finder": "1" }, body: JSON.stringify(body) });
+  const reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Build-Finder": "1" }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error("The build finder does not answer. Is its black window still open?"); });
   const data = await reply.json();
   if (!reply.ok) throw new Error(data.error || "That did not work.");
   return data;
 }
+
+// Path of Building writes colours into its texts: ^7 or ^xRRGGBB
+const digits = ["#000", "#f00", "#0f0", "#00f", "#ff0", "#f0f", "#0ff", "#c8c8c8", "#b2b2b2", "#666"];
+function coloured(target, text) {
+  let colour = digits[7];
+  for (const part of text.split(/(\^x[0-9A-Fa-f]{6}|\^[0-9])/)) {
+    if (/^\^x[0-9A-Fa-f]{6}$/.test(part)) colour = "#" + part.slice(2);
+    else if (/^\^[0-9]$/.test(part)) colour = digits[part[1]];
+    else if (part) { const s = make("span", part); s.style.color = colour === "#000" ? digits[7] : colour; target.append(s); }
+  }
+  return target;
+}
+
+/* -- searching -- */
 function classBoxes(classes) {
   const off = new Set(memory.get("off", []));
   for (const [name, subs] of Object.entries(classes)) {
@@ -82,66 +153,268 @@ function classBoxes(classes) {
       label.append(tick, " " + sub); box.append(label); small.push(tick);
     }
     const show = () => { const n = small.filter(t => t.checked).length; all.checked = n > 0; all.indeterminate = n > 0 && n < small.length; };
-    const keep = () => { show(); memory.set("off", [...document.querySelectorAll("[data-sub]")].filter(t => !t.checked).map(t => t.value)); };
+    const keep = () => { show(); memory.set("off", ticks().filter(t => !t.checked).map(t => t.value)); };
     all.onchange = () => { const on = all.checked; small.forEach(t => t.checked = on); keep(); };
     small.forEach(t => t.onchange = keep); show(); $("classes").append(box);
   }
 }
+const ticks = () => [...document.querySelectorAll("[data-sub]")];
+let minutes = {};
+function duration() {
+  const m = minutes[$("effort").value]?.[ticks().filter(t => t.checked).length - 1];
+  return !m ? "" : m < 2 ? "a minute or two" : m < 90 ? `about ${Math.round(m)} minutes` : `about ${(m / 60).toFixed(1)} hours`;
+}
+const estimate = () => { const d = duration(); $("time").textContent = d && `Takes ${d}.`; };
+$("form").addEventListener("change", estimate);
+const way = () => document.querySelector("[name=way]:checked").value;
+function choose() {
+  for (const part of document.querySelectorAll("[data-way]")) part.hidden = part.disabled = part.dataset.way !== way();
+  $("go").textContent = way() === "find" ? "Find a build" : "Improve my build"; $("error").textContent = "";
+}
+$("way").onchange = choose; choose();
 $("form").onsubmit = async event => {
   event.preventDefault(); $("error").textContent = "";
-  const ticks = [...document.querySelectorAll("[data-sub]")], on = ticks.filter(t => t.checked).map(t => t.value);
+  if (way() === "improve") {
+    try {
+      const made = await api("/api/improve", { code: $("code").value.trim(), effort: $("effort").value, budget: $("budget").value, enemy: $("enemy").value });
+      $("code").value = ""; open(made.id);
+    } catch (error) { $("error").textContent = error.message; }
+    return;
+  }
+  const on = ticks().filter(t => t.checked).map(t => t.value);
   if (!on.length) { $("error").textContent = "Please tick at least one class."; return; }
   try {
-    await api("/api/jobs", { skill: $("skill").value.trim(), level: Number($("level").value), effort: $("effort").value, enemy: $("enemy").value,
-      budget: $("budget").value, ascendancies: on.length === ticks.length ? [] : on, banned: $("banned").value.split(",").map(s => s.trim()).filter(Boolean) });
-    refresh();
+    const made = await api("/api/jobs", { skill: $("skill").value.trim(), level: Number($("level").value), effort: $("effort").value, enemy: $("enemy").value,
+      budget: $("budget").value, ascendancies: on.length === ticks().length ? [] : on, banned: $("banned").value.split(",").map(s => s.trim()).filter(Boolean) });
+    open(made.id);
   } catch (error) { $("error").textContent = error.message; }
 };
-let minutes = {};
-const budgets = { cheap: "cheap", medium: "medium budget", high: "high budget", any: "any price", none: "no uniques" };
-function estimate() {
-  const n = [...document.querySelectorAll("[data-sub]")].filter(t => t.checked).length, m = minutes[$("effort").value]?.[n - 1];
-  $("time").textContent = !m ? "" : m < 2 ? "Takes a minute or two." : m < 90 ? `Takes about ${Math.round(m)} minutes.` : `Takes about ${(m / 60).toFixed(1)} hours.`;
+
+/* -- list on the left and what is open -- */
+let list = [], current = memory.get("open", ""), drawn = "", listed = "";
+function open(id) { current = id; memory.set("open", id); listed = ""; refresh(); }
+const better = job => job.dps !== job.start_dps || job.ehp !== job.start_ehp;
+const change = (from, to) => from === undefined || short(from) === short(to) ? short(to) : `${short(from)} \u2192 ${short(to)}`;
+function summary(job) {
+  const state = words[job.state], after = state && ", " + state;
+  if (!improved(job)) return job.dps ? `${job.ascendancy} ${job.request.level}, ${short(job.dps)} DPS` + after : `Level ${job.request.level}, ${state}`;
+  if (!job.dps) return state;
+  return `${change(job.start_dps, job.dps)} DPS, ${change(job.start_ehp, job.ehp)} effective HP` + (better(job) ? "" : ", as before") + after;
 }
-$("form").addEventListener("change", estimate);
-let shown = "";
+function row(job) {
+  const item = make("li"), b = make("button"), line = make("div");
+  b.append(make("strong", title(job))); b.setAttribute("aria-current", job.id === current);
+  line.className = "small " + (job.state === "failed" ? "bad" : "soft");
+  line.textContent = summary(job);
+  b.append(line); b.onclick = () => open(job.id); item.append(b); return item;
+}
 async function refresh() {
-  let list; try { list = await api("/api/jobs"); } catch { return; }
-  const text = JSON.stringify(list); if (text === shown) return; shown = text;
-  if (!list.length) return;
-  $("jobs").replaceChildren(...list.map(job => {
-    const row = make("li"), info = make("div"), actions = make("div"), good = job.state === "done" || job.state === "stopped";
-    info.append(make("strong", `${job.request.skill}, level ${job.request.level}, ${budgets[job.request.budget]}`), " ", make("span", words[job.state], job.state === "failed" ? "bad" : "soft"));
-    if (good && job.dps) info.append(make("div", `${job.ascendancy}: ${short(job.dps)} DPS, ${short(job.ehp)} EHP`));
-    if (job.problems?.length) info.append(make("div", "Rule check failed: " + job.problems.join("; "), "bad"));
-    if (job.error) info.append(make("div", job.error, "bad line"));
-    if (job.state === "running" && job.log.length) info.append(make("div", job.log.at(-1), "soft line"));
-    if (job.guide) { const b = make("button", "Read the guide", "link"); b.onclick = () => read(job.id); actions.append(b); }
-    if (job.state === "running" || job.state === "waiting") { const b = make("button", "Stop"); b.onclick = async () => { b.disabled = true; try { await api(`/api/jobs/${job.id}/stop`, {}); } catch {} refresh(); }; actions.append(b); }
-    row.append(info, actions); return row;
+  try { list = await api("/api/jobs"); } catch { return; }
+  const text = JSON.stringify(list); if (text === listed) return; listed = text;
+  const saved = list.filter(j => j.saved), recent = list.filter(j => !j.saved).slice(0, 12);
+  $("savedBox").hidden = !saved.length; $("recentBox").hidden = !recent.length;
+  $("saved").replaceChildren(...saved.map(row)); $("recent").replaceChildren(...recent.map(row));
+  const job = list.find(j => j.id === current), finished = job?.guide && !busy(job);
+  $("empty").hidden = !!job; $("progress").hidden = !job || finished; $("build").hidden = !finished;
+  if (!job) return;
+  if (finished) { $("save").setAttribute("aria-pressed", job.saved); $("save").textContent = job.saved ? "Saved" : "Save"; if (drawn !== job.id) { drawn = job.id; show(job); } return; }
+  drawn = "";
+  $("what").textContent = title(job); $("stop").hidden = !busy(job);
+  $("state").textContent = job.error || { waiting: "Waiting for the search before it.", running: (improved(job) ? "Looking for what makes your build better." : "Searching.") + " You can close this page, but leave the black window open." }[job.state] || `This search was ${words[job.state]}.`;
+  $("log").replaceChildren(...job.log.slice(-1).map(l => make("li", l)));
+  $("stop").onclick = async () => { $("stop").disabled = true; try { await api(`/api/jobs/${job.id}/stop`, {}); } catch {} $("stop").disabled = false; refresh(); };
+}
+
+/* -- one build -- */
+const tabs = { tree: "Tree", items: "Items", skillsPane: "Skills", notesPane: "Notes" };
+function tab(id) {
+  for (const name of Object.keys(tabs)) $(name).hidden = name !== id;
+  for (const b of $("tabs").children) { b.setAttribute("aria-selected", b.dataset.tab === id); b.tabIndex = b.dataset.tab === id ? 0 : -1; }
+  if (id === "tree") draw();
+}
+for (const [id, name] of Object.entries(tabs)) {
+  const b = make("button", name); b.dataset.tab = id; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", id); b.onclick = () => tab(id);
+  b.onkeydown = e => { const next = e.key === "ArrowRight" ? b.nextSibling : e.key === "ArrowLeft" ? b.previousSibling : null; if (next) { next.click(); next.focus(); } };
+  $("tabs").append(b);
+}
+let tree = null, view = null;
+async function show(job) {
+  $("name").textContent = title(job); $("who").textContent = `${job.ascendancy || "No ascendancy"}, level ${job.request.level}` + (improved(job) && better(job) ? ", with all changes" : "");
+  $("dps").textContent = change(job.start_dps, job.dps); $("ehp").textContent = change(job.start_ehp, job.ehp);
+  $("steps").hidden = !improved(job); $("steps").replaceChildren(); if (improved(job)) steps(job);
+  $("warn").hidden = !job.problems?.length; $("warn").textContent = (improved(job) && !better(job) ? "Do not trust these numbers. " : "Do not use this build. ") + (job.problems || []).join(", ") + ".";
+  $("save").onclick = async () => { try { await api(`/api/jobs/${job.id}/save`, { saved: $("save").getAttribute("aria-pressed") !== "true" }); } catch {} refresh(); };
+  $("stats").replaceChildren(make("p", "Opening the build ...", "soft")); $("items").replaceChildren(); $("skillsPane").replaceChildren(); view = null; draw();
+  const text = await (await fetch(`/api/jobs/${job.id}/guide`)).text();
+  if (drawn !== job.id) return;
+  notes(text);
+  const code = text.match(/^```\n(\S+)\n```/m)?.[1]; $("copy").hidden = !code;
+  $("copy").onclick = async () => { await navigator.clipboard.writeText(code); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy import code", 1500); };
+  try {
+    const [newView, newTree] = await Promise.all([api(`/api/jobs/${job.id}/view`), tree || api("/api/tree")]);
+    if (drawn !== job.id) return;
+    if (!tree) prepare(newTree);
+    view = newView; view.own = new Set(view.nodes); view.names = new Map(view.changed.map(c => [c.id, c]));
+    view.asc = view.nodes.map(id => tree.byId.get(id)?.asc).find(Boolean) || view.ascendancy;
+    stats(job); items(); skills(); fit();
+  } catch (error) { if (drawn === job.id) $("stats").replaceChildren(make("p", error.message, "bad")); }
+}
+function gains(a, b) {
+  const line = make("div", undefined, "small");
+  for (const [key, what] of [["dps", "damage"], ["ehp", "effective HP"]]) {
+    const by = a[key] ? 100 * (b[key] / a[key] - 1) : b[key] ? Infinity : 0, size = Math.abs(by); if (size < .05) continue;
+    if (line.firstChild) line.append(", ");
+    line.append(make("span", (size === Infinity ? `${short(b[key])} instead of 0 ` : (by > 0 ? "+" : "\u2212") + size.toFixed(size < 9.95 ? 1 : 0) + "% ") + what, by > 0 ? "gain" : "bad"));
+  }
+  if (!line.firstChild) line.append(make("span", "same damage and effective HP, but better resistances or attributes", "soft"));
+  return line;
+}
+async function steps(job) {
+  let found; const box = $("steps"), early = job.state === "done" ? "" : "The search was stopped early. ";
+  try { found = await api(`/api/jobs/${job.id}/steps`); } catch (error) { if (drawn === job.id) box.replaceChildren(make("p", error.message, "bad")); return; }
+  if (drawn !== job.id) return;
+  if (!found.length) return box.replaceChildren(make("h2", "Nothing to change"), make("p", early + "Nothing better was found within the budget.", "soft"));
+  const all = make("ol");
+  found.forEach((step, n) => {
+    const li = make("li"), parts = make("dl");
+    for (const [name, lines] of [["Take out", step.out], ["Put in", step.in]]) if (lines.length) { const dd = make("dd"); dd.append(...lines.map(l => make("div", l))); parts.append(make("dt", name), dd); }
+    li.append(make("h3", `${n + 1}. ${step.title}`), gains(step.before, step.after), parts); all.append(li);
+  });
+  box.replaceChildren(make("h2", "What to change"), make("p", early + "Best first. Each gain comes on top of the changes above it.", "soft"), all);
+}
+function stats(job) {
+  const more = view.dps > 1.02 * job.dps ? [make("p", `These are Path of Building's own values. It shows ${short(view.dps)} DPS, we count ${short(job.dps)}, because a player cannot keep all of it up.`, "soft")] : [];
+  $("stats").replaceChildren(...more, ...view.stats.map(s => {
+    const line = make("div"); if (!s.label) { line.className = "gap"; return line; }
+    line.append(coloured(make("span"), s.label), coloured(make("span"), s.value)); return line;
+  }));
+}
+const order = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
+function items() {
+  const place = i => { const n = order.indexOf(i.slot); return n < 0 ? 99 : n; };
+  $("items").replaceChildren(...[...view.items].sort((a, b) => place(a) - place(b)).map(item => {
+    const box = make("article", undefined, "item " + item.rarity); box.append(make("h3", item.slot));
+    let first = true;
+    for (const line of item.lines) {
+      if (line) box.append(coloured(make("p", undefined, first ? "name" : ""), line)); else { box.append(make("hr")); first = false; }
+    }
+    return box;
+  }));
+}
+function skills() {
+  $("skillsPane").replaceChildren(...[...view.groups].sort((a, b) => b.main - a.main).map(group => {
+    const box = make("section", undefined, "group"), gems = make("ul"); box.append(gems);
+    for (const gem of group.gems) {
+      const li = make("li"); li.append(coloured(make("span"), gem.color + gem.name)); if (!gem.support) li.append(make("span", ` level ${gem.level}, quality ${gem.quality}`, "soft small"));
+      if (gem.text) li.append(make("div", gem.text)); gems.append(li);
+    }
+    return box;
   }));
 }
 function inline(target, text) {
   for (const part of text.split(/(\*\*[^*]+\*\*)/)) target.append(part.startsWith("**") && part.endsWith("**") && part.length > 4 ? make("strong", part.slice(2, -2)) : part);
   return target;
 }
-async function read(id) {
-  const text = await (await fetch(`/api/jobs/${id}/guide`)).text(), out = $("reader"); out.replaceChildren();
-  let list = null, table = null, code = null;
+function notes(text) {
+  const out = $("notes"); out.replaceChildren(); let bullets = null, table = null, code = false, skip = false;
+  const elsewhere = ["## Gems", "## Gear to look for", "## Import code for Path of Building 2", "## Import code of the improved build"];        // the other tabs show these
   for (const line of text.split(/\r?\n/)) {
-    if (code) { if (line === "```") code = null; else code.append(line); continue; }
-    if (!line.startsWith("- ")) list = null; if (!line.startsWith("|")) table = null;
-    if (line === "```") { code = make("pre"); const target = code, copy = make("button", "Copy the import code"); copy.onclick = async () => { await navigator.clipboard.writeText(target.textContent); copy.textContent = "Copied"; }; out.append(copy, code); }
+    if (line === "```") { code = !code; continue; }
+    if (line.startsWith("## ")) skip = elsewhere.includes(line);
+    if (code || skip) continue;
+    if (!line.startsWith("- ")) bullets = null; if (!line.startsWith("|")) table = null;
+    if (line.startsWith("### ")) out.append(make("h3", line.slice(4)));
     else if (line.startsWith("## ")) out.append(make("h2", line.slice(3)));
     else if (line.startsWith("# ")) out.append(make("h1", line.slice(2)));
     else if (line.startsWith("> ")) out.append(inline(make("blockquote"), line.slice(2)));
-    else if (line.startsWith("- ")) { if (!list) out.append(list = make("ul")); list.append(inline(make("li"), line.slice(2))); }
-    else if (line.startsWith("|")) { if (/^[-| ]+$/.test(line)) continue; if (!table) out.append(table = make("table")); const row = make("tr"); line.slice(1, -1).split("|").forEach(c => row.append(inline(make("td"), c.trim()))); table.append(row); }
+    else if (line.startsWith("- ")) { if (!bullets) out.append(bullets = make("ul")); bullets.append(inline(make("li"), line.slice(2))); }
+    else if (line.startsWith("|")) { if (/^[-| ]+$/.test(line)) continue; if (!table) out.append(table = make("table")); const r = make("tr"); line.slice(1, -1).split("|").forEach(c => r.append(inline(make("td"), c.trim()))); table.append(r); }
     else if (line.trim()) out.append(inline(make("p"), line));
   }
-  out.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
+
+/* -- passive tree -- */
+const canvas = $("canvas"), pen = canvas.getContext("2d"), size = { Normal: 26, Notable: 44, Socket: 44, Keystone: 62, AscendClassStart: 34, ClassStart: 0 };
+let look = { x: 0, y: 0, zoom: .03 }, hover = null, planned = false;
+const visible = node => node && (node.asc ? node.asc === view.asc : node.linked || view.own.has(node.id));
+function prepare(data) {
+  tree = data; tree.byId = new Map(tree.nodes.map(n => [n.id, n]));
+  for (const l of tree.links) tree.byId.get(l.a).linked = tree.byId.get(l.b).linked = true;
+  // An ascendancy is shown in the middle, as in the game
+  const parts = new Map(); for (const n of tree.nodes) if (n.asc) parts.set(n.asc, [...(parts.get(n.asc) || []), n]);
+  const moved = new Map();
+  for (const [name, nodes] of parts) {
+    const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y), dx = (Math.min(...xs) + Math.max(...xs)) / 2, dy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    moved.set(name, [dx, dy]); for (const n of nodes) { n.x -= dx; n.y -= dy; }
+  }
+  for (const l of tree.links) { const by = moved.get(tree.byId.get(l.a).asc); if (by && l.arc) { l.arc[0] -= by[0]; l.arc[1] -= by[1]; } }
+}
+function fit() {
+  const own = view.nodes.map(id => tree.byId.get(id)).filter(Boolean); if (!own.length) return draw();
+  const xs = own.map(n => n.x), ys = own.map(n => n.y), box = canvas.getBoundingClientRect(), w = Math.max(...xs) - Math.min(...xs) + 1600, h = Math.max(...ys) - Math.min(...ys) + 1600;
+  look = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, zoom: Math.min((box.width || 800) / w, (box.height || 600) / h) }; draw();
+}
+function draw() { if (!planned) { planned = true; requestAnimationFrame(paint); } }
+function paint() {
+  planned = false;
+  const box = canvas.getBoundingClientRect(), ratio = devicePixelRatio || 1; if (!box.width) return;
+  canvas.width = box.width * ratio; canvas.height = box.height * ratio; pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, box.width, box.height);
+  if (!tree || !view) return;
+  const z = look.zoom, X = x => (x - look.x) * z + box.width / 2, Y = y => (y - look.y) * z + box.height / 2;
+  const line = own => {
+    pen.beginPath();
+    for (const l of tree.links) {
+      const a = tree.byId.get(l.a), b = tree.byId.get(l.b); if (!visible(a) || (view.own.has(l.a) && view.own.has(l.b)) !== own) continue;
+      if (l.arc) { const [cx, cy, r, from, to] = l.arc; pen.moveTo(X(cx + r * Math.cos(from)), Y(cy + r * Math.sin(from))); pen.arc(X(cx), Y(cy), r * z, from, to); }
+      else { pen.moveTo(X(a.x), Y(a.y)); pen.lineTo(X(b.x), Y(b.y)); }
+    }
+    pen.strokeStyle = own ? "#e0b45f" : "#3b3a37"; pen.lineWidth = Math.max(own ? 1.8 : .6, (own ? 16 : 9) * z); pen.stroke();
+  };
+  line(false); line(true);
+  for (const own of [false, true]) for (const n of tree.nodes) {
+    if (!visible(n) || view.own.has(n.id) !== own || !size[n.type]) continue;
+    const x = X(n.x), y = Y(n.y), r = Math.max(size[n.type] * z, own ? (n.type === "Normal" ? 1.8 : 3.6) : (n.type === "Normal" ? .7 : 1.4));
+    if (x < -30 || y < -30 || x > box.width + 30 || y > box.height + 30) continue;
+    pen.beginPath(); if (n.type === "Socket") pen.rect(x - r, y - r, 2 * r, 2 * r); else if (n.type === "Keystone") { pen.moveTo(x, y - r * 1.2); pen.lineTo(x + r * 1.2, y); pen.lineTo(x, y + r * 1.2); pen.lineTo(x - r * 1.2, y); pen.closePath(); } else pen.arc(x, y, r, 0, 7);
+    pen.fillStyle = own ? (n.type === "Normal" ? "#e0b45f" : n.type === "Socket" ? "#6fb7d9" : "#fff0c9") : (n.type === "Normal" ? "#2c2b29" : "#47443e"); pen.fill();
+    if (n.type !== "Normal" || n === hover) { pen.lineWidth = Math.max(.8, 6 * z); pen.strokeStyle = n === hover ? "#fff" : own ? "#e0b45f" : "#5d594f"; pen.stroke(); }
+    if (own && z > .055 && n.type !== "Normal" && n.type !== "AscendClassStart") { pen.fillStyle = "#e9dfc8"; pen.font = "12px 'Segoe UI', system-ui, sans-serif"; pen.textAlign = "center"; pen.fillText(called(n), x, y + r + 14); }
+  }
+}
+function called(node) {
+  const jewel = view.items.find(i => i.node === node.id);
+  return jewel ? (jewel.rarity === "UNIQUE" && jewel.title || jewel.base) : view.names.get(node.id)?.name || node.name;
+}
+function zoom(factor, px, py) {
+  const box = canvas.getBoundingClientRect(), dx = (px ?? box.width / 2) - box.width / 2, dy = (py ?? box.height / 2) - box.height / 2, next = Math.min(.6, Math.max(.012, look.zoom * factor));
+  look.x += dx / look.zoom - dx / next; look.y += dy / look.zoom - dy / next; look.zoom = next; $("tip").hidden = true; draw();
+}
+$("in").onclick = () => zoom(1.4); $("out").onclick = () => zoom(1 / 1.4); $("fit").onclick = () => view && tree && fit();
+canvas.addEventListener("wheel", e => { e.preventDefault(); const b = canvas.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * .0014), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
+let grab = null;
+canvas.onpointerdown = e => { grab = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); canvas.classList.add("drag"); };
+canvas.onpointerup = canvas.onpointercancel = () => { grab = null; canvas.classList.remove("drag"); };
+canvas.onpointerleave = () => { hover = null; $("tip").hidden = true; draw(); };
+canvas.onpointermove = e => {
+  if (!tree || !view) return;
+  if (grab) { look.x -= (e.clientX - grab.x) / look.zoom; look.y -= (e.clientY - grab.y) / look.zoom; grab = { x: e.clientX, y: e.clientY }; $("tip").hidden = true; return draw(); }
+  const box = canvas.getBoundingClientRect(), mx = e.clientX - box.left, my = e.clientY - box.top, x = (mx - box.width / 2) / look.zoom + look.x, y = (my - box.height / 2) / look.zoom + look.y;
+  let best = null, near = Infinity;
+  for (const n of tree.nodes) { if (!visible(n) || !size[n.type]) continue; const d = Math.hypot(n.x - x, n.y - y); if (d < near && d < Math.max(size[n.type] * 1.2, 7 / look.zoom)) { near = d; best = n; } }
+  if (best !== hover) { hover = best; draw(); }
+  const tip = $("tip"); tip.hidden = !best; if (!best) return;
+  const chosen = view.names.get(best.id), jewel = view.items.find(i => i.node === best.id);
+  tip.replaceChildren(make("strong", chosen?.name || best.name), ...(jewel ? jewel.lines.filter(Boolean).map(l => coloured(make("p"), l)) : (chosen?.stats || best.stats).map(s => make("div", s))));
+  tip.style.left = Math.min(mx + 16, box.width - tip.offsetWidth - 8) + "px"; tip.style.top = Math.max(8, Math.min(my + 16, box.height - tip.offsetHeight - 8)) + "px";
+};
+canvas.onkeydown = e => {
+  const step = 80 / look.zoom, go = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+  if (go) { look.x += go[0]; look.y += go[1]; draw(); } else if (e.key === "+") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); else return; e.preventDefault();
+};
+new ResizeObserver(draw).observe(canvas);
+
 (async () => {
+  tab("tree");
   try {
     const options = await api("/api/options");
     $("skills").append(...options.skills.map(s => { const o = make("option", s.tags.join(", ")); o.value = s.name; return o; }));

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -88,14 +89,24 @@ def read_json(path: Path):
 
 
 def create(root: Path, request: Request) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", request.skill.lower()).strip("-")[:40] or "skill"
+    return new_folder(root, f"{slug(request.skill)}-{request.level}", asdict(request))
+
+
+def slug(skill: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", skill.lower()).strip("-")[:40].strip("-") or "skill"
+
+
+def new_folder(root: Path, name: str, asked: dict, files=()) -> str:
+    """The state comes last: from then on the page may start the job, so everything else has to be there."""
     for number in range(1, 10_000):
-        job = f"{slug}-{request.level}-{number}"
+        job = f"{name}-{number}"
         try:
             (root / job).mkdir(parents=True)
         except FileExistsError:
             continue
-        write_json(root / job / "request.json", asdict(request))
+        for file, content in files:
+            (root / job / file).write_bytes(content)
+        write_json(root / job / "request.json", asked)
         set_state(root / job, "waiting")
         return job
     raise RuntimeError("too many searches in this folder")
@@ -115,7 +126,30 @@ def read(root: Path, job: str) -> dict | None:
     log = folder / "progress.log"
     info["log"] = log.read_text(encoding="utf-8").splitlines()[-200:] if log.is_file() else []
     info["guide"] = (folder / "guide.md").is_file()
+    info["saved"] = (folder / "saved").is_file()
     return info
+
+
+def save(root: Path, job: str, wanted: bool) -> bool:
+    """Keep a build in the list of the good ones, or take it out again."""
+    if not JOB_ID.match(job) or not (root / job / "guide.md").is_file():
+        return False
+    if wanted:
+        (root / job / "saved").touch()
+    else:
+        (root / job / "saved").unlink(missing_ok=True)
+    return True
+
+
+def view(folder: Path, picture) -> str:
+    """The finished build for the page. Made once, then kept beside the guide."""
+    file = folder / "view.json"
+    if not file.is_file():
+        code = re.search(r"^```\n(\S+)\n```", (folder / "guide.md").read_text(encoding="utf-8"), re.M)
+        if not code:
+            raise RuntimeError("this guide has no import code")
+        swap_in(file, picture(code[1]))
+    return patient(lambda: file.read_text(encoding="utf-8"))
 
 
 def cheaper(data, evaluate: Evaluator, best) -> list:
@@ -129,6 +163,43 @@ def cheaper(data, evaluate: Evaluator, best) -> list:
         aim.release()
 
 
+@contextmanager
+def progress(folder: Path):
+    """What the page and the window show while a job runs."""
+    with open(folder / "progress.log", "a", encoding="utf-8", buffering=1) as log:
+        def say(text):
+            log.write(f"{time.strftime('%H:%M:%S')}  {text}\n")
+            print(text, flush=True)
+
+        yield say
+
+
+def need_prices(data) -> None:
+    if not data.prices_from:
+        raise RuntimeError("There are no prices yet. Go online once so that they can be fetched from poe.ninja.")
+
+
+def verify(backend, evaluate: Evaluator, best, code: str) -> list[str]:
+    """Measured again, and loaded from its own import code, a build has to give the same numbers."""
+    problems, verdict = [], best.verdict
+    again = evaluate.fresh(best.build)
+    if abs(again.score - best.score) > 1e-6 * max(1.0, best.score):
+        problems.append(f"measured again it scores {again.score:,.0f} instead of {best.score:,.0f}")
+    if backend.reimport:
+        after = judge(backend.reimport(code, evaluate.goal, best.build.main.skill), evaluate.goal)
+        if abs(after.dps - verdict.dps) > 1e-3 * verdict.dps or abs(after.ehp - verdict.ehp) > 1e-3 * verdict.ehp:
+            problems.append(f"the import code gives {after.dps:,.0f} DPS and {after.ehp:,.0f} EHP instead")
+    return problems
+
+
+def draw(folder: Path, backend, say) -> None:
+    if backend.picture:
+        try:
+            view(folder, backend.picture)
+        except (RuntimeError, OSError) as error:        # the page tries again when it is opened
+            say(f"no picture of the build yet: {error}")
+
+
 def run(folder: Path) -> str:
     """Do the search of one folder, from start to guide."""
     request = Request.parse(read_json(folder / "request.json"))
@@ -136,13 +207,8 @@ def run(folder: Path) -> str:
     backend = load()
     evaluate = Evaluator(backend.engines, request.goal())
     try:
-        if not backend.data.prices_from:
-            raise RuntimeError("There are no prices yet. Go online once so that they can be fetched from poe.ninja.")
-        with open(folder / "progress.log", "a", encoding="utf-8", buffering=1) as log:
-            def say(text):
-                log.write(f"{time.strftime('%H:%M:%S')}  {text}\n")
-                print(text, flush=True)
-
+        need_prices(backend.data)
+        with progress(folder) as say:
             finder = Finder(backend.data, evaluate, request.skill, request.level,
                             ascendancies=list(request.ascendancies) or None,
                             effort=Effort.named(request.effort), seed=request.seed, log=say,
@@ -152,21 +218,15 @@ def run(folder: Path) -> str:
             problems = check(backend.data, best.build, evaluate.goal)
             problems += [m for m in misses(best.verdict.facts, best.verdict.ehp, evaluate.goal)
                          if "chaos" not in m and "resistance" in m]
-            again = evaluate.fresh(best.build)
-            if abs(again.score - best.score) > 1e-6 * max(1.0, best.score):
-                problems.append(f"measured again it scores {again.score:,.0f} instead of {best.score:,.0f}")
             say("writing the guide")
             rows = guide.ablation(backend.data, evaluate, best.build)
             code = backend.export(best.build, evaluate.goal)
-            if backend.reimport:
-                after = judge(backend.reimport(code, evaluate.goal, request.skill), evaluate.goal)
-                if abs(after.dps - best.verdict.dps) > 1e-3 * best.verdict.dps \
-                        or abs(after.ehp - best.verdict.ehp) > 1e-3 * best.verdict.ehp:
-                    problems.append(f"the import code gives {after.dps:,.0f} DPS and {after.ehp:,.0f} EHP instead")
+            problems += verify(backend, evaluate, best, code)
             text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows,
                                instead=cheaper(backend.data, evaluate, best))
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
             write_json(folder / "build.json", best.build.to_json())
+            draw(folder, backend, say)
         state = "done" if result.complete else "stopped"
         set_state(folder, state, dps=best.verdict.dps, ehp=best.verdict.ehp, problems=problems,
                   ascendancy=best.build.ascendancy, measured=result.measured)

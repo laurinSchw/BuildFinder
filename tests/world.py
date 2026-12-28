@@ -5,6 +5,7 @@ search can be tested in seconds and without Path of Building.
 """
 from __future__ import annotations
 
+import math
 import random
 
 from buildfinder.gamedata import Base, GameData, Mod, Plan, Skill, Support, Unique
@@ -254,4 +255,28 @@ def backend(count: int):
 
     data = make_data()
     return Backend(data, [ToyEngine(data) for _ in range(count)],
-                   lambda build, goal: pobcode.encode(f"<PathOfBuilding2>{build.key}</PathOfBuilding2>"))
+                   lambda build, goal: pobcode.encode(f"<PathOfBuilding2>{build.key}</PathOfBuilding2>"),
+                   picture=lambda code: picture(data, code))
+
+
+def picture(data, code) -> str:
+    """The tree as a spiral, and a build that wears one belt."""
+    import json
+
+    if code is None:
+        kinds = {"normal": "Normal", "attribute": "Normal", "notable": "Notable", "keystone": "Keystone",
+                 "socket": "Socket", "start": "ClassStart"}
+        nodes = [{"id": n.id, "x": round(400 * i ** 0.5 * math.cos(i / 3)), "y": round(400 * i ** 0.5 * math.sin(i / 3)),
+                  "name": n.name, "type": kinds[n.kind], "asc": n.ascendancy, "stats": list(n.stats)}
+                 for i, n in enumerate(data.tree.nodes.values())]
+        links = [{"a": n.id, "b": o} for n in data.tree.nodes.values() for o in n.links if n.id < o]
+        return json.dumps({"nodes": nodes, "links": links})
+    return json.dumps({
+        "class": "Mage", "ascendancy": "Seer", "level": 60, "dps": 1234, "nodes": sorted(data.tree.nodes)[:20], "changed": [],
+        "stats": [{"label": "^7Hit DPS:", "value": "^71,234"}, {"label": "", "value": ""},
+                  {"label": "^xB97123Fire Resistance:", "value": "^775%^x808080 (+2%)"}],
+        "items": [{"slot": "Belt", "name": "Rich Belt, Sash", "title": "Rich Belt", "base": "Sash", "rarity": "UNIQUE",
+                   "lines": ["^xAF6025Rich Belt^7", "^xAF6025Sash^7", "", "^x8888FF+5 to <b>Life</b>^7"]}],
+        "groups": [{"main": True, "source": "", "gems": [
+            {"name": "Bolt", "level": 20, "quality": 20, "color": "^x7070FF", "support": False, "text": "Throws a bolt."},
+            {"name": "Plain A", "level": 1, "quality": 0, "color": "^xE05030", "support": True, "text": "More."}]}]})

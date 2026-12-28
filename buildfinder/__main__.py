@@ -1,4 +1,4 @@
-"""Command line: python -m buildfinder serve | search | skills | work"""
+"""Command line: python -m buildfinder serve | search | improve | measure | skills | work"""
 from __future__ import annotations
 
 import argparse
@@ -6,7 +6,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from . import jobs
+from . import improving, jobs
 from .backend import BackendMissing, load
 
 HOME = Path(__file__).resolve().parent.parent
@@ -35,12 +35,15 @@ def run(argv=None) -> int:
     search.add_argument("skill")
     search.add_argument("--level", type=int, default=90)
     search.add_argument("--classes", default="", help="ascendancies, separated by commas (default: all)")
-    search.add_argument("--effort", default="normal", choices=("quick", "normal", "deep"))
-    search.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
-    search.add_argument("--budget", default="medium", choices=("cheap", "medium", "high", "none"),
-                        help="most a single item may cost: cheap 1, medium 10, high 100 divine; none = no uniques")
     search.add_argument("--without", action="append", default=[], help="unique you do not want, repeatable")
-    search.add_argument("--seed", type=int, default=0)
+    improve = commands.add_parser("improve", help="say what makes a build you have better, best first")
+    improve.add_argument("file", type=Path, help="text file with an import code, or a saved build (.xml)")
+    for command in (search, improve):
+        command.add_argument("--effort", default="normal", choices=("quick", "normal", "deep"))
+        command.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
+        command.add_argument("--budget", default="medium", choices=("cheap", "medium", "high", "none"),
+                             help="most a single item may cost: cheap 1, medium 10, high 100 divine; none = no uniques")
+        command.add_argument("--seed", type=int, default=0)
 
     commands.add_parser("skills", help="list the skills that can be searched")
     measure = commands.add_parser("measure", help="measure any build under the same rules as ours")
@@ -48,7 +51,7 @@ def run(argv=None) -> int:
     measure.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
     work = commands.add_parser("work", help=argparse.SUPPRESS)
     work.add_argument("folder", type=Path)
-    for command in (serve, search):
+    for command in (serve, search, improve):
         command.add_argument("--folder", type=Path, default=GUIDES)
 
     options = parser.parse_args(argv)
@@ -66,6 +69,8 @@ def run(argv=None) -> int:
         return measure_file(options.file, options.enemy)
     if options.command == "work":
         return work_on(options.folder)
+    if options.command == "improve":
+        return improve_file(options)
     try:
         request = jobs.Request.parse({
             "skill": options.skill, "level": options.level, "effort": options.effort,
@@ -74,7 +79,21 @@ def run(argv=None) -> int:
             "seed": options.seed})
     except ValueError as error:
         parser.error(str(error))
-    folder = options.folder / jobs.create(options.folder, request)
+    return work_out(options.folder / jobs.create(options.folder, request))
+
+
+def improve_file(options) -> int:
+    try:
+        request = improving.Request.parse({
+            "code": options.file.read_bytes().decode("utf-8-sig", "replace"), "effort": options.effort,
+            "enemy": options.enemy, "budget": options.budget, "seed": options.seed})
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return work_out(options.folder / improving.create(options.folder, request))
+
+
+def work_out(folder: Path) -> int:
     code = work_on(folder)
     if not code:
         print(f"\nGuide: {folder / 'guide.md'}")
@@ -116,7 +135,8 @@ def measure_file(file: Path, enemy: str) -> int:
 
 def work_on(folder: Path) -> int:
     try:
-        jobs.run(folder)
+        kind = jobs.read_json(folder / "request.json").get("kind")
+        (improving if kind == improving.KIND else jobs).run(folder)
         return 0
     except Exception as error:                      # the page shows this to the user
         jobs.set_state(folder, "failed", error=str(error) or type(error).__name__)

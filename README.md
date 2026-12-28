@@ -1,6 +1,6 @@
 # Build Finder für Path of Exile 2
 
-Du nennst einen Skill, der Build Finder sucht dafür die stärkste Klasse, Supports, Passives und Ausrüstung und schreibt einen Guide mit Import-Code für Path of Building 2.
+Du wählst einen Skill, der Build Finder sucht dafür die stärkste Klasse, Supports, Passives und Ausrüstung. Den fertigen Build siehst du direkt auf der Seite wie in Path of Building 2, mit Passivbaum, Items, Skills und allen Werten.
 
 Das ist die Neufassung vom 28.12.2026. Vom alten Programm wurde kein Code übernommen, nur das Wissen darüber, was schiefgegangen ist.
 
@@ -14,9 +14,15 @@ Braucht Windows und Python 3.12 oder neuer, sonst nichts. Path of Building 2 geh
 git clone --depth 1 --branch v0.28.0 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git pob
 ```
 
+## Path of Building
+
+Gerechnet wird mit dem echten [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) der Path of Building Community (MIT-Lizenz, Copyright (c) 2016 David Gowor). Es läuft unverändert in eigenen Prozessen, der Build Finder stellt ihm Builds ein und liest die Ergebnisse. Sein Code liegt nicht in diesem Repo. Eine kleine Funktion in `view.lua`, die Bögen im Passivbaum berechnet, folgt der Formel aus dessen `PassiveTree.lua`.
+
 ## Starten
 
-`Build finder.cmd` doppelklicken. Oder in PowerShell:
+`Build finder.cmd` doppelklicken. Auf der Seite einen Skill wählen und „Find a build“ drücken. Der Build öffnet sich, sobald die Suche fertig ist. „Save“ legt ihn links unter „Saved builds“ ab, „Copy import code“ kopiert ihn für Path of Building.
+
+Ohne Seite geht es auch, in PowerShell:
 
 ```powershell
 python -m buildfinder search "Comet" --level 90 --effort quick
@@ -72,7 +78,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `check.py` | Unabhängige Regelprüfung, teilt absichtlich keinen Code mit der Suche |
 | `guide.py` | Schreibt den Guide |
 | `jobs.py`, `server.py`, `page.html` | Suchaufträge und die Seite im Browser |
-| `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf |
+| `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf, `view.lua` holt die Ansicht für die Seite |
 | `docs/guides/` | Fertige Guides der neuen Version |
 | `reference/` | Vier Guides der alten Version samt Builds, als Vergleich |
 
