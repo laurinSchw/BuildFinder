@@ -1,97 +1,204 @@
-# Build Finder für Path of Exile 2
+# Build Finder for Path of Exile 2
 
-Du wählst einen Skill, der Build Finder sucht dafür die stärkste Klasse, Supports, Passives und Ausrüstung. Den fertigen Build siehst du direkt auf der Seite wie in Path of Building 2, mit Passivbaum, Items, Skills und allen Werten.
+[Deutsche Version](README.de.md)
 
-Das ist die Neufassung vom 28.12.2026. Vom alten Programm wurde kein Code übernommen, nur das Wissen darüber, was schiefgegangen ist.
+Pick a skill, and the Build Finder searches for the strongest class, support gems, passive tree and gear for it. The finished build opens in your browser the way Path of Building 2 shows it, with the tree, items, skills and all values. You can save it or copy it into Path of Building with an import code.
 
-**Stand:** Er sucht Zauber und Angriffe, die man selbst benutzt (183 Skills), mit allen 27 Klassen. Diener, Trigger, Totems und einiges mehr fehlen noch, siehe `docs/TODO.md`. Was du über die Zahlen wissen solltest, steht in `docs/PROBLEME.md`.
+![The page with a finished build: search on the left, values and passive tree on the right](docs/screenshot.png)
 
-## Einrichten
+It searches 183 skills you use yourself, spells as well as attacks, across all 27 ascendancies. Minions, triggers and totems are not supported yet.
 
-Braucht Windows und Python 3.12 oder neuer, sonst nichts. Path of Building 2 gehört in den Ordner `pob` und ist nicht Teil dieses Repos. Falls er fehlt:
+**Please keep in mind:** no build has been tested in the game. All numbers come from Path of Building 2, minus deductions for things a player cannot keep up. "Best" means the best one the search found, not the best one possible.
+
+## Set up on Windows
+
+You need Windows 10 or 11 (64-bit), about 1 GB of free disk space and an internet connection. Path of Building does not have to be installed, step 3 downloads the copy that the Build Finder uses.
+
+### 1. Install Python and Git
+
+Open PowerShell: press the Windows key, type `powershell` and press Enter. Then run these two commands, one after the other. Windows may ask for permission. Skip what you already have (Python has to be 3.12 or newer).
+
+```powershell
+winget install -e --id Python.Python.3.14
+```
+
+```powershell
+winget install -e --id Git.Git
+```
+
+**Close PowerShell and open it again**, otherwise it does not find the new programs. This should now print a version number for each:
+
+```powershell
+py -3 --version; git --version
+```
+
+### 2. Download the Build Finder
+
+This puts it into a folder named `BuildFinder` in your user folder:
+
+```powershell
+cd $HOME; git clone https://github.com/laurinSchw/BuildFinder.git; cd BuildFinder
+```
+
+### 3. Download Path of Building 2
+
+The Build Finder calculates with the real Path of Building 2, which is not part of this repository. Stay in the same window. This gets version 0.28.0 and puts it into the folder `pob`, where the Build Finder looks for it. It is the largest download and can take a few minutes.
 
 ```powershell
 git clone --depth 1 --branch v0.28.0 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git pob
 ```
 
+Git prints a note about a "detached HEAD" at the end. That is normal.
+
+### 4. Start it
+
+Open the folder with this command and double-click `Build finder.cmd`. Windows may show it as just `Build finder`.
+
+```powershell
+explorer .
+```
+
+A black window opens, and a little later the page opens in your browser. The first start takes about half a minute, because it reads the game data and fetches current prices from poe.ninja. **Leave the black window open while you use the page.** Closing it stops the Build Finder and any search that is running.
+
+The page only works on your own PC, nobody else on the network can open it.
+
+## Find your first build
+
+1. Type a skill, for example `Comet`, and pick it from the list.
+2. Press **Find a build**. Below the button you see about how long it takes. For a first try, open **Options** and set **How thorough** to **Quick**, or untick classes you do not want.
+3. When the search is done, the build opens by itself. **Tree**, **Items** and **Skills** show it like Path of Building, **Notes** explains it and lists the prices.
+4. **Save** keeps it on the left under "Saved builds".
+5. **Copy import code** copies it for Path of Building 2. There, open **Import/Export Build**, paste the code under "Build Sharing", choose **Import to a new build** and press **Import**.
+
+Every search also gets its own folder in `guides`, with the whole guide as `guide.md`.
+
+### Options
+
+| Option | What it does |
+|---|---|
+| Level | Character level, 20 to 100 |
+| Budget | The most a single item may cost, see [below](#budget-and-gear-limits) |
+| How thorough | Quick, Normal or Deep. Deeper takes longer and usually finds more |
+| Enemy | Pinnacle boss, Uber boss or normal monsters |
+| Uniques you do not want | Names, separated by commas |
+| Classes | Only the ticked ones are searched |
+
+## If something does not work
+
+| What you see | What to do |
+|---|---|
+| `winget` is not recognized | Install "App Installer" from the Microsoft Store, or download [Python](https://www.python.org/downloads/windows/) and [Git](https://git-scm.com/downloads/win) yourself |
+| `py` or `git` is not recognized | Close PowerShell and open it again. If that does not help, repeat step 1 |
+| "Path of Building 2 was not found in ..." | Repeat step 3 inside the `BuildFinder` folder. The file `pob\src\HeadlessWrapper.lua` has to exist |
+| "There are no prices yet" | Go online and start the search again. Prices are fetched at most once a day, without internet the last ones stay in use |
+| The browser does not open | Open <http://127.0.0.1:8765> yourself while the black window is open |
+| A search is slow | It uses a quarter of your processor, so that you can keep playing. See the next section |
+
+### Use more of your processor
+
+Each worker process needs up to 1 GB of memory. This starts the Build Finder with 8 of them, from the `BuildFinder` folder:
+
+```powershell
+$env:BUILDFINDER_WORKERS = "8"; & ".\Build finder.cmd"
+```
+
+## Update
+
+Close the black window, then run this in the `BuildFinder` folder. Your builds in `guides` stay.
+
+```powershell
+git pull
+```
+
+If step 3 above names a newer Path of Building version by then, delete the folder `pob` and repeat step 3.
+
+## Budget and gear limits
+
+| Budget | Most a unique, lineage support, rune or anointment may cost | Good affixes per rare item |
+|---|---|---|
+| Cheap (`cheap`) | 1 divine | 1 |
+| Medium (`medium`, the default) | 10 divine | 2 |
+| High (`high`) | 100 divine | 3 |
+| Medium, no unique items (`none`) | 10 divine, no uniques at all | 2 |
+
+These limits always apply:
+
+- **Too rare:** a unique needs at least 50 listings on poe.ninja. If it has random properties, at least 10 of those have to have exactly the wanted ones, by estimate. So a Megalomaniac with one particular passive is fine, with two particular ones it is not.
+- **Rare items:** at most five useful affixes with average rolls, never the best tier. The second and third best tiers count as good, all others are fourth best or lower. If an affix has fewer than six tiers, only the second best counts as good.
+- **No price:** anything without a price on poe.ninja is left out.
+
+Prices are those of the current softcore league. The guide lists them with their date and names a cheaper alternative for every unique above 1 divine.
+
+## Without the page
+
+Run these in the `BuildFinder` folder.
+
+Search for a skill:
+
+```powershell
+py -3 -m buildfinder search "Comet" --level 90 --effort quick --budget medium
+```
+
+`--classes "Titan,Lich"` searches only these classes, `--without "Mageblood"` leaves out a unique. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
+
+List all skills it can search:
+
+```powershell
+py -3 -m buildfinder skills
+```
+
+Measure any other build under the same rules, from a text file with its import code or from a saved build (`.xml`):
+
+```powershell
+py -3 -m buildfinder measure build.txt
+```
+
+## How it searches
+
+1. Every class is tried briefly with every starting plan.
+2. The better half gets twice the time, again and again, until only a few are left.
+3. For these, it tears out a part or forces something in (a unique, a keystone, a buff, another weapon) and fits the rest around it again. The best build so far is always kept.
+
+A build scores its damage times the square root of its effective HP. Missing attributes cost points, and there are minimum values:
+
+- **Fire, cold and lightning resistance:** the aim is 75 %. Below 70 % the page and the guide tell you not to use the build.
+- **Chaos resistance:** at least 30 % from level 65.
+- **Effective HP:** at least 20,000 from level 90, and less below that.
+
+A build that misses one of the last two loses many points, and the guide says so at the top.
+
+## For developers
+
+It is plain Python without any packages to install. Path of Building runs unchanged in its own processes.
+
+```powershell
+py -3 run_tests.py
+```
+
+```powershell
+py -3 run_tests.py engine
+```
+
+The first command checks everything against a small made-up game whose best solution is known. The second one checks against the real Path of Building.
+
+| File in `buildfinder` | Task |
+|---|---|
+| `model.py` | A build as an immutable value |
+| `treegraph.py` | Paths and connections in the passive tree |
+| `realism.py` | Rules against numbers that cannot be reached in the game |
+| `evaluator.py` | Scores builds, remembers results, uses several processes |
+| `prices.py` | Fetches the prices from poe.ninja |
+| `gamedata.py` | What the search has to know about gems, items and passives |
+| `search/` | The search: supports, buffs, tree, gear and the overall course |
+| `check.py` | Independent rule check that shares no code with the search on purpose |
+| `guide.py` | Writes the guide |
+| `jobs.py`, `server.py`, `page.html` | Searches and the page in the browser |
+| `engine/` | The only connection to Path of Building |
+
+More about known problems and open work is in [docs/PROBLEME.md](docs/PROBLEME.md) and [docs/TODO.md](docs/TODO.md), both in German. `reference/` holds four guides of the old version for comparison.
+
 ## Path of Building
 
-Gerechnet wird mit dem echten [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) der Path of Building Community (MIT-Lizenz, Copyright (c) 2016 David Gowor). Es läuft unverändert in eigenen Prozessen, der Build Finder stellt ihm Builds ein und liest die Ergebnisse. Sein Code liegt nicht in diesem Repo. Eine kleine Funktion in `view.lua`, die Bögen im Passivbaum berechnet, folgt der Formel aus dessen `PassiveTree.lua`.
+All calculations are done by [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) by the Path of Building Community (MIT license, Copyright (c) 2016 David Gowor). Its code is not part of this repository. One small function in `view.lua`, which calculates the arcs in the passive tree, follows the formula in its `PassiveTree.lua`.
 
-## Starten
-
-`Build finder.cmd` doppelklicken. Auf der Seite einen Skill wählen und „Find a build“ drücken. Der Build öffnet sich, sobald die Suche fertig ist. „Save“ legt ihn links unter „Saved builds“ ab, „Copy import code“ kopiert ihn für Path of Building.
-
-Ohne Seite geht es auch, in PowerShell:
-
-```powershell
-python -m buildfinder search "Comet" --level 90 --effort quick
-```
-
-Einen fremden Build nach denselben Regeln messen (Datei mit Import-Code oder gespeicherter Build):
-
-```powershell
-python -m buildfinder measure build.txt
-```
-
-`--classes "Titan,Lich"` sucht nur diese Klassen, `--without "Mageblood"` ohne ein bestimmtes Unique.
-
-## Budget und Grenzen für Ausrüstung
-
-`--budget` legt fest, was ein Build kosten darf:
-
-| Stufe | Höchstens pro Unique, Lineage-Support, Rune oder Salbung | Gute Affixe pro seltenem Item |
-|---|---|---|
-| `cheap` | 1 Divine | 1 |
-| `medium` (voreingestellt) | 10 Divine | 2 |
-| `high` | 100 Divine | 3 |
-| `none` | wie `medium`, aber ohne Uniques | 2 |
-
-Diese Grenzen gelten in jeder Stufe:
-
-- **Zu selten:** Ein Unique braucht mindestens 50 Angebote. Bei gewürfelten Eigenschaften müssen rechnerisch mindestens 10 davon genau die gewünschten haben. Ein Megalomaniac mit einem bestimmten Passiv geht also, mit zwei bestimmten nicht.
-- **Seltene Items:** höchstens fünf nützliche Affixe mit mittleren Werten, nie die beste Stufe. Als gut zählen die zweit- und drittbeste Stufe, der Rest ist ab der viertbesten. Hat ein Affix weniger als sechs Stufen, zählt nur die zweitbeste als gut.
-- **Ohne Preis:** Was auf poe.ninja keinen Preis hat, ist nicht erlaubt.
-
-Die Preise gelten für die aktuelle Softcore-Liga und werden höchstens einmal am Tag geholt. Ohne Internet gelten die letzten weiter. Der Guide nennt sie mit Datum und für jedes Unique über 1 Divine eine günstige Alternative.
-
-## Testen
-
-```powershell
-python run_tests.py
-python run_tests.py engine
-```
-
-Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung bekannt ist. Der zweite prüft gegen das echte Path of Building. Tests und Suchen benutzen höchstens ein Viertel des Prozessors. Mehr geht mit `$env:BUILDFINDER_WORKERS = "16"` vor dem Befehl, jeder Prozess braucht bis zu 1 GB Arbeitsspeicher.
-
-## Aufbau
-
-| Datei | Aufgabe |
-|---|---|
-| `model.py` | Ein Build als unveränderlicher Wert |
-| `treegraph.py` | Wege und Zusammenhang im Passivbaum |
-| `realism.py` | Regeln gegen Zahlen, die im Spiel nicht erreichbar sind |
-| `evaluator.py` | Bewertet Builds, merkt sich Ergebnisse, nutzt mehrere Prozesse |
-| `prices.py` | Holt die Preise von poe.ninja und trägt sie in die Spieldaten ein |
-| `gamedata.py` | Was die Suche über Gems, Items und Passives wissen muss |
-| `search/` | Die Suche: Supports, Buffs, Baum, Ausrüstung und der Gesamtablauf |
-| `check.py` | Unabhängige Regelprüfung, teilt absichtlich keinen Code mit der Suche |
-| `guide.py` | Schreibt den Guide |
-| `jobs.py`, `server.py`, `page.html` | Suchaufträge und die Seite im Browser |
-| `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf, `view.lua` holt die Ansicht für die Seite |
-| `docs/guides/` | Fertige Guides der neuen Version |
-| `reference/` | Vier Guides der alten Version samt Builds, als Vergleich |
-
-## So sucht er
-
-1. Jede Klasse wird mit jedem Startplan kurz probiert.
-2. Die bessere Hälfte bekommt doppelt so viel Rechenzeit, immer wieder, bis wenige übrig sind.
-3. Bei den Finalisten wird ein Teil herausgerissen oder etwas erzwungen (Unique, Keystone, Buff, andere Waffe) und der Rest darum herum neu angepasst. Am Anfang darf er von einem etwas schwächeren Build aus weitersuchen, der beste bleibt immer gespeichert.
-
-Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Fehlende Attribute kosten Punkte, und es gibt Mindestwerte:
-
-- **Feuer, Kälte und Blitz:** Ziel sind 75 %. Ein Build unter 70 % wird im Guide als unbrauchbar markiert.
-- **Chaosresistenz:** mindestens 30 % ab Level 65.
-- **Effektives Leben:** mindestens 20.000 ab Level 90, darunter entsprechend weniger.
-
-Wer die letzten beiden verfehlt, verliert deutlich Punkte, und der Guide sagt es ganz oben.
+This is a fan project. It is not affiliated with Grinding Gear Games, the Path of Building Community or poe.ninja.
