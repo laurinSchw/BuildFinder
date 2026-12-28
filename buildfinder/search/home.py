@@ -132,7 +132,8 @@ class Home:
         for kind, used in limits.items():
             found |= {(kind, name, count) for (name, limit), count in Counter(used).items() if count > limit}
         yours = Counter(i.raw for _, i in self.build.all_items())
-        found |= {("own", raw, count) for raw, count in Counter(i.raw for i in items if i.raw).items() if count > yours[raw]}
+        worn = Counter(i.raw for i in items if i.raw)
+        found |= {("own", raw, count) for raw, count in worn.items() if count > yours[raw]}
         return frozenset(found)
 
     def allows(self, build: Build) -> bool:
@@ -170,8 +171,9 @@ class Home:
             if info.kind == "keystone" or (info.ascendancy and info.kind == "notable"):
                 without[node, info.name] = build.with_nodes(build.nodes - {node})
         for where, item in (*build.items, *build.jewels):
-            if item.own and item.unique and where not in self.locks.slots and (isinstance(where, int) or where in SLOTS):
-                take_off = build.with_jewel if isinstance(where, int) else build.with_item
+            jewel = where in self.jewels
+            if item.own and item.unique and where not in self.locks.slots and (jewel or where in SLOTS):
+                take_off = build.with_jewel if jewel else build.with_item
                 without[where, item.unique] = take_off(where, None)
         now, *others = evaluate.many([build, *without.values()])
         unseen = [what for what, verdict in zip(without, others) if _same(now.facts, verdict.facts)]
