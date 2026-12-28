@@ -13,7 +13,7 @@ import re
 from itertools import combinations
 
 from ..model import Build
-from .core import Locks, Search, State, better, gain
+from .core import BATCH, Locks, Search, State, better, gain
 
 REACH = 9                    # longest path that is considered in one step
 SILENT = 0.002
@@ -108,7 +108,7 @@ def _step(search: Search, state: State, ideas, known, worth) -> tuple[State, boo
             return state, False
         # first round measures everything, later rounds only the front runners
         new = sum(1 for n in waiting if guess(n) == math.inf)
-        size = max(new, search.batch)
+        size = max(new, BATCH)
         chosen = [n for n in waiting[:size] if guess(n) > 0]
         if not chosen:
             if best is not None and better(fresh[best][1], state):

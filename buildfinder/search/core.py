@@ -11,6 +11,7 @@ from ..model import Build
 from ..realism import Verdict
 
 MIN_GAIN = 1e-4       # relative, below this a change is noise
+BATCH = 2             # measured side by side; fixed, so that a search ends the same on every PC
 FULL_LOOK = 0.15      # how often a shortlist is thrown away and everything measured
 
 
@@ -85,10 +86,6 @@ class Search:
         ranked = list(dict.fromkeys(ranked))
         old = self.memo.get(("rank", key), ())
         self.memo["rank", key] = ranked + [n for n in old if n not in set(ranked)]
-
-    @property
-    def batch(self) -> int:
-        return 2 * len(self.evaluate.engines)
 
     def with_locks(self, locks: Locks) -> "Search":
         return Search(self.data, self.evaluate, self.rng, self.budget, self.log,

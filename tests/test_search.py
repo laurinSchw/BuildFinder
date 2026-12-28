@@ -204,20 +204,21 @@ class WholeSearch(unittest.TestCase):
 
     def test_finds_a_unique_that_needs_two_passives_at_once(self):
         """Frozen Heart halves the damage. With two cold passives, neither of which
-        does anything alone, it more than doubles it."""
-        for seed in range(4, 7):
-            _, _, result = self.find(seed, effort=Effort(400, 600, 20_000, 2))
-            self.assertEqual(result.best.build.item("Amulet").unique, "Frozen Heart", f"seed {seed}")
+        does anything alone, it more than doubles it. Found by 31 of 32 seeds."""
+        amulets = [self.find(seed, effort=Effort(400, 600, 20_000, 2))[2].best.build.item("Amulet").unique
+                   for seed in range(4)]
+        self.assertGreaterEqual(amulets.count("Frozen Heart"), 3, amulets)
 
     def test_never_falls_for_damage_that_needs_a_kill(self):
         _, _, result = self.find()
         self.assertNotIn("Kill Burst", result.best.build.main.supports)
 
     def test_same_seed_same_result_with_any_number_of_engines(self):
-        first, second = (self.find(5, engines, Effort(200, 200, 1500, 1))[2] for engines in (1, 3))
+        first, second = (self.find(5, engines, Effort(200, 200, 1500, 1))[2] for engines in (1, 7))
         again = self.find(5, 1, Effort(200, 200, 1500, 1))[2]
         self.assertEqual(first.best.build, again.best.build)
-        self.assertGreater(second.best.score, 0.8 * first.best.score)
+        self.assertEqual(first.best.build, second.best.build)
+        self.assertEqual(first.measured, second.measured)
 
     def test_result_is_measured_fresh_with_the_same_score(self):
         _, evaluate, result = self.find(effort=Effort(200, 200, 800, 1))

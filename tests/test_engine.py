@@ -95,6 +95,19 @@ class Repeatable(Engine):
         self.assertEqual(self.raw(with_pact), first)
         self.assertGreater(first["combined"], 1.1 * self.raw(with_pact.with_nodes(()))["combined"])
 
+    def test_forgetting_old_items_changes_nothing(self):
+        """Items are thrown away now and then, or the memory of a long search grows and grows."""
+        staves = [replace(self.data.plain("Chiming Staff"), affixes=(self.data.affix(m),))
+                  for m in list(self.data.rollable("Chiming Staff", 90).values())[:12]]
+        builds = [b.with_item("Weapon 1", staff).with_item("Belt", belt)
+                  for b in (self.comet(), self.infernalist()) for staff in staves
+                  for belt in (None, Item("Utility Belt", "UNIQUE", "Mageblood", choices=("Legacy of Gold",)))]
+        first = [self.raw(b) for b in builds]
+        self.engine.worker.ask("most_items", "3")
+        self.addCleanup(self.engine.close)
+        self.assertEqual([self.raw(b) for b in builds], first)
+        self.assertEqual([self.raw(b) for b in reversed(builds)], first[::-1])
+
     def test_order_of_measuring_does_not_matter(self):
         rng = random.Random(2)
         base = tree.grow(self.search, self.search.state(self.comet(level=16))).build

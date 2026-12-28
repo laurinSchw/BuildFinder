@@ -269,6 +269,7 @@ end
 
 -- building ------------------------------------------------------------------------
 local specs, itemCache, itemCount, attributeCache = {}, {}, 0, {}
+local cachedItems, MOST_ITEMS = 0, 1000		-- a parsed item needs about 40 KB
 local gemByName = {}
 for id, gem in pairs(d.gems) do
 	local old = gemByName[gem.name]
@@ -292,6 +293,7 @@ local function makeItem(want)
 	item.id = itemCount
 	item:BuildModList()
 	itemCache[want.key] = item
+	cachedItems = cachedItems + 1
 	build.itemsTab.items[item.id] = item
 	return item
 end
@@ -455,6 +457,10 @@ local function apply(want)
 
 	local items = build.itemsTab
 	for slot in pairs(usedSlots) do slot.selItemId = 0; usedSlots[slot] = nil end
+	if cachedItems > MOST_ITEMS then
+		itemCache, grantedCache, cachedItems = {}, {}, 0
+		wipeTable(items.items)
+	end
 	for slotName, itemWant in pairs(want.items) do
 		local slot = items.slots[slotName]
 		if not slot then error("no slot " .. slotName) end
@@ -669,9 +675,11 @@ function bf_measure_xml(text, enemy)
 	-- An empty build again, or the next one would wear the stranger's items.
 	newBuild()
 	specs, itemCache, usedSlots, currentGoal, grantedCache = {}, {}, {}, nil, {}
-	itemCount = 0
+	itemCount, cachedItems = 0, 0
 	if not ok then error(result, 0) end
 	return result
 end
+
+function bf_most_items(count) MOST_ITEMS = tonumber(count); return "" end
 
 function bf_memory() return tostring(collectgarbage("count") / 1024) end

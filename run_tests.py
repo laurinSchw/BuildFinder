@@ -12,7 +12,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKERS = max(1, (os.cpu_count() or 4) // 4)        # leaves 75 % of the PC free
+WORKERS = int(os.environ.get("BUILDFINDER_WORKERS") or max(1, (os.cpu_count() or 4) // 4))   # leaves 75 % of the PC free
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 
 
