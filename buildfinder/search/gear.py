@@ -6,11 +6,13 @@ it is a unique with middle rolls.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 from ..gamedata import BUDGETS, OFFERS
 from ..model import Item, SLOTS
 from .core import Search, State, better, gain
+from .home import corrupted, mirrored
 
 BASES = 3            # bases per slot that get a full set of affixes
 FRONT = 8            # affixes that are measured again after each choice
@@ -21,10 +23,8 @@ def place(search: Search, build, where, item: Item | None):
     if isinstance(where, int):
         return build.with_jewel(where, item)
     build = build.with_item(where, item)
-    if where == "Weapon 1":
-        other = build.item("Weapon 2")
-        if other and search.data.bases[other.base] not in search.data.bases_for("Weapon 2", build):
-            build = build.with_item("Weapon 2", None)
+    if where == "Weapon 1" and not search.data.hands_fit(item, build.item("Weapon 2")):
+        build = build.with_item("Weapon 2", None)
     return build
 
 
@@ -42,11 +42,47 @@ def places(search: Search, build) -> list:
 
 
 def fit(search: Search, state: State, where) -> State:
-    """Best self-made or unique item for one place."""
+    """Best self-made or unique item for one place, or what the player has for it."""
+    item = worn(state.build, where)
+    if item is not None and item.own:
+        state = runes(search, state, where)
     if where in search.locks.slots:
         return state
-    state = craft(search, state, where)
+    state = craft(search, _own(search, state, where), where)
     return uniques(search, state, where)[0]
+
+
+def _own(search: Search, state: State, where) -> State:
+    """Back to an item of the player that was given up on the way."""
+    if not search.home:
+        return state
+    ideas = [place(search, state.build, where, i) for i in search.home.spare(state.build, where)]
+    return search.best(state, [b for b in ideas if search.home.allows(b)])
+
+
+def _anoint_of(search: Search, old: Item | None) -> str:
+    """The anoint that a new amulet can get as well."""
+    data, name = search.data, old.anoint if old else ""
+    there = name in data.anoints and data.affordable(data.anoint_prices.get(name), search.evaluate.goal)
+    return name if there else ""
+
+
+def _same_anoint(search: Search, state: State, where, old: Item | None) -> State:
+    name = _anoint_of(search, old)
+    if not name:
+        return state
+    item = replace(worn(state.build, where), anoint=name)
+    return search.best(state, [place(search, state.build, where, item)])
+
+
+def stripped(search: Search, build, where):
+    """A plain item in place of the one that is worn, to start over from there. It is of
+    a base that can be made, an own item or a unique may be of another."""
+    old, bases = build.item(where), [b.name for b in search.data.bases_for(where, build)]
+    if old is None or not bases:
+        return build
+    new = search.data.plain(old.base if old.base in bases else bases[0])
+    return place(search, build, where, replace(new, anoint=_anoint_of(search, old)))
 
 
 def craft(search: Search, state: State, where, only=None) -> State:
@@ -64,7 +100,7 @@ def craft(search: Search, state: State, where, only=None) -> State:
         pool = pools.get(tuple(sorted(mods)))
         new, order = _affixes(search, start, where, mods, pool)
         pools[tuple(sorted(mods))] = order
-        new = runes(search, new, where)
+        new = _same_anoint(search, runes(search, new, where), where, worn(state.build, where))
         if better(new, best):
             best = new
     return best
@@ -155,15 +191,41 @@ def _exchange(search: Search, state: State, where, mods, queue) -> State:
         state = new_state
 
 
+def _sockets(search: Search, item: Item) -> int:
+    """An own item may have more sockets than its base usually gets, and a corrupted
+    one gets no others than it has."""
+    line = re.search(r"^Sockets:(.*)", item.raw, re.M)
+    there = max(len(item.runes), line[1].count("S") if line else 0)
+    return there if corrupted(item) else max(there, search.data.bases[item.base].sockets)
+
+
+def _exchange_runes(search: Search, state: State, where, choices, sockets: int) -> State:
+    """Fill empty sockets and replace single runes, the others stay."""
+    while True:
+        item, ideas = worn(state.build, where), []
+        for i in range(min(len(item.runes) + 1, sockets)):
+            rest = item.runes[:i] + item.runes[i + 1:]
+            bare = place(search, state.build, where, replace(item, runes=rest))
+            ideas += [place(search, bare, where, replace(item, runes=rest[:i] + (r,) + rest[i:]))
+                      for r in choices if r not in item.runes[i:i + 1] and search.data.rune_free(r, bare)]
+        new = search.best(state, ideas)
+        if new is state:
+            return state
+        state = new
+
+
 def runes(search: Search, state: State, where) -> State:
     item = worn(state.build, where)
     data = search.data
-    if item is None:
+    if item is None or mirrored(item):
         return state
     choices = data.runes_for(item.base, search.evaluate.goal)
-    sockets = data.bases[item.base].sockets
+    sockets = _sockets(search, item)
     if not choices or not sockets:
         return state
+    if item.own:                        # its runes may be ones that nobody is offered
+        state = _exchange_runes(search, state, where, choices, sockets)
+        item = worn(state.build, where)
     current = place(search, state.build, where, replace(item, runes=()))
     now = search.state(current)
     for _ in range(sockets):
@@ -194,7 +256,7 @@ def sample_jewel(search: Search, state: State) -> Item | None:
 def anoint(search: Search, state: State) -> State:
     """Oils let the amulet give one more notable passive."""
     item = state.build.item("Amulet")
-    if item is None or not search.data.anoints:
+    if item is None or not search.data.anoints or corrupted(item) or mirrored(item):
         return state
     owned = {search.data.tree.nodes[n].name for n in state.build.nodes}
     ideas = search.shortlist("anoints", [
@@ -246,7 +308,9 @@ def uniques(search: Search, state: State, where) -> tuple[State, list[tuple[floa
     for new in states:
         if better(new, best):
             best = new
-    return (runes(search, best, where) if best is not state else state), ranked
+    if best is not state:
+        best = _same_anoint(search, runes(search, best, where), where, worn(state.build, where))
+    return best, ranked
 
 
 def cheaper(state: State, search: Search) -> list[tuple[object, State]]:
@@ -255,7 +319,7 @@ def cheaper(state: State, search: Search) -> list[tuple[object, State]]:
     found = []
     for where in places(search, state.build):
         item = worn(state.build, where)
-        if item is None or not item.unique:
+        if item is None or not item.unique or item.own:
             continue
         if search.data.affordable(search.data.uniques[item.unique].price, search.evaluate.goal):
             continue

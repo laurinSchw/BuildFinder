@@ -248,6 +248,16 @@ def fit_by_hand(skill="Bolt") -> Build:
                  nodes | ascendancy, options=((406, "Ice"),), items=tuple(sorted(items.items())))
 
 
+def best_known() -> Build:
+    """The best build of many long searches for Bolt without a budget: Frozen Heart, both keystones, and all
+    of the ring but the three passives that lead nowhere."""
+    hand = fit_by_hand()
+    main = hand.main.with_supports(("Spark", "Tinder", "Plain A", "Plain B", "Chill Focus"))
+    branches = [n for i in (0, 2, 3, 4, 5, 7, 8, 10, 12, 13, 15, 17, 18, 19) for n in range(200 + 3 * i, 203 + 3 * i)]
+    nodes = {n for n in hand.nodes if n >= 400} | set(range(100, 127)) | set(range(130, 140)) | {300, 301, *branches}
+    return hand.with_main(main).with_nodes(nodes).with_item("Amulet", Item("Pendant", "UNIQUE", "Frozen Heart"))
+
+
 def backend(count: int):
     """The whole program on the invented game, for BUILDFINDER_BACKEND."""
     from buildfinder import pobcode

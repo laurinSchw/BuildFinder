@@ -86,6 +86,16 @@ class Steps(unittest.TestCase):
         self.assertGreaterEqual(lazy.score, 0.97 * state.score)
         self.assertLess(self.engine.calls, 0.6 * engine.calls)
 
+    def test_a_passive_that_did_nothing_before_gets_another_chance(self):
+        """Mana does nothing without Mana Song. The first look at the tree is remembered,
+        and what was worth nothing then was never measured again."""
+        without = tree.grow(self.search, self.state())
+        self.assertFalse(any("mana" in world.EFFECTS[n] for n in without.build.nodes))
+        song = self.state(self.bare.with_buffs((Group("Mana Song", role="buff"),)))
+        fresh = tree.grow(Search(self.data, self.evaluate, random.Random(0)), song)
+        again = max(tree.grow(self.search, song).score for _ in range(30))
+        self.assertGreaterEqual(again, 0.99 * fresh.score)
+
     def test_repair_after_losing_twenty_points(self):
         full = tree.grow(self.search, self.state())
         owned, _ = self.data.split(full.build)

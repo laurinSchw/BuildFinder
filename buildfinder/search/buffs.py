@@ -1,29 +1,52 @@
 """Choosing auras, curses and other skills beside the main one.
 
 Spirit is a hard limit, so a new buff may have to replace an old one. Buffs are
-only ever part of a new build, a rejected one cannot stay behind.
+only ever part of a new build, a rejected one cannot stay behind. Other gems of a
+player (role "kept", or loaded from raw text) are never touched and take no place.
 """
 from __future__ import annotations
 
-from ..model import Group
+from ..model import Build, Group
 from .core import Search, State
+from .home import loose
 
 MAX_BUFFS = 4
+
+
+def group(search: Search, name: str) -> Group:
+    """The buff as the player has it, otherwise a new one."""
+    yours = search.home.buffs if search.home else {}
+    return yours.get(name) or Group(name, role="buff")
+
+
+def offered(search: Search, build: Build) -> list[str]:
+    taken = {g.skill for g in build.groups}
+    names = search.data.buffs(build.level, taken)
+    yours = search.home.buffs if search.home else ()
+    return names + [n for n in yours if n not in taken and n not in names]
+
+
+def with_only(build: Build, names, new=()) -> Build:
+    """Of the exchangeable buffs just these, and new ones behind them."""
+    mine = loose(build)
+    return build.with_buffs(tuple(g for g in build.buffs if g not in mine or g.skill in names) + tuple(new))
 
 
 def optimise(search: Search, state: State) -> State:
     while True:
         build = state.build
-        taken = {g.skill for g in build.groups}
-        new = [Group(n, role="buff") for n in search.data.buffs(build.level, taken)]
-        loose = [g for g in build.buffs if g.role == "buff" and g.skill not in search.locks.skills]
+        new = [group(search, n) for n in offered(search, build)]
         ideas = []
-        if len(build.buffs) < MAX_BUFFS:
+        if len(loose(build)) < MAX_BUFFS:
             ideas += [build.with_buffs(build.buffs + (g,)) for g in new]
-        for old in loose:
+        for old in loose(build):
+            if old.skill in search.locks.skills:
+                continue
             rest = tuple(g for g in build.buffs if g is not old)
             ideas.append(build.with_buffs(rest))
             ideas += [build.with_buffs(rest + (g,)) for g in new]
+        if search.home:
+            ideas = [b for b in ideas if search.home.allows(b)]
         better = search.best(state, ideas)
         if better is state:
             return state

@@ -267,6 +267,18 @@ class GameData:
                   for b in sorted(group, key=lambda b: (-b.level_req, b.name))[:keep]}
         return [b for b in bases if b.name in chosen]
 
+    def hands_fit(self, main: Item | None, other: Item | None) -> bool:
+        """Can both be held at once? Also knows two weapons, which only players bring along."""
+        if other is None:
+            return True
+        base = self.bases[other.base]
+        if base.slot != "Weapon":
+            return self._offhand_ok(main, base)
+        weapon = self.bases[main.base] if main else None
+        if weapon is None or weapon.two_handed or base.two_handed:
+            return False
+        return base.weapon == "Sceptre" or (weapon.weapon not in ("Wand", "Sceptre") and base.weapon != "Spear")
+
     def _offhand_ok(self, main_hand: Item | None, base: Base) -> bool:
         weapon = self.bases.get(main_hand.base) if main_hand else None
         if weapon is None:

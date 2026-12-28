@@ -1,0 +1,153 @@
+"""The player's build that a search starts from, and what follows from having one.
+
+The search was made for builds it puts together itself. A player's build brings
+things it may not touch, things nobody else is offered but the player already
+has, and a reason not to change what is good enough: every change is work.
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter
+
+from ..gamedata import GameData
+from ..model import Build, Goal, Item, SLOTS
+from ..realism import Verdict, defence_factor, defence_value
+from .core import Locks
+
+WORTH = 0.01            # a change has to bring at least this much more score
+REFUND = 0.1            # one passive given back counts as this part of a change
+MENDING = 1e-6          # a build that breaks a rule is weaker than any that does not
+WIELD = re.compile(r"\bwield|\bin one hand\b", re.I)
+LOOSE = re.compile(r"without being connected", re.I)
+GRANTS = re.compile(r"grants skill:(.*)", re.I)
+
+
+def corrupted(item: Item) -> bool:
+    """Keeps its sockets and its anoint. Its runes can still be replaced."""
+    return bool(re.search(r"^(Twice )?Corrupted\s*$", item.raw, re.M))
+
+
+def mirrored(item: Item) -> bool:
+    """Nothing about a copy can be changed."""
+    return bool(re.search(r"^Mirrored\s*$", item.raw, re.M))
+
+
+def same_item(one: Item | None, other: Item | None) -> bool:
+    """The same item, maybe with other runes or another anoint."""
+    if one is None or other is None:
+        return one is other
+    return (one.raw, one.base, one.rarity, one.unique, one.affixes, one.choices) \
+        == (other.raw, other.base, other.rarity, other.unique, other.affixes, other.choices)
+
+
+def loose(build: Build) -> list:
+    """The buffs a search may exchange. Everything else the player has stays."""
+    return [g for g in build.buffs if g.role == "buff" and not g.raw]
+
+
+class Home:
+    def __init__(self, data: GameData, goal: Goal, build: Build):
+        self.data, self.goal, self.build = data, goal, build
+        self.mending = False                    # True: the build breaks a rule, show the way out
+        self.orders: dict = {}                  # see changes.py, only to save time
+        self.items = dict(build.items)
+        self.jewels = dict(build.jewels)
+        self.choices = dict((*build.attributes, *build.options))
+        self.buffs = {g.skill: g for g in loose(build)}
+        self.points = tuple(data.tree.cost(part) for part in data.split(build))
+        self.locks = self._locks()
+        self.rules = self.broken(build)
+
+    # -- what a change costs ------------------------------------------------------
+    def changes(self, build: Build) -> float:
+        """How much a player has to do to get from the own build to this one."""
+        items = dict(build.items)
+        count = 0.0
+        for slot in SLOTS:
+            old, new = self.items.get(slot), items.get(slot)
+            if old is new or old == new:
+                continue
+            count += (old.runes != new.runes) + (old.anoint != new.anoint) if same_item(old, new) else 1
+        yours = [i.raw or i for i in self.jewels.values()]
+        count += sum((i.raw or i) not in yours for _, i in build.jewels)
+        count += len(set(build.main.supports) ^ set(self.build.main.supports)) / 4
+        count += len({g.skill for g in loose(build)} ^ set(self.buffs)) / 2
+        refunds = len(self.build.nodes - build.nodes)
+        refunds += sum(self.choices.get(n, c) != c for n, c in (*build.attributes, *build.options))
+        return count + REFUND * refunds
+
+    def worth(self, build: Build, verdict: Verdict) -> float:
+        """The score, less what the changes have to bring to be worth it."""
+        if verdict.score <= 0 and not self.mending:
+            return 0.0
+        return self.hope(verdict) * (1 - WORTH) ** self.changes(build)
+
+    def hope(self, verdict: Verdict) -> float:
+        """The score, and one for a build that breaks a rule too, higher the less it does.
+        Without that every way out that takes two steps looks like none."""
+        if verdict.score > 0:
+            return verdict.score
+        facts = verdict.facts
+        broken = (max(0.0, facts.spirit_used - facts.spirit) / 3
+                  + 10 * max(0, facts.curses - facts.curse_limit) + 20 * len(facts.problems))
+        return (MENDING * max(verdict.dps, 1e-3) * max(1.0, defence_value(verdict.ehp))
+                * defence_factor(facts, self.goal, verdict.ehp) * 0.8 ** broken)
+
+    # -- what the player has --------------------------------------------------------
+    def spare(self, build: Build, where) -> list[Item]:
+        """Own things for this place that the build does not use at the moment."""
+        if isinstance(where, int):
+            used = [i.raw or i for _, i in build.jewels]
+            return [i for i in self.jewels.values() if (i.raw or i) not in used]
+        item = self.items.get(where)
+        return [item] if item and item != build.item(where) else []
+
+    def broken(self, build: Build) -> frozenset:
+        """Rules of the game that no calculation notices when parts of two builds are mixed."""
+        data, found = self.data, set()
+        if not data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2")):
+            found.add("hands")
+        items = [i for _, i in build.all_items()]
+        limited = [data.rune_limits[r] for i in items for r in i.runes if r in data.rune_limits]
+        limits = {
+            "unique": ((i.unique, data.uniques[i.unique].limit) for i in items if i.unique in data.uniques),
+            "runes": limited,
+            "support": ((s, 1) for s in build.supports() if s in data.supports and data.supports[s].lineage),
+        }
+        for kind, used in limits.items():
+            found |= {(kind, name, count) for (name, limit), count in Counter(used).items() if count > limit}
+        yours = Counter(i.raw for _, i in self.build.all_items())
+        found |= {("own", raw, count) for raw, count in Counter(i.raw for i in items if i.raw).items() if count > yours[raw]}
+        return frozenset(found)
+
+    def allows(self, build: Build) -> bool:
+        """Something of the player's that comes back must not clash with what took its place."""
+        return self.broken(build) <= self.rules
+
+    def _locks(self) -> Locks:
+        """What has to stay because something else in the build hangs on it."""
+        build, tree = self.build, self.data.tree
+        skills = {g.skill for g in build.groups} - {""}
+        givers = {self.data.skills[s].granted_by for s in skills if s in self.data.skills} - {""}
+
+        def grants(text: str) -> bool:
+            return any(s in line for line in GRANTS.findall(text) for s in skills)
+
+        slots = {where for where, item in (*build.items, *build.jewels)
+                 if item.unique in givers or grants(item.raw)}
+        nodes = {n for n in build.nodes if grants("\n".join(tree.nodes[n].stats))}
+        if not self.data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2")):
+            # a passive allows it, like a two-handed mace in one hand
+            slots |= {"Weapon 1", "Weapon 2"}
+            nodes |= {n for n in build.nodes if tree.nodes[n].kind == "keystone"
+                      or WIELD.search("\n".join(tree.nodes[n].stats))}
+        # a jewel allows passives without a connection, and we do not know which one
+        slots |= {n for n, i in build.jewels if self.stray(build) or LOOSE.search(i.raw)}
+        return Locks(nodes=frozenset(nodes | {s for s in slots if isinstance(s, int)}), slots=frozenset(slots))
+
+    def stray(self, build: Build) -> frozenset[int]:
+        """Passives that do not hang on the start."""
+        tree = self.data.tree
+        return frozenset().union(*(
+            part - tree.connected(part, self.data.start_of(build, ascendancy))
+            for ascendancy, part in enumerate(self.data.split(build))))
