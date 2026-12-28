@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from ..gamedata import BUDGETS, OFFERS
 from ..model import Item, SLOTS
 from .core import Search, State, better, gain
 
@@ -76,8 +77,7 @@ def _affixes(search: Search, state: State, where, mods, order):
     total, _ = data.affix_room(item.base)
 
     def add(current: State, group: str):
-        now = worn(current.build, where)
-        new = replace(now, affixes=now.affixes + (data.affix(mods[group]),))
+        new = _with_affix(search, worn(current.build, where), mods[group], state.build.level)
         return place(search, current.build, where, new) if data.item_allowed(new) else None
 
     key = "affixes", slot_name(where) if not isinstance(where, int) else "Jewel"
@@ -109,18 +109,44 @@ def _affixes(search: Search, state: State, where, mods, order):
     return _exchange(search, state, where, mods, queue[:FRONT]), order
 
 
+def _with_affix(search: Search, item: Item, mod, level: int) -> Item:
+    """One affix more, of a good tier only as long as the item may have one."""
+    data = search.data
+    if data.is_good(item.base, mod) and not data.good_left(item, search.evaluate.goal):
+        mod = data.ordinary(item.base, mod, level)
+    return replace(item, affixes=item.affixes + (data.affix(mod),))
+
+
+def _other_tiers(search: Search, item: Item, mods, fixed, level: int) -> list[Item]:
+    """The same affixes, but others of them are the good ones."""
+    data, found = search.data, []
+    best = {m.family: m for m in mods.values()}
+    now = [(a, data.mods[a.mod]) for a in item.affixes if a not in fixed]
+    weak = [(a, best[m.family]) for a, m in now if m.family in best and best[m.family] is not m]
+    room = data.good_left(item, search.evaluate.goal)
+    for affix, better_mod in weak:
+        if room or not data.is_good(item.base, better_mod):
+            found.append({affix: data.affix(better_mod)})
+            continue
+        found += [{affix: data.affix(better_mod), strong: data.affix(data.ordinary(item.base, m, level))}
+                  for strong, m in now if data.is_good(item.base, m)]
+    return [replace(item, affixes=tuple(swap.get(a, a) for a in item.affixes)) for swap in found]
+
+
 def _exchange(search: Search, state: State, where, mods, queue) -> State:
     data = search.data
     while True:
         item = worn(state.build, where)
         ideas = []
         fixed = data.plain(item.base).affixes
+        ideas += [place(search, state.build, where, i)
+                  for i in _other_tiers(search, item, mods, fixed, state.build.level)]
         for old in item.affixes:
             if old in fixed:
                 continue
-            rest = tuple(a for a in item.affixes if a is not old)
+            rest = replace(item, affixes=tuple(a for a in item.affixes if a is not old))
             for group in queue:
-                new = replace(item, affixes=rest + (data.affix(mods[group]),))
+                new = _with_affix(search, rest, mods[group], state.build.level)
                 if data.item_allowed(new):
                     ideas.append(place(search, state.build, where, new))
         new_state = search.best(state, ideas)
@@ -171,7 +197,9 @@ def anoint(search: Search, state: State) -> State:
     if item is None or not search.data.anoints:
         return state
     owned = {search.data.tree.nodes[n].name for n in state.build.nodes}
-    ideas = search.shortlist("anoints", [n for n in search.data.anoints if n not in owned], 30, 10)
+    ideas = search.shortlist("anoints", [
+        n for n in search.data.anoints
+        if n not in owned and search.data.affordable(search.data.anoint_prices.get(n), search.evaluate.goal)], 30, 10)
     states = search.states([place(search, state.build, "Amulet", replace(item, anoint=n)) for n in ideas])
     ranked = sorted(zip(states, ideas), key=lambda r: (-r[0].score, r[1]))
     search.remember("anoints", [n for _, n in ranked])
@@ -187,7 +215,8 @@ def _pick_variants(search: Search, state: State, where) -> list[tuple[State, Ite
         best = None
         for _ in range(unique.chosen):
             have = best[1].choices if best else ()
-            ideas = [replace(item, choices=have + (p,)) for p in pool if unique.fits(have, p)]
+            ideas = [replace(item, choices=have + (p,)) for p in pool if unique.fits(have, p)
+                     and (goal.budget not in BUDGETS or unique.offers(have + (p,)) >= OFFERS)]
             states = search.states([place(search, state.build, where, i) for i in ideas])
             if not states:
                 break

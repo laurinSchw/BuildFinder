@@ -63,7 +63,7 @@ class Request:
             level=number("level", 20, 100, 90), ascendancies=names("ascendancies"),
             effort=one_of("effort", ("quick", "normal", "deep"), "normal"),
             enemy=one_of("enemy", ("Pinnacle", "Uber", "None"), "Pinnacle"),
-            budget=one_of("budget", ("none", "cheap", "medium", "any"), "medium"),
+            budget=one_of("budget", ("cheap", "medium", "high", "none"), "medium"),
             banned=names("banned"), seed=number("seed", 0, 10 ** 6, 0),
         )
         if skills is not None and request.skill not in skills:
@@ -133,9 +133,8 @@ def run(folder: Path) -> str:
     backend = load()
     evaluate = Evaluator(backend.engines, request.goal())
     try:
-        if request.budget in ("cheap", "medium") and not backend.data.prices_from:
-            raise RuntimeError("There are no prices yet. Go online once so that they can be fetched from "
-                               "poe.ninja, or search with any price.")
+        if not backend.data.prices_from:
+            raise RuntimeError("There are no prices yet. Go online once so that they can be fetched from poe.ninja.")
         with open(folder / "progress.log", "a", encoding="utf-8", buffering=1) as log:
             def say(text):
                 log.write(f"{time.strftime('%H:%M:%S')}  {text}\n")

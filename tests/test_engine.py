@@ -145,6 +145,20 @@ class Prices(Engine):
         self.assertFalse(any("of these runes" in p for p in check(self.data, build)))
         self.assertTrue(any("of these runes" in p for p in check(self.data, both)))
 
+    def test_what_nobody_can_get_is_out(self):
+        if not self.data.prices_from:
+            self.skipTest("no prices, this PC was never online")
+        high = Goal(budget="high")
+        build = self.comet()
+        there = {i.unique for slot in ("Belt", "Body Armour", "Ring 1", "Jewel 1")
+                 for i in (*self.data.uniques_for(slot, build, high), *self.data.free_uniques_for(slot, build, high))}
+        self.assertFalse(there & {"Mageblood", "Headhunter", "Temporalis", "Voices", "The Gnashing Sash"})
+        self.assertGreater(len(there), 60)
+        for name, most in (("Megalomaniac", 1), ("Heart of the Well", 2), ("Prism of Belief", 1)):
+            unique = self.data.uniques[name]
+            count = sum(unique.offers(unique.pool[:n]) >= 10 for n in range(1, unique.slots + 1))
+            self.assertEqual(count, most, name)
+
     def test_our_names_match_those_of_the_site(self):
         """A renamed item would silently count as not for sale."""
         if not self.data.prices_from:
@@ -155,6 +169,7 @@ class Prices(Engine):
         self.assertGreater(sum(s.price is not None for s in lineage), 0.9 * len(lineage))
         runes = {r for kinds in data.runes.values() for kind in kinds for r in kind}
         self.assertGreater(len(data.rune_prices), 0.9 * len(runes))
+        self.assertEqual(set(data.anoint_prices), set(data.recipes), "an anoint without a price")
         medium = Goal(budget="medium")
         self.assertFalse(data.affordable(data.uniques["Mageblood"].price, medium))
         self.assertFalse(data.affordable(data.rune_prices["Legacy of Greymake"], medium))

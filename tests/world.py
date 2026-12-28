@@ -117,10 +117,10 @@ def make_data() -> GameData:
     mod("JewelInc", True, (12, 8), ["Gem"])
     mod("JewelLife", False, (8, 5), ["Gem"])
     uniques = {u.name: u for u in (
-        Unique("Frozen Heart", "Pendant", price=2.0,         # halves damage without cold passives
+        Unique("Frozen Heart", "Pendant", price=2.0, listings=900,         # halves damage without cold passives
                text="Much stronger with enough cold passives"),
-        Unique("Rich Belt", "Sash", price=300.0),
-        Unique("Twin Band", "Band", limit=1, choices=(("a",), ("b",)), price=0.1),
+        Unique("Rich Belt", "Sash", price=300.0, listings=900),
+        Unique("Twin Band", "Band", limit=1, choices=(("a",), ("b",)), price=0.1, listings=900),
     )}
     return GameData(
         tree=tree, skills=skills, supports=supports,

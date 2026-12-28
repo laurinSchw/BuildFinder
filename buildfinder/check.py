@@ -110,10 +110,26 @@ def _gems(data: GameData, build: Build, goal):
             yield f"{name} is one of a kind but used {count} times"
 
 
+# budget -> most divine orbs for one thing, most affixes of a good tier on a rare item
+ALLOWED = {"cheap": (1, 1), "medium": (10, 2), "high": (100, 3), "none": (10, 2)}
+
+
 def _too_expensive(price, goal) -> bool:
-    if goal is None or goal.budget not in ("cheap", "medium"):
+    if goal is None or goal.budget not in ALLOWED:
         return False
-    return price is None or price > (1 if goal.budget == "cheap" else 10)
+    return price is None or price > ALLOWED[goal.budget][0]
+
+
+def _hard_to_find(unique, item) -> bool:
+    """Fewer than 50 for sale, or fewer than 10 with these properties."""
+    if unique.listings is None or unique.listings < 50:
+        return True
+    left = float(unique.listings)
+    if unique.slots:
+        for i, choice in enumerate(item.choices):
+            group = next((g for g in unique.groups if choice in g), None)
+            left *= 1 / len(group) if group else (unique.slots - i) / (len(unique.pool) - i)
+    return left < 9.999
 
 
 def _items(data: GameData, build: Build, goal):
@@ -134,6 +150,8 @@ def _items(data: GameData, build: Build, goal):
             yield f"{where}: {item.base} needs level {base.level_req}"
         if item.anoint and (base.slot != "Amulet" or item.anoint not in data.anoints):
             yield f"{where}: impossible anoint {item.anoint}"
+        if item.anoint and _too_expensive(data.anoint_prices.get(item.anoint), goal):
+            yield f"{where}: the anoint {item.anoint} is too expensive"
         if len(item.runes) > base.sockets:
             yield f"{where}: more runes than sockets"
         for rune in item.runes:
@@ -162,12 +180,14 @@ def _items(data: GameData, build: Build, goal):
                 yield f"{where}: {unique.name} is on the ban list"
             if goal and goal.budget == "none":
                 yield f"{where}: {unique.name} is a unique"
+            if goal and goal.budget in ALLOWED and _hard_to_find(unique, item):
+                yield f"{where}: hardly anyone sells {unique.name} like this"
             if _too_expensive(unique.price, goal):
                 yield f"{where}: {unique.name} is too expensive"
         elif not base.craftable:
             yield f"{where}: {item.base} exists only as a unique"
         else:
-            yield from _affixes(data, where, item, base, build.level)
+            yield from _affixes(data, where, item, base, build.level, goal)
     together: dict[str, list[str]] = {}
     for _, item in build.all_items():
         for rune in item.runes:
@@ -197,8 +217,8 @@ def _items(data: GameData, build: Build, goal):
         yield f"{build.main.skill} needs a weapon"
 
 
-def _affixes(data: GameData, where, item, base, level):
-    rules = data.rules
+def _affixes(data: GameData, where, item, base, level, goal):
+    rules, good = data.rules, 0
     known = [data.mods[a.mod] for a in item.affixes if a.mod in data.mods]
     if len(known) < len(item.affixes) or any(m.id not in data.base_mods.get(item.base, ()) for m in known):
         yield f"{where}: an affix that cannot roll on {item.base}"
@@ -223,3 +243,7 @@ def _affixes(data: GameData, where, item, base, level):
                  if data.mods[i].family == mod.family]
         if len(tiers) >= rules.skip_best_tier_from and mod.level == max(tiers):
             yield f"{where}: best tier affix"
+        above = sum(1 for tier in tiers if tier > mod.level)
+        good += above < (3 if len(tiers) >= 6 else 2 if len(tiers) >= 3 else len(tiers) - 1)
+    if goal and goal.budget in ALLOWED and good > ALLOWED[goal.budget][1]:
+        yield f"{where}: {good} affixes of a good tier"

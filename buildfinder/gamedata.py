@@ -5,14 +5,27 @@ it with a tiny invented game whose best build is known.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 
 from .model import Affix, Build, Item, SLOTS
 from .treegraph import TreeGraph
 
-# Highest price of a single item in divine orbs. Medium leaves out only the chase items.
-LIMITS = {"cheap": 1.0, "medium": 10.0}
+
+
+@dataclass(frozen=True)
+class Budget:
+    price: float                            # most divine orbs for one unique, support, rune or anoint
+    good: int                               # affixes of a good tier on one rare item
+
+
+# What a player can get. Without a budget ("any") nothing here counts, that is
+# only for tests and for measuring builds of others.
+BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(100.0, 3),
+           "none": Budget(10.0, 2)}         # none = no uniques
+LISTINGS = 50                               # a unique that fewer people sell is out of reach
+OFFERS = 10                                 # the same for one with exactly the wanted properties
 
 
 @dataclass(frozen=True)
@@ -91,12 +104,24 @@ class Unique:
     ignored: tuple[str, ...] = ()           # lines Path of Building does not count
     repeats: bool = False                   # the same variant twice counts twice
     groups: tuple[tuple[str, ...], ...] = ()    # from each of these lists only one
+    listings: int | None = None             # how many are for sale
 
     @property
     def chosen(self) -> int:
         """How many of the free variants a build may pick. The last one of a random
         item stays unpicked, nobody finds one where everything fits."""
         return max(1, self.slots - 1) if self.slots else 0
+
+    def offers(self, wanted: tuple[str, ...]) -> float:
+        """How many of those for sale have these properties, if all are equally likely."""
+        if self.listings is None:
+            return 0.0
+        if self.groups:
+            share = math.prod(1 / len(g) for g in self.groups for w in wanted if w in g)
+        else:
+            others = len(self.pool) - len(wanted)
+            share = math.comb(others, self.slots - len(wanted)) / math.comb(len(self.pool), self.slots)
+        return self.listings * share
 
     def fits(self, have: tuple[str, ...], new: str) -> bool:
         """May ``new`` be picked beside what is picked already?"""
@@ -114,7 +139,8 @@ class GearRules:
     jewel_affixes: int = 3
     roll: float = 0.5
     item_level: int = 82
-    skip_best_tier_from: int = 4            # no best tier if a mod has this many
+    skip_best_tier_from: int = 3            # no best tier if a mod has this many
+    good_tiers: int = 3                     # so many of the best tiers are good ones, two if there are fewer than six
     must_have: tuple[tuple[str, str], ...] = (("Boots", "MovementVelocity"),)   # nobody plays without
 
 
@@ -144,6 +170,8 @@ class GameData:
     plans: tuple[Plan, ...] = (Plan("free"),)
     rules: GearRules = field(default_factory=GearRules)
     anoints: tuple[str, ...] = ()
+    recipes: dict[str, tuple[str, ...]] = field(default_factory=dict)      # anoint -> what it takes
+    anoint_prices: dict[str, float] = field(default_factory=dict)
     # Runes a character may carry only so often: name -> (what counts together, how many)
     rune_limits: dict[str, tuple[str, int]] = field(default_factory=dict)
     rune_prices: dict[str, float] = field(default_factory=dict)
@@ -151,6 +179,8 @@ class GameData:
     worlds: dict[str, str] = field(default_factory=dict)   # ascendancy -> name its passives carry
     texts: dict = field(default_factory=dict, repr=False)      # items the engine has written out
     _rollable: dict = field(default_factory=dict, repr=False)
+    _good: dict = field(default_factory=dict, repr=False)
+    _ordinary: dict = field(default_factory=dict, repr=False)
 
     def world(self, ascendancy: str) -> str:
         return self.worlds.get(ascendancy, ascendancy)
@@ -175,8 +205,8 @@ class GameData:
     @staticmethod
     def affordable(price: float | None, goal) -> bool:
         """With a budget only what has a known price, nobody can plan with the rest."""
-        limit = LIMITS.get(goal.budget)
-        return limit is None or (price is not None and price <= limit)
+        budget = BUDGETS.get(goal.budget)
+        return budget is None or (price is not None and price <= budget.price)
 
     # -- points ---------------------------------------------------------------
     @staticmethod
@@ -263,6 +293,34 @@ class GameData:
             self._rollable[key] = best
         return self._rollable[key]
 
+    def tiers(self, base: str, mod: Mod) -> list[Mod]:
+        """All tiers of an affix on a base, best first."""
+        return sorted((self.mods[i] for i in self.base_mods.get(base, ()) if self.mods[i].family == mod.family),
+                      key=lambda m: (-m.level, m.id))
+
+    def is_good(self, base: str, mod: Mod) -> bool:
+        """One of the tiers that make an item expensive."""
+        key = (base, mod.id)
+        if key not in self._good:
+            tiers = self.tiers(base, mod)
+            few = 2 if len(tiers) >= 3 else len(tiers) - 1
+            self._good[key] = mod in tiers[:self.rules.good_tiers if len(tiers) >= 6 else few]
+        return self._good[key]
+
+    def ordinary(self, base: str, mod: Mod, level: int) -> Mod:
+        """The strongest version of an affix that is not a good one."""
+        key = (base, mod.id, level)
+        if key not in self._ordinary:
+            self._ordinary[key] = next((
+                m for m in self.tiers(base, mod) if not self.is_good(base, m) and m.level <= mod.level
+                and m.level <= self.rules.item_level and self.needs_level(m) <= level), mod)
+        return self._ordinary[key]
+
+    def good_left(self, item: Item, goal) -> bool:
+        """May the item get one more affix of a good tier?"""
+        budget = BUDGETS.get(goal.budget)
+        return budget is None or sum(self.is_good(item.base, self.mods[a.mod]) for a in item.affixes) < budget.good
+
     @staticmethod
     def needs_level(mod: Mod) -> int:
         return int(mod.level * 0.8)
@@ -307,6 +365,8 @@ class GameData:
             if unique.base not in bases or unique.level_req > build.level:
                 continue
             if unique.name in goal.banned or worn.get(unique.name, 0) >= unique.limit:
+                continue
+            if goal.budget in BUDGETS and (unique.listings or 0) < LISTINGS:
                 continue
             if not self.affordable(unique.price, goal):
                 continue

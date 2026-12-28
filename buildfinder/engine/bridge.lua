@@ -72,6 +72,12 @@ local function unmodelled(effect)
 	return names, drawback
 end
 
+local function recipe(node)
+	local names = list()
+	for _, name in ipairs(node.recipe or {}) do t_insert(names, name) end
+	return names
+end
+
 local function treeData()
 	local nodes = list()
 	for id, node in pairs(build.spec.tree.nodes) do
@@ -100,7 +106,7 @@ local function treeData()
 				id = id, name = node.dn or node.name or "", kind = kind, links = links, stats = stats,
 				ascendancy = node.ascendancyName or "", options = options, parent = parent,
 				free = (node.isFreeAllocate or node.isMultipleChoiceOption) and true or false,
-				anoint = node.recipe and #node.recipe > 0 or false,
+				anoint = recipe(node),
 				-- passives that only open under conditions the search does not know
 				closed = (node.unlockConstraint or node.variantRequirement or node.isOnlyWeaponSet
 					or node.isQuestReward or node.isQuestFlagNode or node.isGrantedPassive or node.sinister

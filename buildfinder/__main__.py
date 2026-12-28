@@ -37,8 +37,8 @@ def run(argv=None) -> int:
     search.add_argument("--classes", default="", help="ascendancies, separated by commas (default: all)")
     search.add_argument("--effort", default="normal", choices=("quick", "normal", "deep"))
     search.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
-    search.add_argument("--budget", default="medium", choices=("cheap", "medium", "any", "none"),
-                        help="most a single item may cost: cheap 1 divine, medium 10 divine; none = no uniques")
+    search.add_argument("--budget", default="medium", choices=("cheap", "medium", "high", "none"),
+                        help="most a single item may cost: cheap 1, medium 10, high 100 divine; none = no uniques")
     search.add_argument("--without", action="append", default=[], help="unique you do not want, repeatable")
     search.add_argument("--seed", type=int, default=0)
 

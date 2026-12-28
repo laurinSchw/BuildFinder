@@ -3,6 +3,7 @@ import random
 import unittest
 from dataclasses import replace
 
+from buildfinder.check import check
 from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import Plan
 from buildfinder.model import Affix, Build, Goal, Group, Item
@@ -138,6 +139,56 @@ class Steps(unittest.TestCase):
         self.assertEqual(names(Goal(budget="medium")), set())
         self.assertEqual(names(Goal(budget="none")), set())
         self.assertEqual(names(Goal(banned=frozenset({"Rich Belt"}))), set())
+
+    def test_only_some_affixes_of_a_rare_item_are_good(self):
+        tiers = [m.id for m in self.data.tiers("Band", self.data.mods["Life2"])]
+        self.assertEqual(tiers, ["Life4", "Life3", "Life2", "Life1"])
+        self.assertEqual([self.data.is_good("Band", self.data.mods[t]) for t in tiers], [True, True, False, False])
+        self.assertEqual(self.data.ordinary("Band", self.data.mods["Life3"], 60).id, "Life2")
+        for budget, good in (("cheap", 1), ("medium", 2), ("high", 3), ("none", 2)):
+            goal = Goal(budget=budget)
+            search = Search(self.data, Evaluator([world.ToyEngine(self.data)], goal), random.Random(1))
+            state = gear.craft(search, search.state(self.bare), "Ring 1")
+            item = state.build.item("Ring 1")
+            with self.subTest(budget):
+                self.assertGreater(len(item.affixes), good, "the others are ordinary, not missing")
+                self.assertEqual(sum(self.data.is_good("Band", self.data.mods[a.mod]) for a in item.affixes), good)
+                self.assertEqual([p for p in check(self.data, state.build, goal) if "Ring" in p], [])
+
+    def test_the_most_useful_affix_is_the_good_one(self):
+        """Compared with every other way to spread the good tiers."""
+        goal = Goal(budget="cheap")
+        search = Search(self.data, Evaluator([world.ToyEngine(self.data)], goal), random.Random(1))
+        state = gear.craft(search, search.state(self.bare), "Ring 1")
+        item = state.build.item("Ring 1")
+        families = [self.data.mods[a.mod] for a in item.affixes]
+        best = {m.family: m for m in self.data.rollable("Band", 60).values()}
+        for chosen in families:
+            mods = [best[m.family] if m is chosen else self.data.ordinary("Band", best[m.family], 60) for m in families]
+            other = state.build.with_item("Ring 1", replace(item, affixes=tuple(self.data.affix(m) for m in mods)))
+            self.assertLessEqual(search.state(other).score, state.score * 1.0001)
+
+    def test_nothing_that_hardly_anyone_sells(self):
+        band = replace(self.data.uniques["Twin Band"], listings=49)
+        for listings, there in ((49, False), (50, True), (None, False)):
+            self.data.uniques["Twin Band"] = replace(band, listings=listings)
+            items = self.data.uniques_for("Ring 1", self.bare, Goal(budget="medium"))
+            self.assertEqual("Twin Band" in {i.unique for i in items}, there, listings)
+
+    def test_wanted_properties_have_to_be_for_sale(self):
+        pool = tuple(f"P{i}" for i in range(40))
+        free = replace(self.data.uniques["Twin Band"], choices=(), slots=3, pool=pool, listings=2000)
+        # one of 40 on 3 slots: 3/40. Two of them: 3*2 / (40*39)
+        self.assertAlmostEqual(free.offers(("P1",)), 150)
+        self.assertAlmostEqual(free.offers(("P1", "P2")), 2000 * 6 / 1560)
+        grouped = replace(free, groups=(pool[:10], pool[10:]), slots=2)
+        self.assertAlmostEqual(grouped.offers(("P1", "P12")), 2000 / 300)
+        self.data.uniques["Twin Band"] = free
+        for budget, most in (("medium", 1), ("any", 2)):
+            goal = Goal(budget=budget)
+            search = Search(self.data, Evaluator([world.ToyEngine(self.data)], goal), random.Random(1))
+            picked = [i for _, i in gear._pick_variants(search, search.state(self.bare), "Ring 1")]
+            self.assertEqual([len(i.choices) for i in picked], [most], budget)
 
     def test_budget_also_counts_for_lineage_supports_and_runes(self):
         self.data.supports["Lonely Star"] = replace(self.data.supports["Lonely Star"], price=5.0)

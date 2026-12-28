@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from . import uniques
 from .evaluator import Evaluator
-from .gamedata import GameData, LIMITS
+from .gamedata import BUDGETS, GameData
 from .model import Build
 from .search.finder import Result
 
@@ -51,6 +51,8 @@ def costs(data: GameData, build: Build) -> list[tuple[str, float | None]]:
         if item.unique:
             parts.append((item.unique, data.uniques[item.unique].price))
         parts += [(rune, data.rune_prices.get(rune)) for rune in item.runes]
+        if item.anoint:
+            parts.append((f"Anoint {item.anoint}", data.anoint_prices.get(item.anoint)))
     parts += [(s, data.supports[s].price) for g in build.groups for s in g.supports if data.supports[s].lineage]
     return sorted(parts, key=lambda p: (-(p[1] if p[1] is not None else float("inf")), p[0]))
 
@@ -60,9 +62,9 @@ def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
         return []
     parts = costs(data, build)
     known = [p for _, p in parts if p is not None]
-    limit = LIMITS.get(goal.budget)
+    budget = BUDGETS.get(goal.budget)
     out = ["", "## What it costs", "",
-           (f"No unique, lineage support or rune costs more than {limit:g} divine. " if limit else "")
+           (f"No unique, lineage support, rune or anoint costs more than {budget.price:g} divine. " if budget else "")
            + f"Together they cost about {divines(sum(known))}. Rare items are not included, nobody knows their price. "
            f"Prices: poe.ninja, {data.prices_from}."]
     dear = [(n, p) for n, p in parts if p is None or p >= 0.1]
@@ -114,7 +116,9 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     enemy = {"Pinnacle": "a pinnacle boss", "Uber": "an uber boss", "None": "normal monsters"}[goal.enemy]
     out = [f"# {build.main.skill}: {build.ascendancy} ({build.character})", "",
            f"Level {build.level}, calculated in Path of Building against {enemy}. "
-           "Items have middle rolls and no best-tier affixes.", ""]
+           "Items have middle rolls and no best-tier affixes."
+           + (f" A rare item has at most {BUDGETS[goal.budget].good} of the next best tiers."
+              if goal.budget in BUDGETS else ""), ""]
     if problems:
         out += ["> **Do not use this build.** The rule check found: " + "; ".join(problems), ""]
     if not result.complete:

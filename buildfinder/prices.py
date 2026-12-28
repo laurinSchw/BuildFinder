@@ -20,6 +20,8 @@ SITE = "https://poe.ninja/poe2/api"
 ITEMS = ("UniqueAccessories", "UniqueArmours", "UniqueWeapons", "UniqueJewels", "UniqueFlasks", "UniqueCharms")
 SUPPORTS = ("LineageSupportGems",)
 RUNES = ("Runes", "SoulCores", "Idols", "Verisium")
+EMOTIONS = ("Delirium",)
+FORMAT = 2                                  # of the file that keeps them
 MAX_AGE = 24 * 3600
 AGENT = "item-price-reader/1.0"
 LEGACY = "legacy of "
@@ -35,15 +37,27 @@ def plain(name: str) -> str:
 class Prices:
     league: str = ""
     date: str = ""                      # day they were fetched, empty = no prices at all
-    uniques: dict = field(default_factory=dict)      # name -> {base: price}
+    uniques: dict = field(default_factory=dict)      # name -> {base: [price, how many are for sale]}
     supports: dict = field(default_factory=dict)
     runes: dict = field(default_factory=dict)
+    emotions: dict = field(default_factory=dict)
+    format: int = FORMAT
 
     def unique(self, name: str, base: str) -> float | None:
+        return self._offer(name, base)[0]
+
+    def listings(self, name: str, base: str) -> int | None:
+        return self._offer(name, base)[1]
+
+    def _offer(self, name: str, base: str) -> tuple[float, int] | tuple[None, None]:
         by_base = self.uniques.get(plain(name))
         if not by_base:
-            return None
-        return by_base.get(plain(base), min(by_base.values()))
+            return None, None
+        return tuple(by_base.get(plain(base)) or min(by_base.values()))
+
+    def anoint(self, recipe) -> float | None:
+        parts = [self.emotions.get(plain(name)) for name in recipe]
+        return None if None in parts else sum(parts)
 
     def support(self, name: str) -> float | None:
         return self.supports.get(plain(name))
@@ -61,7 +75,9 @@ def apply(data: GameData, prices: Prices) -> GameData:
     runes = {r for kinds in data.runes.values() for kind in kinds for r in kind}
     return replace(
         data, prices_from=f"{prices.league}, {prices.date}" if prices.date else "",
-        uniques={n: replace(u, price=prices.unique(n, u.base)) for n, u in data.uniques.items()},
+        uniques={n: replace(u, price=prices.unique(n, u.base), listings=prices.listings(n, u.base))
+                 for n, u in data.uniques.items()},
+        anoint_prices={n: p for n, r in data.recipes.items() if (p := prices.anoint(r)) is not None},
         supports={n: replace(s, price=prices.support(n)) for n, s in data.supports.items()},
         rune_prices={r: p for r in sorted(runes) if (p := prices.rune(r)) is not None})
 
@@ -75,16 +91,16 @@ def _get(path: str, **query) -> dict:
 
 def fetch(get=_get) -> dict:
     """All prices of the current softcore league."""
-    leagues = get("data/index-state")["economyLeagues"]
-    league = next(l["name"] for l in leagues if not l["hardcore"])
-    uniques: dict[str, dict[str, float]] = {}
+    league = get("economy/leagues")[0]["id"]        # the first one is the current challenge league
+    uniques: dict[str, dict[str, list]] = {}
     for kind in ITEMS:
         for line in get("economy/stash/current/item/overview", league=league, type=kind)["lines"]:
             by_base = uniques.setdefault(plain(line["name"]), {})
-            base, price = plain(line["baseType"]), float(line["primaryValue"])
-            by_base[base] = min(price, by_base.get(base, price))
+            offer = [float(line["primaryValue"]), int(line["listingCount"])]
+            base = plain(line["baseType"])
+            by_base[base] = min(offer, by_base.get(base, offer))
     found = {}
-    for target, kinds in (("supports", SUPPORTS), ("runes", RUNES)):
+    for target, kinds in (("supports", SUPPORTS), ("runes", RUNES), ("emotions", EMOTIONS)):
         found[target] = {}
         for kind in kinds:
             page = get("economy/exchange/current/overview", league=league, type=kind)
@@ -93,7 +109,10 @@ def fetch(get=_get) -> dict:
                 found[target][plain(names[line["id"]])] = float(line["primaryValue"])
     if len(uniques) < 100:
         raise ValueError("poe.ninja sent hardly any prices")
-    return {"league": league, "date": time.strftime("%Y-%m-%d"), "uniques": uniques, **found}
+    # A recipe says "Despair" for Liquid Despair. The ancient ones are something else.
+    found["emotions"] = {name.split("liquid ")[-1]: price for name, price in found["emotions"].items()
+                         if "liquid " in name and not name.startswith("ancient ")}
+    return {"league": league, "date": time.strftime("%Y-%m-%d"), "uniques": uniques, **found, "format": FORMAT}
 
 
 def load(file: Path, get=_get) -> Prices:
@@ -101,13 +120,15 @@ def load(file: Path, get=_get) -> Prices:
     old = None
     try:
         old = json.loads(patient(lambda: file.read_text(encoding="utf-8")))
-        if time.time() - file.stat().st_mtime < MAX_AGE:
+        if old.get("format") != FORMAT:
+            old = None
+        elif time.time() - file.stat().st_mtime < MAX_AGE:
             return Prices(**old)
     except (OSError, ValueError):
         pass
     try:
         new = fetch(get)
-    except (OSError, ValueError, KeyError, StopIteration) as error:     # URLError is an OSError
+    except (OSError, ValueError, LookupError, TypeError) as error:     # URLError is an OSError
         print(f"no new prices: {error}")
         return Prices(**old) if old else Prices()
     swap_in(file, json.dumps(new))

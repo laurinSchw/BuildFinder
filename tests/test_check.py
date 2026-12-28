@@ -82,6 +82,28 @@ class RuleCheck(unittest.TestCase):
             self.assertTrue(any("Iron is too" in p for p in found) and any("Star is too" in p for p in found), found)
             self.assertFalse(any("expensive" in p for p in check(data, plain, Goal())))
 
+    def test_items_nobody_can_get(self):
+        ring = self.build.item("Ring 1")
+        four = self.build.with_item("Ring 1", replace(ring, affixes=tuple(
+            Affix(m) for m in ("Life3", "Mana3", "Fire3", "Cold3"))))
+        for budget, bad in (("cheap", True), ("medium", True), ("high", True), ("any", False)):
+            found = check(self.data, four, Goal(budget=budget))
+            self.assertEqual(any("Ring 1: 4 affixes of a good tier" in p for p in found), bad, found)
+        pool = tuple(f"P{i}" for i in range(40))
+        free = replace(self.data.uniques["Twin Band"], choices=(), slots=3, pool=pool)
+        for listings, choices, bad in ((49, ("P1",), True), (None, ("P1",), True), (2000, ("P1",), False),
+                                       (2000, ("P1", "P2"), True), (9000, ("P1", "P2"), False)):
+            self.data.uniques["Twin Band"] = replace(free, listings=listings)
+            build = self.build.with_item("Ring 1", Item("Band", "UNIQUE", "Twin Band", choices=choices))
+            found = check(self.data, build, Goal(budget="medium"))
+            self.assertEqual(any("hardly anyone" in p for p in found), bad, (listings, choices, found))
+        self.data.anoints = ("Honed", "Dull")
+        self.data.anoint_prices.update(Honed=10.5, Dull=0.1)
+        for anoint, bad in (("Honed", True), ("Dull", False)):
+            amulet = Item("Pendant", anoint=anoint)
+            found = check(self.data, self.build.with_item("Amulet", amulet), Goal(budget="medium"))
+            self.assertEqual(any("anoint" in p for p in found), bad, found)
+
     def test_different_runes_can_share_one_limit(self):
         self.assertFalse(any("of these runes" in p for p in check(self.data, self.build)))
         self.data.rune_limits.update(Iron=("one of these", 1), Mind=("one of these", 1))
