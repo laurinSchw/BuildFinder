@@ -1,0 +1,264 @@
+"""Spending passive and ascendancy points.
+
+``grow`` always buys the path with the most score per point. Measuring every
+path again after every step would be far too slow, so old measurements are
+kept as an estimate and only the most promising ones are refreshed (lazy
+greedy). ``rebuild`` tears out a part and grows it again, which finds what one
+step at a time cannot.
+"""
+from __future__ import annotations
+
+import math
+import re
+from itertools import combinations
+
+from ..model import Build
+from .core import Locks, Search, State, better, gain
+
+REACH = 9                    # longest path that is considered in one step
+SILENT = 0.002
+PAIR_POOL = 24               # 276 pairs
+DULL = {"with", "your", "have", "from", "that", "increased", "reduced", "more", "less", "maximum",
+        "chance", "skills", "skill", "damage", "rating", "gain", "level"}
+HOPE = 2.0
+HOPE_OF_ZERO = 0.0005        # worth a look once everything better is used up
+TARGETS = ("notable", "keystone", "socket")
+
+
+def spent(search: Search, build: Build, ascendancy: bool) -> int:
+    return search.data.tree.cost(search.data.split(build)[ascendancy])
+
+
+def free_points(search: Search, build: Build, ascendancy: bool) -> int:
+    return search.data.points(build.level)[ascendancy] - spent(search, build, ascendancy)
+
+
+def _paths(search: Search, build: Build, ascendancy: bool, limit: int):
+    data = search.data
+    owned = data.split(build)[ascendancy]
+    return data.tree.reach(owned, data.start_of(build, ascendancy),
+                           ascendancy=data.world(build.ascendancy) if ascendancy else "", limit=limit)
+
+
+def _ideas(search: Search, build: Build, ascendancy: bool, limit: int):
+    """{target: path} worth a look: big nodes far away, small nodes next door."""
+    tree = search.data.tree
+    result = {}
+    for node, path in _paths(search, build, ascendancy, limit).items():
+        kind = tree.nodes[node].kind
+        if kind in TARGETS or (len(path) <= 2 and tree.nodes[node].stats):
+            result[node] = path
+    return result
+
+
+def with_path(search: Search, build: Build, path) -> list[Build]:
+    """The build plus a path; one version per choice if a node offers choices."""
+    versions = [build.with_nodes(build.nodes | set(path))]
+    for node in path:
+        info = search.data.tree.nodes[node]
+        if info.options:
+            versions = [v.with_choice("options", node, o) for v in versions for o in info.options]
+        if info.kind == "attribute":
+            versions = [v.with_choice("attributes", node, _attribute(search, v)) for v in versions]
+        if info.kind == "socket" and search.memo.get("jewel"):
+            versions = [v.with_jewel(node, search.memo["jewel"]) for v in versions]
+    return versions
+
+
+def _attribute(search: Search, build: Build) -> str:
+    """Keep the attribute choice that most nodes have; ``fix_attributes`` tunes it."""
+    chosen = [a for _, a in build.attributes]
+    return max(("Strength", "Dexterity", "Intelligence"), key=chosen.count) if chosen else "Intelligence"
+
+
+def grow(search: Search, state: State, *, ascendancy: bool = False) -> State:
+    # target -> last seen gain per point. What an earlier round saw is only a hint,
+    # so it counts double: a passive that got better still gets its turn.
+    worth = search.memo.setdefault("worth", {})
+    known = {n: HOPE * v if v > 0 else HOPE_OF_ZERO for n, v in worth.items()}
+    if not ascendancy and "jewel" not in search.memo:
+        from . import gear                  # an empty socket is worth nothing
+        search.memo["jewel"] = gear.sample_jewel(search, state)
+    while True:
+        free = free_points(search, state.build, ascendancy)
+        if free <= 0:
+            return state
+        ideas = _ideas(search, state.build, ascendancy, min(free, REACH))
+        ideas = {n: p for n, p in ideas.items() if search.data.tree.cost(p) <= free}
+        state, moved = _step(search, state, ideas, known, worth)
+        if not moved:
+            return state
+
+
+def _step(search: Search, state: State, ideas, known, worth) -> tuple[State, bool]:
+    fresh: dict[int, tuple[float, State]] = {}
+
+    def guess(node):
+        return known.get(node, math.inf)
+
+    while True:
+        waiting = sorted((n for n in ideas if n not in fresh), key=lambda n: (-guess(n), n))
+        best = max(fresh, key=lambda n: (fresh[n][0], -n), default=None)
+        if best is not None and (not waiting or fresh[best][0] >= guess(waiting[0])):
+            if fresh[best][0] > 0 and better(fresh[best][1], state):
+                known.pop(best, None)
+                return fresh[best][1], True
+            return state, False
+        if not waiting:
+            return state, False
+        # first round measures everything, later rounds only the front runners
+        new = sum(1 for n in waiting if guess(n) == math.inf)
+        size = max(new, search.batch)
+        chosen = [n for n in waiting[:size] if guess(n) > 0]
+        if not chosen:
+            if best is not None and better(fresh[best][1], state):
+                return fresh[best][1], True
+            return state, False
+        versions = [(n, b) for n in chosen for b in with_path(search, state.build, ideas[n])]
+        for (node, _), new in zip(versions, search.states([b for _, b in versions])):
+            points = max(1, search.data.tree.cost(ideas[node]))
+            value = gain(new, state) / points
+            if node not in fresh or value > fresh[node][0]:
+                fresh[node] = (value, new)
+        for node in chosen:
+            known[node] = worth[node] = fresh[node][0]
+
+
+def prune(search: Search, state: State, *, ascendancy: bool = False) -> State:
+    """Give back what costs more than it brings: whatever hurts goes at once."""
+    while True:
+        builds = [b for _, b in _cuts(search, state.build, ascendancy)]
+        new = search.best(state, builds)
+        if new is state:
+            return state
+        state = new
+
+
+def _cuts(search: Search, build: Build, ascendancy: bool):
+    data = search.data
+    owned = data.split(build)[ascendancy]
+    other = build.nodes - owned
+    start = data.start_of(build, ascendancy)
+    result = []
+    for node in sorted(owned - search.locks.nodes):
+        if data.tree.nodes[node].kind in TARGETS or data.tree.nodes[node].stats:
+            rest = data.tree.without(owned, start, node)
+            if search.locks.nodes & owned <= rest:
+                result.append((node, build.with_nodes(rest | other)))
+    return result
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{4,}", text.lower())} - DULL
+
+
+def pair_up(search: Search, state: State, hint: str) -> State:
+    """Two passives can both do nothing alone and a lot together, for example when
+    an item asks for enough cold damage. Tries silent passives in twos, first
+    those that speak of the same things as the item or keystone in ``hint``."""
+    tree = search.data.tree
+    free = free_points(search, state.build, False)
+    ideas = _ideas(search, state.build, False, min(free, REACH)) if free > 1 else {}
+    names = [n for n in ideas if tree.nodes[n].kind in TARGETS]
+    states = search.states([with_path(search, state.build, ideas[n])[0] for n in names])
+    silent = [n for n, s in zip(names, states) if abs(gain(s, state)) < SILENT]
+    wanted = _words(hint)
+    search.rng.shuffle(silent)
+    silent.sort(key=lambda n: (-len(wanted & _words(" ".join(tree.nodes[n].stats))), len(ideas[n])))
+    builds = []
+    for a, b in combinations(silent[:PAIR_POOL], 2):
+        path = tuple(dict.fromkeys(ideas[a] + ideas[b]))
+        if tree.cost(path) <= free:
+            builds.append(with_path(search, state.build, path)[0])
+    return search.best(state, builds)
+
+
+def rebuild(search: Search, state: State, share: float, *, ascendancy: bool = False,
+            hint: str = "") -> State:
+    """Tear out the weakest and some random parts, then grow again."""
+    build = state.build
+    cuts = _cuts(search, build, ascendancy)
+    if not cuts:
+        return grow(search, state, ascendancy=ascendancy)
+    states = search.states([b for _, b in cuts])
+    points = spent(search, build, ascendancy)
+    worth = []
+    for (node, cut), new in zip(cuts, states):
+        saved = max(1, points - spent(search, cut, ascendancy))
+        loss = -gain(new, state)
+        worth.append((loss / saved * search.rng.uniform(0.3, 1.7), node))
+    worth.sort()
+    target = max(1, round(points * share))
+    data = search.data
+    owned = data.split(build)[ascendancy]
+    other = build.nodes - owned
+    start = data.start_of(build, ascendancy)
+    for _, node in worth:
+        if data.tree.cost(owned) <= points - target:
+            break
+        if node in owned:
+            rest = data.tree.without(owned, start, node)
+            if search.locks.nodes & owned <= rest:
+                owned = rest
+    torn = search.state(build.with_nodes(owned | other))
+    if hint and not ascendancy:
+        torn = pair_up(search, torn, hint)
+    return grow(search, torn, ascendancy=ascendancy)
+
+
+def force(search: Search, build: Build, targets) -> Build | None:
+    """Add targets with the shortest paths; give back other points if needed."""
+    data = search.data
+    for ascendancy in (False, True):
+        wanted = [t for t in targets if bool(data.tree.nodes[t].ascendancy) == ascendancy]
+        if not wanted:
+            continue
+        owned = data.split(build)[ascendancy]
+        start = data.start_of(build, ascendancy)
+        world = data.world(build.ascendancy) if ascendancy else ""
+        for target in wanted:
+            if target in owned:
+                continue
+            path = data.tree.reach(owned, start, ascendancy=world).get(target)
+            if path is None:
+                return None
+            for version in with_path(search, build, path)[:1]:
+                build = version
+            owned = owned | set(path)
+        limit = data.points(build.level)[ascendancy]
+        keep = frozenset(wanted)
+        while data.tree.cost(owned) > limit:
+            loose = [data.tree.without(owned, start, n) for n in sorted(owned - keep)]
+            loose = [r for r in loose if keep <= r]
+            if not loose:
+                return None
+            owned = max(loose, key=len)
+        other = build.nodes - data.split(build)[ascendancy]
+        build = build.with_nodes(owned | other)
+    return build
+
+
+def fix_attributes(search: Search, state: State) -> State:
+    """Move the free attribute choices to where gems and items need them."""
+    names = ("Strength", "Dexterity", "Intelligence")
+    size = max(1, len(state.build.attributes) // 2)
+    while size:
+        ideas = []
+        for source in names:
+            nodes = [n for n, a in state.build.attributes if a == source][:size]
+            for target in names:
+                if nodes and target != source:
+                    build = state.build
+                    for node in nodes:
+                        build = build.with_choice("attributes", node, target)
+                    ideas.append(build)
+        new = search.best(state, ideas)
+        if new is state:
+            size //= 2
+        state = new
+    return state
+
+
+def keystone_locks(search: Search, targets) -> Locks:
+    return Locks(nodes=frozenset(targets) | search.locks.nodes, slots=search.locks.slots,
+                 skills=search.locks.skills, supports=search.locks.supports)

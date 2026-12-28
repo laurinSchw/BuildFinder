@@ -1,0 +1,102 @@
+"""The independent rule check has to catch every kind of manipulated build."""
+import unittest
+from dataclasses import replace
+
+from buildfinder import guide
+from buildfinder.check import check
+from buildfinder.evaluator import Evaluator
+from buildfinder.model import Affix, Goal, Group, Item
+from buildfinder.search.finder import Effort, Finder
+
+from . import world
+
+
+class RuleCheck(unittest.TestCase):
+    def setUp(self):
+        self.data = world.make_data()
+        self.build = world.fit_by_hand()
+
+    def test_the_honest_build_passes(self):
+        self.assertEqual(check(self.data, self.build, Goal()), [])
+
+    def test_every_manipulation_is_caught(self):
+        b, main = self.build, self.build.main
+        ring = b.item("Ring 1")
+        cheats = {
+            "too many passives": b.with_nodes(b.nodes | {n for n in self.data.tree.nodes if 100 <= n < 260}),
+            "hole in the tree": b.with_nodes(b.nodes - {100}),
+            "foreign ascendancy": b.with_nodes(b.nodes | {441, 442}),
+            "wrong class": replace(b, character="Fighter"),
+            "other start": b.with_nodes(b.nodes | {2}),
+            "too many ascendancy points": b.with_nodes(b.nodes | {401, 402, 403, 404, 405, 407}),
+            "impossible option": replace(b, options=((406, "Thunder"),)),
+            "six supports": b.with_main(main.with_supports(main.supports + ("Plain D",))),
+            "foreign support": b.with_main(Group("Smash", ("Chill Focus",))),
+            "two of a family": b.with_main(main.with_supports(("Strong I", "Strong II"))),
+            "supports that refuse each other": b.with_main(main.with_supports(("Plain E", "Plain F"))),
+            "gem level 30": b.with_main(replace(main, level=30)),
+            "same buff twice": b.with_buffs((Group("Doom", role="buff"),) * 2),
+            "one of a kind twice": b.with_main(main.with_supports(("Lonely Star",))).with_buffs(
+                (Group("Bolt", ("Lonely Star",), "setup"),)),
+            "affix twice": b.with_item("Ring 1", replace(ring, affixes=(Affix("Life3"), Affix("Life2")))),
+            "four prefixes": b.with_item("Ring 1", replace(ring, affixes=tuple(
+                Affix(m) for m in ("Life3", "Mana3", "Inc3", "Flat2")))),
+            "perfect roll": b.with_item("Ring 1", replace(ring, affixes=(Affix("Life3", 1.0),))),
+            "best tier": b.with_item("Ring 1", replace(ring, affixes=(Affix("Life4"),))),
+            "affix from elsewhere": b.with_item("Ring 1", replace(ring, affixes=(Affix("Crit2"),))),
+            "level 95 ring": b.with_item("Ring 1", Item("Late Band")),
+            "belt on the head": b.with_item("Helmet", Item("Sash")),
+            "three runes": b.with_item("Weapon 1", replace(b.item("Weapon 1"), runes=("Iron",) * 3)),
+            "same unique twice": b.with_item("Ring 1", Item("Band", "UNIQUE", "Twin Band")).with_item(
+                "Ring 2", Item("Band", "UNIQUE", "Twin Band")),
+            "invented unique": b.with_item("Belt", Item("Sash", "UNIQUE", "Godbelt")),
+            "affix on a unique": b.with_item("Belt", replace(b.item("Belt"), affixes=(Affix("Life3"),))),
+            "offhand beside a staff": b.with_item("Weapon 2", Item("Orb")),
+            "wrong weapon": b.with_item("Weapon 1", Item("Club")),
+            "no weapon": b.with_item("Weapon 1", None),
+            "jewel in the air": b.with_jewel(302, Item("Gem")),
+        }
+        for name, cheat in cheats.items():
+            with self.subTest(name):
+                self.assertNotEqual(check(self.data, cheat, Goal()), [])
+
+    def test_skill_from_an_item_needs_the_item(self):
+        self.data.skills["Bolt"] = replace(self.data.skills["Bolt"], granted_by="Twin Band")
+        self.assertTrue(any("Twin Band" in p for p in check(self.data, self.build)))
+
+    def test_budget_and_ban_list(self):
+        for goal in (Goal(budget="medium"), Goal(banned=frozenset({"Rich Belt"}))):
+            self.assertNotEqual(check(self.data, self.build, goal), [])
+
+    def test_search_results_are_always_legal(self):
+        for skill, seed, goal in (("Bolt", 1, Goal()), ("Smash", 2, Goal()),
+                                  ("Bolt", 3, Goal(budget="cheap"))):
+            evaluate = Evaluator([world.ToyEngine(self.data)], goal)
+            result = Finder(self.data, evaluate, skill, 60, effort=Effort(150, 150, 800, 1), seed=seed).run()
+            for arm in result.finals:
+                with self.subTest(arm.name, skill=skill):
+                    self.assertEqual(check(self.data, arm.state.build, goal), [])
+
+
+class Guide(unittest.TestCase):
+    def test_guide_names_everything_and_warns(self):
+        data = world.make_data()
+        evaluate = Evaluator([world.ToyEngine(data)], Goal())
+        result = Finder(data, evaluate, "Bolt", 60, effort=Effort(100, 100, 300, 1)).run()
+        rows = guide.ablation(data, evaluate, result.best.build)
+        self.assertTrue(rows)
+        text = guide.write(data, evaluate, result, code="eNabc", rows=rows)
+        for _, item in result.best.build.all_items():
+            self.assertIn(item.title, text)
+        for name in result.best.build.supports():
+            self.assertIn(name, text)
+        self.assertIn("eNabc", text)
+        self.assertNotIn("Do not use", text)
+        self.assertIn("Do not use", guide.write(data, evaluate, result, problems=["broken"]))
+
+    def test_short_numbers(self):
+        self.assertEqual([guide.short(v) for v in (950, 31_600, 3_430_000)], ["950", "31.6k", "3.43M"])
+
+
+if __name__ == "__main__":
+    unittest.main()

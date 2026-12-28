@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build finder</title>
+<style>
+:root { color-scheme: light dark;
+  --back: light-dark(#f5f3ee, #15161a); --panel: light-dark(#fff, #1d1f25);
+  --text: light-dark(#23241f, #e6e3da); --soft: light-dark(#66675f, #9d9b93);
+  --line: light-dark(#d9d6cc, #33363f); --accent: light-dark(#8a4b14, #e0a35c); --bad: light-dark(#a3261c, #f08a7e); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 24px; grid-template-columns: 380px minmax(0, 1fr); }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+h1 { font-size: 22px; margin: 0 0 16px; } h2 { font-size: 17px; margin: 24px 0 8px; }
+form, section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; min-width: 0; }
+label.field, fieldset { display: block; margin: 0 0 16px; } label.field > span, legend { display: block; font-weight: 600; margin-bottom: 4px; }
+input[type=text], input[type=number], select { width: 100%; padding: 8px 10px; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 6px; }
+fieldset { border: 0; padding: 0; min-width: 0; } .classes { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+.classes div { margin: 4px 0 8px; } .classes label { display: block; } .classes .sub { padding-left: 24px; color: var(--soft); }
+button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+button.go { background: var(--accent); color: var(--panel); border-color: var(--accent); font-weight: 600; width: 100%; }
+button.link { border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+ul#jobs { list-style: none; margin: 0; padding: 0; } ul#jobs li { border-top: 1px solid var(--line); padding: 12px 0; display: flex; gap: 12px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+ul#jobs li:first-child { border-top: 0; } .soft { color: var(--soft); font-size: 14px; } .bad { color: var(--bad); }
+.line { overflow-wrap: anywhere; } #error { min-height: 24px; margin: 8px 0 0; }
+#reader { overflow-wrap: anywhere; } #reader table { border-collapse: collapse; display: block; overflow-x: auto; margin: 8px 0; } #reader td, #reader th { border-bottom: 1px solid var(--line); padding: 4px 12px 4px 0; text-align: left; }
+#reader pre { max-height: 120px; overflow: auto; background: var(--back); border: 1px solid var(--line); padding: 10px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+#reader blockquote { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+<form id="form">
+  <h1>Build finder</h1>
+  <label class="field"><span>Skill gem</span>
+    <input type="text" id="skill" list="skills" autocomplete="off" required placeholder="Type a name"><datalist id="skills"></datalist></label>
+  <fieldset><legend>Classes to test</legend><div class="classes" id="classes"></div></fieldset>
+  <label class="field"><span>Level</span><input type="number" id="level" min="20" max="100" value="90" required></label>
+  <label class="field"><span>How thorough</span><select id="effort">
+    <option value="quick">Quick, a first impression</option><option value="normal" selected>Normal</option><option value="deep">Deep, takes the longest</option></select></label>
+  <details><summary>More options</summary><br>
+    <label class="field"><span>Enemy</span><select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
+    <label class="field"><span>Unique items</span><select id="budget"><option value="any">Allowed, at any price</option><option value="none">None, only rare items</option></select></label>
+    <label class="field"><span>Uniques you do not want</span><input type="text" id="banned" placeholder="Mageblood, ..."></label>
+  </details><br>
+  <p id="time" class="soft"></p>
+  <button class="go">Start the search</button>
+  <p id="error" class="bad" role="alert"></p>
+</form>
+<section>
+  <h1>Searches</h1>
+  <ul id="jobs" aria-live="polite"><li class="soft">Nothing here yet. Pick a skill and start.</li></ul>
+  <div id="reader"></div>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const make = (tag, text, name) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (name) e.className = name; return e; };
+const memory = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const words = { waiting: "waiting", running: "running", done: "finished", stopped: "stopped", failed: "failed", interrupted: "interrupted, please start it again" };
+const short = v => v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : Math.round(v || 0);
+
+async function api(path, body) {
+  const reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Build-Finder": "1" }, body: JSON.stringify(body) });
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error || "That did not work.");
+  return data;
+}
+function classBoxes(classes) {
+  const off = new Set(memory.get("off", []));
+  for (const [name, subs] of Object.entries(classes)) {
+    const box = make("div"), head = make("label"), all = make("input"), small = [];
+    all.type = "checkbox"; head.append(all, " " + name); box.append(head);
+    for (const sub of subs) {
+      const label = make("label", undefined, "sub"), tick = make("input");
+      tick.type = "checkbox"; tick.value = sub; tick.checked = !off.has(sub); tick.dataset.sub = "1";
+      label.append(tick, " " + sub); box.append(label); small.push(tick);
+    }
+    const show = () => { const n = small.filter(t => t.checked).length; all.checked = n > 0; all.indeterminate = n > 0 && n < small.length; };
+    const keep = () => { show(); memory.set("off", [...document.querySelectorAll("[data-sub]")].filter(t => !t.checked).map(t => t.value)); };
+    all.onchange = () => { const on = all.checked; small.forEach(t => t.checked = on); keep(); };
+    small.forEach(t => t.onchange = keep); show(); $("classes").append(box);
+  }
+}
+$("form").onsubmit = async event => {
+  event.preventDefault(); $("error").textContent = "";
+  const ticks = [...document.querySelectorAll("[data-sub]")], on = ticks.filter(t => t.checked).map(t => t.value);
+  if (!on.length) { $("error").textContent = "Please tick at least one class."; return; }
+  try {
+    await api("/api/jobs", { skill: $("skill").value.trim(), level: Number($("level").value), effort: $("effort").value, enemy: $("enemy").value,
+      budget: $("budget").value, ascendancies: on.length === ticks.length ? [] : on, banned: $("banned").value.split(",").map(s => s.trim()).filter(Boolean) });
+    refresh();
+  } catch (error) { $("error").textContent = error.message; }
+};
+let minutes = {};
+function estimate() {
+  const n = [...document.querySelectorAll("[data-sub]")].filter(t => t.checked).length, m = minutes[$("effort").value]?.[n - 1];
+  $("time").textContent = !m ? "" : m < 2 ? "Takes a minute or two." : m < 90 ? `Takes about ${Math.round(m)} minutes.` : `Takes about ${(m / 60).toFixed(1)} hours.`;
+}
+$("form").addEventListener("change", estimate);
+let shown = "";
+async function refresh() {
+  let list; try { list = await api("/api/jobs"); } catch { return; }
+  const text = JSON.stringify(list); if (text === shown) return; shown = text;
+  if (!list.length) return;
+  $("jobs").replaceChildren(...list.map(job => {
+    const row = make("li"), info = make("div"), actions = make("div"), good = job.state === "done" || job.state === "stopped";
+    info.append(make("strong", `${job.request.skill}, level ${job.request.level}`), " ", make("span", words[job.state], job.state === "failed" ? "bad" : "soft"));
+    if (good && job.dps) info.append(make("div", `${job.ascendancy}: ${short(job.dps)} DPS, ${short(job.ehp)} EHP`));
+    if (job.problems?.length) info.append(make("div", "Rule check failed: " + job.problems.join("; "), "bad"));
+    if (job.error) info.append(make("div", job.error, "bad line"));
+    if (job.state === "running" && job.log.length) info.append(make("div", job.log.at(-1), "soft line"));
+    if (job.guide) { const b = make("button", "Read the guide", "link"); b.onclick = () => read(job.id); actions.append(b); }
+    if (job.state === "running" || job.state === "waiting") { const b = make("button", "Stop"); b.onclick = async () => { b.disabled = true; try { await api(`/api/jobs/${job.id}/stop`, {}); } catch {} refresh(); }; actions.append(b); }
+    row.append(info, actions); return row;
+  }));
+}
+function inline(target, text) {
+  for (const part of text.split(/(\*\*[^*]+\*\*)/)) target.append(part.startsWith("**") && part.endsWith("**") && part.length > 4 ? make("strong", part.slice(2, -2)) : part);
+  return target;
+}
+async function read(id) {
+  const text = await (await fetch(`/api/jobs/${id}/guide`)).text(), out = $("reader"); out.replaceChildren();
+  let list = null, table = null, code = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (code) { if (line === "```") code = null; else code.append(line); continue; }
+    if (!line.startsWith("- ")) list = null; if (!line.startsWith("|")) table = null;
+    if (line === "```") { code = make("pre"); const target = code, copy = make("button", "Copy the import code"); copy.onclick = async () => { await navigator.clipboard.writeText(target.textContent); copy.textContent = "Copied"; }; out.append(copy, code); }
+    else if (line.startsWith("## ")) out.append(make("h2", line.slice(3)));
+    else if (line.startsWith("# ")) out.append(make("h1", line.slice(2)));
+    else if (line.startsWith("> ")) out.append(inline(make("blockquote"), line.slice(2)));
+    else if (line.startsWith("- ")) { if (!list) out.append(list = make("ul")); list.append(inline(make("li"), line.slice(2))); }
+    else if (line.startsWith("|")) { if (/^[-| ]+$/.test(line)) continue; if (!table) out.append(table = make("table")); const row = make("tr"); line.slice(1, -1).split("|").forEach(c => row.append(inline(make("td"), c.trim()))); table.append(row); }
+    else if (line.trim()) out.append(inline(make("p"), line));
+  }
+  out.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+(async () => {
+  try {
+    const options = await api("/api/options");
+    $("skills").append(...options.skills.map(s => { const o = make("option", s.tags.join(", ")); o.value = s.name; return o; }));
+    classBoxes(options.classes); minutes = options.minutes; estimate();
+  } catch (error) { $("error").textContent = error.message; }
+  refresh(); setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+"""The page. Runs only on this PC, one search at a time, the others wait."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import jobs
+from .backend import load, workers
+from .search.finder import Effort
+
+PAGE = Path(__file__).with_name("page.html")
+HOME = Path(__file__).resolve().parent.parent
+LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+MOST_BODY = 20_000
+SPEED = 150                                # builds per second and process, measured on this PC
+
+
+class Queue:
+    """Starts waiting searches one after the other, each in its own process."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        root.mkdir(parents=True, exist_ok=True)
+        self.child: subprocess.Popen | None = None
+        self.current = ""
+        self.closing = False
+        self.wake = threading.Condition()
+        for job in self.ids():
+            info = jobs.read(root, job)
+            if info and info["state"] == "running":      # the PC was switched off
+                jobs.set_state(root / job, "interrupted")
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    def ids(self) -> list[str]:
+        found = [d for d in self.root.iterdir() if d.is_dir() and (d / "state.json").is_file()]
+        return [d.name for d in sorted(found, key=lambda d: -d.stat().st_ctime)]
+
+    def add(self, request: jobs.Request) -> str:
+        job = jobs.create(self.root, request)
+        with self.wake:
+            self.wake.notify()
+        return job
+
+    def stop(self, job: str) -> bool:
+        with self.wake:
+            info = jobs.read(self.root, job)
+            if not info or info["state"] not in ("waiting", "running"):
+                return False
+            (self.root / job / "stop").touch()
+            if info["state"] == "waiting" and job != self.current:
+                jobs.set_state(self.root / job, "stopped")
+            return True
+
+    def _next(self) -> str | None:
+        waiting = [j for j in self.ids() if jobs.read(self.root, j)["state"] == "waiting"]
+        return waiting[-1] if waiting else None
+
+    def _loop(self) -> None:
+        while not self.closing:
+            with self.wake:
+                job = self._next()
+                if job is None:
+                    self.wake.wait(5)
+                    continue
+                self.current = job
+            folder = self.root / job
+            with open(folder / "output.log", "w", encoding="utf-8") as output:
+                self.child = subprocess.Popen(
+                    [sys.executable, "-m", "buildfinder", "work", str(folder)], cwd=HOME,
+                    stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=LOW)
+                self.child.wait()
+            self.child, self.current = None, ""
+            if jobs.read(self.root, job)["state"] in ("waiting", "running"):
+                jobs.set_state(folder, "interrupted")
+
+    def close(self) -> None:
+        self.closing = True
+        with self.wake:
+            self.wake.notify()
+        child = self.child
+        if child and child.poll() is None:
+            child.terminate()
+            child.wait(10)
+        self.thread.join(10)
+
+
+def choices() -> dict:
+    """What can be picked on the page."""
+    backend = load(1)
+    data = backend.data
+    for engine in backend.engines:
+        engine.close()
+    classes: dict[str, list[str]] = {}
+    for ascendancy, character in sorted(data.classes.items()):
+        classes.setdefault(character, []).append(ascendancy)
+    return {
+        "skills": sorted(({"name": n, "tags": sorted(s.tags)} for n, s in data.skills.items()
+                          if s.shown and not s.buff), key=lambda s: s["name"]),
+        "classes": classes,
+        # minutes for 1, 2, 3 ... classes
+        "minutes": {name: [round(Effort.named(name).measures(n, len(data.plans)) / (SPEED * workers()) / 60, 1)
+                           for n in range(1, len(data.classes) + 1)] for name in ("quick", "normal", "deep")},
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "BuildFinder"
+    queue: Queue
+    options: dict
+
+    def _local(self) -> bool:
+        """Only this PC's own page may talk to us, no other website can."""
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (
+            origin is None or origin in {f"http://{h}" for h in hosts})
+
+    def _send(self, status: int, body, kind: str = "application/json") -> None:
+        raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                         "frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if not self._local():
+            return self._send(403, {"error": "only for this PC"})
+        path = self.path.split("?")[0]
+        if path == "/":
+            return self._send(200, PAGE.read_bytes(), "text/html")
+        if path == "/api/options":
+            return self._send(200, self.options)
+        if path == "/api/jobs":
+            infos = [jobs.read(self.queue.root, j) for j in self.queue.ids()]
+            for info in infos:
+                info["log"] = info["log"][-1:]
+            return self._send(200, infos)
+        parts = path.strip("/").split("/")
+        if len(parts) in (3, 4) and parts[:2] == ["api", "jobs"]:
+            info = jobs.read(self.queue.root, parts[2])
+            if info and len(parts) == 3:
+                return self._send(200, info)
+            if info and parts[3] == "guide" and info["guide"]:
+                return self._send(200, (self.queue.root / parts[2] / "guide.md").read_bytes(), "text/plain")
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self._local() or self.headers.get("X-Build-Finder") != "1":
+            return self._send(403, {"error": "only for this PC"})
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= size <= MOST_BODY:
+                raise ValueError("request too large")
+            raw = json.loads(self.rfile.read(size) or b"{}")
+            if self.path == "/api/jobs":
+                request = jobs.Request.parse(
+                    raw, {s["name"] for s in self.options["skills"]},
+                    {a for names in self.options["classes"].values() for a in names})
+                return self._send(201, {"id": self.queue.add(request)})
+            parts = self.path.strip("/").split("/")
+            if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "stop":
+                done = self.queue.stop(parts[2])
+                return self._send(200 if done else 409, {"stopped": done})
+        except (ValueError, UnicodeDecodeError) as error:
+            return self._send(400, {"error": str(error)})
+        self._send(404, {"error": "not found"})
+
+    def log_message(self, *_):
+        pass
+
+
+def make(root: Path, port: int):
+    queue = Queue(root)
+    handler = type("BoundHandler", (Handler,), {"queue": queue, "options": choices()})
+    return ThreadingHTTPServer(("127.0.0.1", port), handler), queue
+
+
+def serve(root: Path, port: int, browser: bool = True) -> int:
+    server, queue = make(root, port)
+    address = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"Build finder: {address}\nClose this window to stop it.", flush=True)
+    if browser:
+        webbrowser.open(address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        queue.close()
+        server.server_close()
+    return 0

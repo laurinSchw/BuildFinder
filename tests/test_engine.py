@@ -1,0 +1,268 @@
+"""Path of Building itself: same build, same number, and nothing left behind.
+
+Skipped when Path of Building is not there.
+"""
+import glob
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from buildfinder import pobcode
+from buildfinder.backend import BackendMissing
+from buildfinder.check import check
+from buildfinder.engine import CAMPAIGN, EngineError, backend
+from buildfinder.engine.text import build_table
+from buildfinder.evaluator import Evaluator
+from buildfinder.model import Affix, Build, Goal, Group, Item
+from buildfinder.realism import judge
+from buildfinder.search import buffs, gear, supports, tree
+from buildfinder.search.core import Search
+
+ROOT = Path(__file__).resolve().parent.parent
+BACKEND = None
+
+
+def setUpModule():
+    global BACKEND
+    try:
+        BACKEND = backend(1)
+    except BackendMissing as error:
+        raise unittest.SkipTest(str(error))
+
+
+def tearDownModule():
+    if BACKEND:
+        BACKEND.engines[0].close()
+
+
+class Engine(unittest.TestCase):
+    def setUp(self):
+        self.data, self.engine = BACKEND.data, BACKEND.engines[0]
+        self.goal = Goal()
+        self.evaluate = Evaluator([self.engine], self.goal)
+        self.search = Search(self.data, self.evaluate, random.Random(1))
+
+    def comet(self, *supports_, level=90, **more) -> Build:
+        return Build("Sorceress", "Stormweaver", level, (Group("Comet", supports_),),
+                     items=(("Weapon 1", Item("Chiming Staff")),), **more)
+
+    def raw(self, build):
+        return self.engine.measure(build, self.goal).extra
+
+
+class Repeatable(Engine):
+    def infernalist(self) -> Build:
+        """With Pyromantic Pact, a skill that a passive grants and that is always on."""
+        build = replace(self.comet(), character="Witch", ascendancy="Infernalist")
+        pact = [n.id for n in self.data.tree.nodes.values() if n.name == "Pyromantic Pact"]
+        return tree.force(self.search, build, pact[:1])
+
+    def test_granted_skill_counts_from_the_first_time_on(self):
+        self.engine.close()                    # a new process has seen nothing yet
+        with_pact = self.infernalist()
+        first = self.raw(with_pact)
+        self.assertEqual(self.raw(with_pact), first)
+        self.assertGreater(first["combined"], 1.1 * self.raw(with_pact.with_nodes(()))["combined"])
+
+    def test_order_of_measuring_does_not_matter(self):
+        rng = random.Random(2)
+        base = tree.grow(self.search, self.search.state(self.comet(level=16))).build
+        builds = [base, base.with_nodes(()), base.with_buffs((Group("Archmage", role="buff"),)),
+                  base.with_buffs((Group("Elemental Weakness", role="buff"),)),
+                  base.with_main(Group("Comet", ("Elemental Focus", "Concentrated Area"))),
+                  base.with_item("Weapon 1", Item("Acrid Wand", runes=("Perfect Iron Rune",))),
+                  base.with_item("Belt", Item("Utility Belt", "UNIQUE", "Mageblood", choices=("Legacy of Gold",))),
+                  self.infernalist(),
+                  Build("Warrior", "Titan", 90, (Group("Boneshatter"),), items=(("Weapon 1", Item("Sacred Maul")),))]
+        first = [self.raw(b) for b in builds]
+        for _ in range(3):
+            order = list(range(len(builds)))
+            rng.shuffle(order)
+            for i in order:
+                self.assertEqual(self.raw(builds[i]), first[i])
+
+    def test_scavenged_plating_can_be_taken_out_again(self):
+        before = self.raw(self.comet())
+        for name in self.data.buffs(90):
+            try:
+                self.raw(self.comet().with_buffs((Group(name, role="buff"),)))
+            except EngineError as error:
+                self.fail(f"{name}: {error}")
+            self.assertEqual(self.raw(self.comet()), before, f"{name} left something behind")
+
+    def test_saved_build_loads_with_the_same_numbers(self):
+        builds = [self.comet("Elemental Focus", "Efficiency II").with_buffs((Group("Archmage", role="buff"),))]
+        grown = gear.fit(self.search, self.search.state(self.comet(level=20)), "Weapon 1")
+        grown = tree.grow(self.search, grown)
+        builds += [tree.fix_attributes(self.search, grown).build, self.infernalist()]
+        for build in builds:
+            xml = self.engine.save(build, self.goal)
+            code = pobcode.encode(xml)
+            self.assertGreater(len(code), 1000)
+            loaded = self.engine.measure_xml(pobcode.decode(code), self.goal, "Comet").extra
+            self.assertEqual(loaded, self.raw(build))
+            root = pobcode.parse(xml)
+            gems = {g.get("nameSpec") for g in root.iterfind(".//Skill/Gem")}
+            self.assertLessEqual({"Comet", *build.main.supports}, gems, "saved without its gems")
+            nodes = {int(n) for n in root.find(".//Tree/Spec").get("nodes").split(",")}
+            self.assertLessEqual(build.nodes | set(CAMPAIGN), nodes)
+
+    def test_errors_do_not_poison_the_next_build(self):
+        good = self.raw(self.comet())
+        for bad in (self.comet("No Such Support"), Build("Witch", "Titan", 90, (Group("Comet"),)),
+                    self.comet().with_nodes([999_999])):
+            with self.assertRaises(EngineError):
+                self.engine.measure(bad, self.goal)
+            self.assertEqual(self.raw(self.comet()), good)
+
+    def test_a_killed_process_comes_back(self):
+        good = self.raw(self.comet())
+        self.engine.worker.process.kill()
+        self.engine.worker.process.wait()
+        self.assertEqual(self.raw(self.comet()), good)
+
+
+class OldBuilds(Engine):
+    def test_old_guides_give_the_same_numbers_as_back_then(self):
+        """Saved by the old program with Path of Building 0.27. Effective HP must
+        fit exactly, hit damage too where no hand-cast extra skill is involved."""
+        same_hit = {"Boneshatter": "Boneshatter", "Lightning-Arrow": "Lightning Arrow"}
+        for name in glob.glob(str(ROOT / "reference" / "builds" / "*.xml")):
+            stem = Path(name).stem
+            with self.subTest(stem):
+                xml = Path(name).read_text(encoding="utf-8")
+                old = pobcode.stats(pobcode.parse(xml))
+                new = self.engine.measure_xml(xml, self.goal, same_hit.get(stem, "Comet"))
+                self.assertAlmostEqual(new.ehp, old["TotalEHP"], delta=1)
+                hit = sum(s.dps for s in new.sources if s.name == "hit")
+                if stem in same_hit:
+                    self.assertAlmostEqual(hit / old["TotalDPS"], 1, places=4)
+                else:
+                    self.assertLess(hit, old["TotalDPS"])
+                    self.assertGreater(hit, 0.8 * old["TotalDPS"])
+
+
+    def test_measure_command_reads_codes_and_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            xml = (ROOT / "reference" / "builds" / "Lightning-Arrow.xml").read_text(encoding="utf-8")
+            code = Path(folder) / "code.txt"
+            code.write_text(pobcode.encode(xml), encoding="utf-8")
+            done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
+                                  capture_output=True, text=True)
+            self.assertIn("Lightning Arrow: 529k DPS, 13.8k EHP", done.stdout, done.stderr)
+            code.write_text("nonsense", encoding="utf-8")
+            done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
+                                  capture_output=True, text=True)
+            self.assertEqual(done.returncode, 1)
+
+
+class NoFreeLunch(Engine):
+    def test_nothing_is_assumed_that_the_build_does_not_do(self):
+        text = build_table(self.data, self.comet(), self.goal, CAMPAIGN)
+        self.engine.worker.ask("measure", text)
+        xml = self.engine.save(self.comet(), self.goal)
+        root = pobcode.parse(xml)
+        inputs = {i.get("name"): i.get("boolean") or i.get("number") or i.get("string")
+                  for i in root.iterfind(".//ConfigSet/Input")}
+        on = {k for k, v in inputs.items() if v == "true"}
+        self.assertFalse({n for n in on if n.startswith(("condition", "use", "buff")) or "Demon" in n}, on)
+        for name in ("multiplierDarkWhisper", "multiplierLeviathanScale", "purpleFlameStacks", "enemyCriticalWeaknessStacks"):
+            self.assertIn(inputs.get(name), (None, "0"))
+        for block in root.iterfind(".//CustomModifierBlock"):
+            self.assertEqual((block.text or "").strip(), "")
+
+    def test_too_many_auras_and_curses_are_refused(self):
+        auras = [n for n in self.data.buffs(90) if self.data.skills[n].spirit >= 60][:4]
+        build = self.comet().with_buffs(tuple(Group(n, role="buff") for n in auras))
+        self.assertFalse(self.evaluate(build).valid)
+        curses = [n for n in self.data.buffs(90) if self.data.skills[n].curse][:2]
+        build = self.comet().with_buffs(tuple(Group(n, role="buff") for n in curses))
+        self.assertFalse(self.evaluate(build).valid)
+
+    def test_wrong_weapon_does_no_damage(self):
+        for skill, weapon in (("Lightning Arrow", "Sacred Maul"), ("Boneshatter", "Warmonger Bow")):
+            build = Build("Ranger", "Deadeye", 90, (Group(skill),), items=(("Weapon 1", Item(weapon)),))
+            self.assertEqual(self.evaluate(build).score, 0)
+
+    def test_detonate_dead_finds_no_corpse_next_to_a_boss(self):
+        build = Build("Witch", "Lich", 90, (Group("Detonate Dead"),))
+        self.assertEqual(self.evaluate(build).dps, 0)
+
+    def test_a_slowly_growing_moon_does_not_hit_with_every_cast(self):
+        for skill, most in (("Arohongui's Bloodmoon", 0.25), ("Living Bomb", 0.5), ("Flame Breath", 3.2)):
+            verdict = self.evaluate(Build("Witch", "Lich", 90, (Group(skill),)))
+            if verdict.raw_dps:
+                source = verdict.facts.sources[0]
+                self.assertLessEqual(source.max_uses_per_second, most, skill)
+                self.assertLess(verdict.dps, verdict.raw_dps, skill)
+
+    def test_damage_that_only_hits_others_does_not_count_on_a_boss(self):
+        for skill, part in (("Lightning Arrow", "Beam"), ("Lightning Spear", "Lightning Bolts"),
+                            ("Boneshatter", "Shockwave"), ("Ice Strike", "Third Strike")):
+            info = self.data.skills[skill]
+            self.assertNotIn(info.parts.index(part) + 1, info.usable, skill)
+        self.assertFalse(self.data.skills["Magnetic Salvo"].shown)
+
+    def test_supports_that_refuse_each_other(self):
+        pair = ("Zarokh's Refrain", "Zarokh's Revolt")
+        self.assertFalse(supports.allowed(self.search, self.comet(), 0, pair))
+        self.assertTrue(any("refuses" in p for p in check(self.data, self.comet(*pair), self.goal)))
+
+    def test_every_searchable_skill_can_be_measured(self):
+        failed, silent = [], []
+        for name, skill in self.data.skills.items():
+            if not skill.shown:
+                continue
+            best = 0
+            for weapon in [None, *sorted(skill.weapons)]:
+                bases = [b.name for b in self.data.bases.values() if b.weapon == weapon and b.level_req <= 90]
+                items = (("Weapon 1", Item(sorted(bases, key=lambda b: -self.data.bases[b].level_req)[0])),) if bases else ()
+                build = Build("Witch", "Lich", 90, (Group(name),), items=items)
+                try:
+                    best = max(best, self.engine.measure(build, self.goal).extra["combined"])
+                except EngineError as error:
+                    failed.append((name, str(error)[:80]))
+            if not best:
+                silent.append(name)
+        self.assertEqual(failed, [])
+        self.assertLess(len(silent), 30, silent)
+
+
+class GameRules(Engine):
+    def test_made_items_give_what_they_say(self):
+        ring = Item("Ruby Ring", affixes=(Affix("Item:IncreasedLife5"),))
+        base = self.raw(self.comet())
+        with_ring = self.raw(self.comet().with_item("Ring 1", ring))
+        self.assertAlmostEqual(with_ring["resists"][0] - base["resists"][0], 25, delta=1)
+        self.assertGreaterEqual(with_ring["life"] - base["life"], 69)
+
+    def test_runes_anoints_and_free_properties_count(self):
+        staff = self.comet()
+        runed = staff.with_item("Weapon 1", Item("Chiming Staff", runes=("Perfect Iron Rune",) * 2))
+        self.assertGreater(self.raw(runed)["combined"], 1.3 * self.raw(staff)["combined"])
+        plain = staff.with_item("Amulet", Item("Bloodstone Amulet"))
+        oiled = staff.with_item("Amulet", Item("Bloodstone Amulet", anoint="Arcane Intensity"))
+        self.assertGreater(self.raw(oiled)["combined"], self.raw(plain)["combined"])
+        for name in ("Mageblood",):
+            values = {self.raw(staff.with_item("Belt", Item(self.data.uniques[name].base, "UNIQUE", name, choices=(c,))))["ehp"]
+                      for c in self.data.uniques[name].pool}
+            self.assertGreater(len(values), 1, f"properties of {name} change nothing")
+
+    def test_steps_of_the_search_stay_legal(self):
+        search = self.search.with_budget(6000)
+        state = search.state(self.comet(level=70))
+        for step in (lambda s: gear.fit(search, s, "Weapon 1"), lambda s: gear.fit(search, s, "Helmet"),
+                     lambda s: supports.optimise(search, s, quick=True), lambda s: buffs.optimise(search, s),
+                     lambda s: tree.grow(search, s, ascendancy=True)):
+            new = step(state)
+            self.assertGreaterEqual(new.score, state.score)
+            self.assertEqual(check(self.data, new.build, self.goal), [])
+            state = new
+
+
+if __name__ == "__main__":
+    unittest.main()

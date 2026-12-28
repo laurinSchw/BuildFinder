@@ -1,0 +1,129 @@
+"""Command line: python -m buildfinder serve | search | skills | work"""
+from __future__ import annotations
+
+import argparse
+import sys
+import traceback
+from pathlib import Path
+
+from . import jobs
+from .backend import BackendMissing, load
+
+HOME = Path(__file__).resolve().parent.parent
+GUIDES = HOME / "guides"
+
+
+def main(argv=None) -> int:
+    try:
+        return run(argv)
+    except BackendMissing as error:
+        print(error, file=sys.stderr)
+        return 2
+
+
+def run(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(prog="buildfinder", description="Finds strong PoE2 builds for a skill.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    serve = commands.add_parser("serve", help="open the page in the browser")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--no-browser", action="store_true")
+
+    search = commands.add_parser("search", help="search for one skill and write a guide")
+    search.add_argument("skill")
+    search.add_argument("--level", type=int, default=90)
+    search.add_argument("--classes", default="", help="ascendancies, separated by commas (default: all)")
+    search.add_argument("--effort", default="normal", choices=("quick", "normal", "deep"))
+    search.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
+    search.add_argument("--uniques", dest="budget", default="any", choices=("none", "any"))
+    search.add_argument("--without", action="append", default=[], help="unique you do not want, repeatable")
+    search.add_argument("--seed", type=int, default=0)
+
+    commands.add_parser("skills", help="list the skills that can be searched")
+    measure = commands.add_parser("measure", help="measure any build under the same rules as ours")
+    measure.add_argument("file", type=Path, help="text file with an import code, or a saved build (.xml)")
+    measure.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
+    work = commands.add_parser("work", help=argparse.SUPPRESS)
+    work.add_argument("folder", type=Path)
+    for command in (serve, search):
+        command.add_argument("--folder", type=Path, default=GUIDES)
+
+    options = parser.parse_args(argv)
+    if options.command == "serve":
+        from .server import serve as start
+        return start(options.folder, options.port, not options.no_browser)
+    if options.command == "skills":
+        backend = load(1)
+        for name in sorted(n for n, s in backend.data.skills.items() if s.shown and not s.buff):
+            print(name)
+        for engine in backend.engines:
+            engine.close()
+        return 0
+    if options.command == "measure":
+        return measure_file(options.file, options.enemy)
+    if options.command == "work":
+        return work_on(options.folder)
+    try:
+        request = jobs.Request.parse({
+            "skill": options.skill, "level": options.level, "effort": options.effort,
+            "ascendancies": [c.strip() for c in options.classes.split(",") if c.strip()],
+            "enemy": options.enemy, "budget": options.budget, "banned": options.without,
+            "seed": options.seed})
+    except ValueError as error:
+        parser.error(str(error))
+    folder = options.folder / jobs.create(options.folder, request)
+    code = work_on(folder)
+    if not code:
+        print(f"\nGuide: {folder / 'guide.md'}")
+    return code
+
+
+def measure_file(file: Path, enemy: str) -> int:
+    from . import pobcode
+    from .guide import short
+    from .model import Goal
+    from .realism import judge
+
+    text = file.read_text(encoding="utf-8")
+    try:
+        xml = text if text.lstrip().startswith("<") else pobcode.decode(text)
+        root = pobcode.parse(xml)
+    except pobcode.BadCode as error:
+        print(error, file=sys.stderr)
+        return 1
+    groups = root.findall(".//Skills/SkillSet/Skill")
+    number = int(root.find("Build").get("mainSocketGroup") or 1)
+    gem = groups[number - 1].find("Gem") if 0 < number <= len(groups) else None
+    skill = gem.get("nameSpec") if gem is not None else ""
+    backend = load(1)
+    goal = Goal(enemy=enemy)
+    try:
+        verdict = judge(backend.engines[0].measure_xml(xml, goal, skill), goal)
+    finally:
+        backend.engines[0].close()
+    print(f"{skill}: {short(verdict.dps)} DPS, {short(verdict.ehp)} EHP, score {short(verdict.score)}")
+    if verdict.raw_dps > verdict.dps * 1.005:
+        print(f"  before our corrections: {short(verdict.raw_dps)} DPS")
+    for c in verdict.corrections:
+        print(f"  {c.target} counts {c.factor:.0%}: {c.why}")
+    for problem in verdict.problems:
+        print(f"  not allowed: {problem}")
+    return 0
+
+
+def work_on(folder: Path) -> int:
+    try:
+        jobs.run(folder)
+        return 0
+    except Exception as error:                      # the page shows this to the user
+        jobs.set_state(folder, "failed", error=str(error) or type(error).__name__)
+        with open(folder / "error.log", "w", encoding="utf-8") as file:
+            traceback.print_exc(file=file)
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

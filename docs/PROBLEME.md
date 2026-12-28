@@ -1,0 +1,52 @@
+# Probleme und Vorbehalte
+
+## Gilt heute
+
+- **Kein Build ist im Spiel getestet.** Alle Zahlen kommen aus Path of Building 2 (Version 0.28.0) und unseren Abzügen.
+- **„Beste“ heißt beste gefundene.** Die Suche probiert nicht alles. Im erfundenen Testspiel liegen zwölf Startwerte höchstens 11 % auseinander, im echten Spiel kann es mehr sein.
+- **Überraschende Sieger muss man von Hand prüfen.** Die Suche findet auch die Fehler von Path of Building. Die Tabelle unten wächst deshalb weiter.
+- **Der Vergleich mit einem echten Spieler fehlt.** callyourname lässt sich noch nicht nachrechnen: Sein Schaden kommt aus dem Support Doedre's Undoing, solche Skills kann die Suche noch nicht wählen. Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
+- **Viele Sieger tragen Mageblood.** Preise kennt das Programm nicht. Man kann Uniques ausschließen oder ganz abschalten.
+
+## Annahmen, die das Ergebnis verschieben
+
+| Annahme | Wert | Folge |
+|---|---|---|
+| Radius eines Bosses | 1 m | Bei 0,5 m verlieren Regen-Skills etwa die Hälfte |
+| Rolls auf Items | Mitte | Perfekte Ausrüstung echter Spieler bleibt stärker |
+| Affixe pro Item | 5, nie die beste Stufe ab 4 Stufen, Stiefel immer mit Tempo | Gleich für alle Builds |
+| Eigenschaften aus dem Genesis-Baum | nicht erlaubt | Ringe wie im alten Comet-Guide gibt es nicht |
+| Frei gewürfelte Uniques | eine Eigenschaft weniger als möglich | Niemand findet eins, auf dem alles passt |
+| Glory und Combo | 1 Einsatz pro 8 oder 4 Sekunden | Geschätzt, nicht gemessen |
+| Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |
+| Effektives Leben über 40.000 | bringt kaum noch Punkte | Sonst sammelt die Suche Ausweichen statt Schaden |
+| Effektives Leben | höchstens 6-mal der mittlere überlebte Treffer | Fängt den alten Fehler mit 372.000 EHP ab |
+| Mana | muss auf Dauer reichen, Flaschen zählen nicht | Vorsichtig gerechnet |
+| Skills von Items und Passives | zählen nur, wenn sie dauerhaft an sind | Sigil of Power eines Stabs zählt zum Beispiel nicht |
+
+## Fehler von Path of Building und was sie verhindert
+
+| Fehler | Schutz |
+|---|---|
+| Supports, die sich gegenseitig ausschließen, zählen zusammen (Zarokh's Refrain mit Zarokh's Revolt) | Verbot in Suche und Regelprüfung |
+| Strahlen und Blitze, die nur andere Gegner treffen, zählen beim Boss mit (Lightning Arrow) | Liste der Schadensteile, die einen einzelnen Gegner treffen |
+| Schaden, der Kills, Leichen oder einen fehlenden Auslöser braucht | Regel `needs` |
+| Sturm zählte als immer da, jeder Blitz als Treffer | Regeln `uptime` und `rain` |
+| Jeder Zauber zählt als Einschlag, obwohl nur einer kommt (Arohongui's Bloodmoon) | Regel `uses` |
+| Stapel und Zustände, die der Build nie hat (Dämonenform, Dark Whispers, geschwächter Gegner) | Alle Einstellungen aus, Test dazu |
+| Arc zahlte nur 4 % seines Manas, Blood Mage sein Leben nicht | Regel `sustain` |
+| Seltene Blutung zählte als dauerhaft | Regel `luck` |
+| Hammer of the Gods ohne genug Glory | Regel `uses` |
+| Nachteile von Supports, die Path of Building nicht kennt | 68 Supports bleiben draußen |
+
+## Eigene Fehler und was sie verhindert
+
+| Fehler | Schutz |
+|---|---|
+| Probierte Buffs blieben im Build | Builds sind unveränderlich |
+| Ein Skill von einem Passiv zählte beim ersten Messen nicht mit | Test misst in anderer Reihenfolge und mit neuem Prozess |
+| Support, der nur allein wirkt, blockierte fünf normale | Mehrere Support-Sets nebeneinander, Vergleich mit vollständiger Suche |
+| Unique, das zwei Passives gleichzeitig braucht, wurde nie gefunden | Passives werden auch paarweise probiert, Test im erfundenen Spiel |
+| Zweiter Fluch, den das Spiel nicht erlaubt | Harte Regel, Wertung 0 |
+| Suche hing bei Klassen mit vielen Zweigen | Festes Budget an Messungen je Schritt |
+| Guter Skill oder gute Klasse flog zu früh raus | Schrittweise Halbierung statt fester Vorauswahl |

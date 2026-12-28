@@ -1,0 +1,227 @@
+"""Making gear for a build, from what can really drop.
+
+Nothing here knows a real player's item. Every item is put together from the
+affixes its base can roll, under limits that are the same for every build, or
+it is a unique with middle rolls.
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+
+from ..model import Item, SLOTS
+from .core import Search, State, better, gain
+
+BASES = 3            # bases per slot that get a full set of affixes
+FRONT = 8            # affixes that are measured again after each choice
+
+
+def place(search: Search, build, where, item: Item | None):
+    """Put an item on; takes off what cannot be worn together with it."""
+    if isinstance(where, int):
+        return build.with_jewel(where, item)
+    build = build.with_item(where, item)
+    if where == "Weapon 1":
+        other = build.item("Weapon 2")
+        if other and search.data.bases[other.base] not in search.data.bases_for("Weapon 2", build):
+            build = build.with_item("Weapon 2", None)
+    return build
+
+
+def slot_name(where) -> str:
+    return f"Jewel {where}" if isinstance(where, int) else where
+
+
+def worn(build, where) -> Item | None:
+    return dict(build.jewels).get(where) if isinstance(where, int) else build.item(where)
+
+
+def places(search: Search, build) -> list:
+    sockets = [n for n in sorted(build.nodes) if search.data.tree.nodes[n].kind == "socket"]
+    return [s for s in SLOTS if search.data.bases_for(s, build)] + sockets
+
+
+def fit(search: Search, state: State, where) -> State:
+    """Best self-made or unique item for one place."""
+    if where in search.locks.slots:
+        return state
+    state = craft(search, state, where)
+    return uniques(search, state, where)[0]
+
+
+def craft(search: Search, state: State, where, only=None) -> State:
+    data = search.data
+    bases = [b for b in data.bases_for(slot_name(where), state.build) if not only or b.name in only]
+    if not bases:
+        return state
+    plain = [(b, place(search, state.build, where, data.plain(b.name))) for b in bases]
+    rated = sorted(zip(search.states([b for _, b in plain]), plain),
+                   key=lambda r: (-r[0].score, r[1][0].name))
+    best = state
+    pools: dict[tuple, list[str]] = {}
+    for start, (base, _) in rated[:BASES]:
+        mods = data.rollable(base.name, state.build.level)
+        pool = pools.get(tuple(sorted(mods)))
+        new, order = _affixes(search, start, where, mods, pool)
+        pools[tuple(sorted(mods))] = order
+        new = runes(search, new, where)
+        if better(new, best):
+            best = new
+    return best
+
+
+def _affixes(search: Search, state: State, where, mods, order):
+    """Add the affix with the best gain until the item is full, then exchange."""
+    data = search.data
+    item = worn(state.build, where)
+    total, _ = data.affix_room(item.base)
+
+    def add(current: State, group: str):
+        now = worn(current.build, where)
+        new = replace(now, affixes=now.affixes + (data.affix(mods[group]),))
+        return place(search, current.build, where, new) if data.item_allowed(new) else None
+
+    key = "affixes", slot_name(where) if not isinstance(where, int) else "Jewel"
+    if order is None:
+        groups = search.shortlist(key, sorted(mods), 12, 4)
+        ideas = [(g, b) for g in groups if (b := add(state, g)) is not None]
+        rated = zip(search.states([b for _, b in ideas]), ideas)
+        order = [g for _, (g, _) in sorted(rated, key=lambda r: (-r[0].score, r[1][0]))]
+        search.remember(key, order)
+    queue = list(order)
+    for _ in range(total - len(item.affixes)):
+        ideas = []
+        for group in queue:
+            build = add(state, group)
+            if build is not None:
+                ideas.append((group, build))
+            if len(ideas) == FRONT:
+                break
+        if not ideas:
+            break
+        states = search.states([b for _, b in ideas])
+        rated = sorted(zip(states, ideas), key=lambda r: (-r[0].score, r[1][0]))
+        if not better(rated[0][0], state):
+            break
+        state = rated[0][0]
+        used = rated[0][1][0]
+        front = [g for _, (g, _) in rated if g != used]
+        queue = front + [g for g in queue if g not in front and g != used]
+    return _exchange(search, state, where, mods, queue[:FRONT]), order
+
+
+def _exchange(search: Search, state: State, where, mods, queue) -> State:
+    data = search.data
+    while True:
+        item = worn(state.build, where)
+        ideas = []
+        fixed = data.plain(item.base).affixes
+        for old in item.affixes:
+            if old in fixed:
+                continue
+            rest = tuple(a for a in item.affixes if a is not old)
+            for group in queue:
+                new = replace(item, affixes=rest + (data.affix(mods[group]),))
+                if data.item_allowed(new):
+                    ideas.append(place(search, state.build, where, new))
+        new_state = search.best(state, ideas)
+        if new_state is state:
+            return state
+        state = new_state
+
+
+def runes(search: Search, state: State, where) -> State:
+    item = worn(state.build, where)
+    data = search.data
+    if item is None:
+        return state
+    choices = data.runes_for(item.base)
+    sockets = data.bases[item.base].sockets
+    if not choices or not sockets:
+        return state
+    current = place(search, state.build, where, replace(item, runes=()))
+    now = search.state(current)
+    for _ in range(sockets):
+        have = worn(now.build, where)
+        ideas = [place(search, now.build, where, replace(have, runes=have.runes + (r,)))
+                 for r in choices if data.rune_free(r, now.build)]
+        new = search.best(now, ideas)
+        if new is now:
+            break
+        now = new
+    return now if better(now, state) else state
+
+
+def sample_jewel(search: Search, state: State) -> Item | None:
+    """A good ordinary jewel for this build, to know what a socket is worth."""
+    tree = search.data.tree
+    owned, _ = search.data.split(state.build)
+    paths = tree.reach(owned, search.data.start_of(state.build))
+    sockets = [(len(p), n) for n, p in paths.items() if tree.nodes[n].kind == "socket"]
+    if not sockets:
+        return None
+    node = min(sockets)[1]
+    with_socket = search.state(state.build.with_nodes(state.build.nodes | {node}))
+    made = craft(search, with_socket, node)
+    return dict(made.build.jewels).get(node)
+
+
+def anoint(search: Search, state: State) -> State:
+    """Oils let the amulet give one more notable passive."""
+    item = state.build.item("Amulet")
+    if item is None or not search.data.anoints:
+        return state
+    owned = {search.data.tree.nodes[n].name for n in state.build.nodes}
+    ideas = search.shortlist("anoints", [n for n in search.data.anoints if n not in owned], 30, 10)
+    states = search.states([place(search, state.build, "Amulet", replace(item, anoint=n)) for n in ideas])
+    ranked = sorted(zip(states, ideas), key=lambda r: (-r[0].score, r[1]))
+    search.remember("anoints", [n for _, n in ranked])
+    return ranked[0][0] if ranked and better(ranked[0][0], state) else state
+
+
+def _pick_variants(search: Search, state: State, where) -> list[tuple[State, Item]]:
+    """Uniques with freely rolled properties: pick one property after the other."""
+    data, goal, found = search.data, search.evaluate.goal, []
+    for item in data.free_uniques_for(slot_name(where), state.build, goal):
+        unique = data.uniques[item.unique]
+        pool = search.shortlist(("pool", unique.name), unique.pool, 25, 10)
+        best = None
+        for _ in range(unique.chosen):
+            have = best[1].choices if best else ()
+            ideas = [replace(item, choices=have + (p,)) for p in pool if unique.fits(have, p)]
+            states = search.states([place(search, state.build, where, i) for i in ideas])
+            if not states:
+                break
+            ranked = sorted(zip(states, ideas), key=lambda r: (-r[0].score, r[1].choices))
+            search.remember(("pool", unique.name), [i.choices[-1] for _, i in ranked])
+            best = ranked[0]
+        if best:
+            found.append(best)
+    return found
+
+
+def uniques(search: Search, state: State, where) -> tuple[State, list[tuple[float, Item]]]:
+    """Best unique as the build stands, and all of them ranked for bigger moves."""
+    data = search.data
+    key = "uniques", slot_name(where) if not isinstance(where, int) else "Jewel"
+    items = data.uniques_for(slot_name(where), state.build, search.evaluate.goal)
+    names = search.shortlist(key, sorted({i.unique for i in items}), 12, 6)
+    items = [i for i in items if i.unique in names]
+    states = search.states([place(search, state.build, where, i) for i in items])
+    for picked, item in _pick_variants(search, state, where):
+        states.append(picked)
+        items.append(item)
+    ranked = sorted(((gain(s, state), i) for s, i in zip(states, items)),
+                    key=lambda r: (-r[0], r[1].unique, r[1].choices))
+    search.remember(key, [i.unique for _, i in ranked])
+    best = state
+    for new in states:
+        if better(new, best):
+            best = new
+    return (runes(search, best, where) if best is not state else state), ranked
+
+
+def fit_all(search: Search, state: State) -> State:
+    for where in places(search, state.build):
+        if not isinstance(where, int) or where in state.build.nodes:
+            state = fit(search, state, where)
+    return state

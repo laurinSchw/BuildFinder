@@ -1,0 +1,5 @@
+__pycache__/
+/guides/
+/pob/
+*.tmp
+/cache/

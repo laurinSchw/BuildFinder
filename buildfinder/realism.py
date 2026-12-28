@@ -1,0 +1,247 @@
+"""Turns Path of Building's numbers into numbers a player can reach.
+
+A search for the highest number also finds every place where the calculator is
+too generous. Every rule below stands for one such place that really happened.
+Rules are plain functions of measured facts, so each one is testable without
+Path of Building, and every correction is listed in the finished guide.
+
+The same rules apply to our builds and to real ones. That is what makes the
+comparison fair.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from .model import Goal
+
+# Things a lone boss never delivers, however good the build is.
+NEVER_ON_BOSS = {
+    "kill": "needs a kill",
+    "corpse": "needs a corpse",
+    "culling": "needs a dying enemy",
+    "minion_death": "needs dying minions",
+    "detonator": "nothing in the build sets it off",
+    "no_trigger": "nothing in the build triggers it",
+}
+MELEE_MINIONS_AROUND_BOSS = 12
+MIN_SUSTAIN = 0.05
+ENOUGH_EHP = 40_000
+
+
+@dataclass(frozen=True)
+class Source:
+    """One part of the damage, measured against the goal's enemy."""
+
+    name: str
+    dps: float
+    from_main: bool = True            # belongs to the chosen skill
+    kind: str = "hit"                 # hit | dot | ailment | minion | trigger
+    needs: tuple[str, ...] = ()
+    # lasting effects (storms, clouds, ground)
+    duration: float | None = None
+    interval: float | None = None     # seconds between two casts
+    counted_as_lasting: bool = False  # PoB assumed it is always there
+    # raining skills: PoB lets every bolt hit the same enemy
+    area_radius: float | None = None
+    bolt_radius: float | None = None
+    # ailments that need luck
+    chance: float | None = None       # chance per hit, 0..1
+    hits_per_second: float | None = None
+    # limited uses: glory, combo, consumed charges
+    uses_per_second: float | None = None
+    max_uses_per_second: float | None = None
+    # minions
+    count: int = 1
+    melee_minion: bool = False
+
+
+@dataclass(frozen=True)
+class Facts:
+    """Everything the calculator measured for one build."""
+
+    sources: tuple[Source, ...] = ()
+    ehp: float = 0.0
+    max_hits: tuple[float, ...] = ()       # largest survivable hit per damage type
+    life: float = 0.0
+    mana: float = 0.0
+    energy_shield: float = 0.0
+    mana_cost: float = 0.0                 # per second
+    mana_gain: float = 0.0
+    life_cost: float = 0.0
+    life_gain: float = 0.0
+    spirit: float = 0.0
+    spirit_used: float = 0.0
+    curses: int = 0
+    curse_limit: int = 1
+    resists: tuple[float, float, float] = (75, 75, 75)
+    chaos_resist: float = 0.0
+    chaos_immune: bool = False
+    missing_attributes: float = 0.0
+    problems: tuple[str, ...] = ()         # hard errors seen by the engine
+    extra: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Correction:
+    rule: str
+    target: str
+    factor: float
+    why: str
+
+
+@dataclass(frozen=True)
+class Verdict:
+    dps: float
+    ehp: float
+    score: float
+    raw_dps: float
+    corrections: tuple[Correction, ...] = ()
+    problems: tuple[str, ...] = ()
+    facts: Facts | None = None
+
+    @property
+    def valid(self) -> bool:
+        return not self.problems
+
+
+# -- rules for one damage source --------------------------------------------
+def rule_needs(s: Source, goal: Goal):
+    for need in s.needs:
+        if need in NEVER_ON_BOSS and (goal.enemy != "None" or need in ("detonator", "no_trigger")):
+            return 0.0, NEVER_ON_BOSS[need]
+
+
+def rule_uptime(s: Source, goal: Goal):
+    """A storm of 1.5 s cast every 10 s is there 15 % of the time, not always."""
+    if s.counted_as_lasting and s.duration is not None and s.interval:
+        share = min(1.0, s.duration / s.interval)
+        if share < 1:
+            return share, f"active {share:.0%} of the time"
+
+
+def rule_rain(s: Source, goal: Goal):
+    """Bolts land anywhere in the area, only some of them touch the boss."""
+    if s.area_radius and s.bolt_radius is not None:
+        touch = goal.boss_radius + s.bolt_radius
+        share = min(1.0, (touch / s.area_radius) ** 2)
+        if share < 1:
+            return share, f"{share:.0%} of the bolts hit one boss"
+
+
+def rule_luck(s: Source, goal: Goal):
+    """An ailment with a small chance is not always there."""
+    if s.chance is None or s.hits_per_second is None or s.duration is None:
+        return None
+    tries = s.hits_per_second * s.duration
+    share = 1 - (1 - min(1.0, max(0.0, s.chance))) ** max(tries, 0.0)
+    if share < 0.995:
+        return share, f"active {share:.0%} of the time"
+
+
+def rule_uses(s: Source, goal: Goal):
+    """Glory, combo and consumed charges limit how often a skill can be used."""
+    if s.uses_per_second and s.max_uses_per_second is not None:
+        share = min(1.0, s.max_uses_per_second / s.uses_per_second)
+        if share < 1:
+            return share, f"only {s.max_uses_per_second:.2f} uses per second are paid for"
+
+
+def rule_crowd(s: Source, goal: Goal):
+    """Only so many short-range minions fit around one enemy."""
+    if s.melee_minion and s.count > MELEE_MINIONS_AROUND_BOSS and goal.enemy != "None":
+        return MELEE_MINIONS_AROUND_BOSS / s.count, f"only {MELEE_MINIONS_AROUND_BOSS} fit around a boss"
+
+
+def rule_side_effect(s: Source, goal: Goal):
+    """A build for a skill has to deal damage with that skill."""
+    if not s.from_main:
+        return 0.0, "does not come from the chosen skill"
+
+
+SOURCE_RULES = (rule_side_effect, rule_needs, rule_uptime, rule_rain, rule_luck,
+                rule_uses, rule_crowd)
+
+
+# -- rules for the whole build ------------------------------------------------
+def sustain(facts: Facts) -> tuple[float, str]:
+    """Share of the casts that costs can really be paid for, in the long run."""
+    share, why = 1.0, ""
+    for name, cost, gain in (("mana", facts.mana_cost, facts.mana_gain),
+                             ("life", facts.life_cost, facts.life_gain)):
+        if cost > 0 and gain < cost:
+            part = max(MIN_SUSTAIN / 10, gain / cost)
+            if part < share:
+                share, why = part, f"{name} pays for {gain / cost:.0%} of the casts"
+    return share, why
+
+
+def plausible_ehp(facts: Facts) -> float:
+    """One passive once faked 372k effective HP on a character that could take
+    a 5k hit. Avoidance and recovery help, but not without limit."""
+    hits = [max(1.0, h) for h in facts.max_hits if math.isfinite(h)]   # immune = no limit
+    if not hits:
+        return facts.ehp
+    mean = math.exp(sum(math.log(h) for h in hits) / len(hits))
+    return min(facts.ehp, 6 * mean)
+
+
+def defence_value(ehp: float) -> float:
+    """Square root of effective HP, and much flatter above what strong real builds
+    have. Otherwise the search stacks avoidance to 120k while damage falls behind."""
+    ehp = max(ehp, 0.0)
+    if ehp <= ENOUGH_EHP:
+        return math.sqrt(ehp)
+    return math.sqrt(ENOUGH_EHP) * (ehp / ENOUGH_EHP) ** 0.15
+
+
+def problems(facts: Facts, goal: Goal) -> tuple[str, ...]:
+    found = list(facts.problems)
+    if facts.spirit_used > facts.spirit + 0.5:
+        found.append(f"reserves {facts.spirit_used:.0f} Spirit but has {facts.spirit:.0f}")
+    if facts.curses > facts.curse_limit:
+        found.append(f"{facts.curses} curses, allowed are {facts.curse_limit}")
+    return tuple(found)
+
+
+def defence_factor(facts: Facts, goal: Goal) -> float:
+    """Every missing point costs score, so that the search is pulled towards
+    capped resistances and met requirements instead of running into a wall."""
+    missing = sum(max(0.0, goal.min_resist - r) for r in facts.resists)
+    if not facts.chaos_immune:
+        missing += 0.5 * max(0.0, goal.min_chaos_resist - facts.chaos_resist)
+    factor = 0.985 ** missing * 0.97 ** facts.missing_attributes
+    if goal.min_life and facts.life + facts.energy_shield < goal.min_life:
+        factor *= (facts.life + facts.energy_shield) / goal.min_life
+    return max(factor, 1e-6)
+
+
+def judge(facts: Facts, goal: Goal) -> Verdict:
+    total, corrections = 0.0, []
+    raw = sum(s.dps for s in facts.sources)
+    for source in facts.sources:
+        dps = source.dps
+        if not math.isfinite(dps) or dps < 0:
+            corrections.append(Correction("broken number", source.name, 0.0, "not a finite number"))
+            continue
+        for rule in SOURCE_RULES:
+            result = rule(source, goal)
+            if result is None or dps == 0:
+                continue
+            factor, why = result
+            corrections.append(Correction(rule.__name__[5:], source.name, factor, why))
+            dps *= factor
+        total += dps
+
+    share, why = sustain(facts)
+    if share < 1:
+        corrections.append(Correction("sustain", "all damage", share, why))
+        total *= share
+
+    ehp = plausible_ehp(facts)
+    if ehp < facts.ehp:
+        corrections.append(Correction("ehp", "effective HP", ehp / facts.ehp,
+                                      "far above every hit it survives"))
+    found = problems(facts, goal)
+    score = 0.0 if found else total * defence_value(ehp) * defence_factor(facts, goal)
+    return Verdict(total, ehp, score, raw, tuple(corrections), found, facts)

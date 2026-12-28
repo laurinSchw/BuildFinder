@@ -1,0 +1,32 @@
+# Todo
+
+Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weiter bestehen.
+
+## Fertig
+
+- [x] Build-Modell, Import-Codes, Passivbaum
+- [x] Regeln gegen zu großzügige Zahlen, je ein Test pro altem Fehler
+- [x] Suche mit Startplänen, Halbierung und Umbau-Schritten
+- [x] Unabhängige Regelprüfung, 28 manipulierte Builds werden erkannt
+- [x] Guide, Warteschlange, Oberfläche im Browser
+- [x] Path of Building 2 angebunden: Spieldaten, Messen, Speichern, Import-Code
+- [x] Gleicher Build, gleiche Zahl: egal in welcher Reihenfolge und nach dem Neuladen
+- [x] Die vier alten Guides ergeben dasselbe effektive Leben wie damals
+- [x] Runen, Salbungen, Juwelen, Uniques mit wählbaren Eigenschaften
+- [x] Fremde Builds nach denselben Regeln messen
+
+## Als Nächstes
+
+- [ ] callyourname: nur Klasse und Skill geben, Ziel mindestens 90 % seiner Wertung. Sein Schaden kommt aus einem Support (Doedre's Undoing), solche Skills kann die Suche noch nicht wählen. Außerdem fehlt sein vollständiger Build.
+- [ ] Bester Skill für eine Klasse
+- [ ] Preise für Uniques, damit man ein Budget angeben kann
+
+## Kannte die alte Version, fehlt hier noch
+
+- [ ] Diener, Spectres, Begleiter
+- [ ] Supports für Buffs und Flüche
+- [ ] Trigger, Totems, Herolde, Skills von Items als Hauptskill
+- [ ] Eigene Ladungen und vorbereitende Skills
+- [ ] Zweites Waffenset, Charms, Baumjuwelen mit Radius
+- [ ] Wertung für Karten statt Boss
+- [ ] Eigenen Charakter verbessern, Levelweg

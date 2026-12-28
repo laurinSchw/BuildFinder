@@ -1,0 +1,299 @@
+"""What the search needs to know about the game, independent of its origin.
+
+``engine.extract`` fills this from Path of Building's own data. The tests fill
+it with a tiny invented game whose best build is known.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from .model import Affix, Build, Item, SLOTS
+from .treegraph import TreeGraph
+
+
+@dataclass(frozen=True)
+class Skill:
+    name: str
+    tags: frozenset[str] = frozenset()
+    weapons: frozenset[str] = frozenset()   # weapon classes it works with, empty = any
+    spirit: float = 0.0
+    buff: bool = False
+    curse: bool = False
+    needs: tuple[str, ...] = ()
+    level_req: int = 0
+    granted_by: str = ""                    # unique that grants it, "" = ordinary gem
+    shown: bool = True                      # can be searched as main skill
+    parts: tuple[str, ...] = ("",)          # damage parts Path of Building tells apart
+    text: str = ""
+    usable: tuple[int, ...] = (1,)          # parts that really hit in normal use
+
+
+@dataclass(frozen=True)
+class Support:
+    name: str
+    family: str = ""                        # only one support of a family per skill
+    lineage: bool = False                   # one of a kind, once per character
+    needs: tuple[str, ...] = ()
+    level_req: int = 0
+    tier: int = 0
+    conflicts: frozenset[str] = frozenset()  # supports that turn the skill into something this one refuses
+
+
+@dataclass(frozen=True)
+class Base:
+    name: str
+    slot: str                               # item type as in SLOTS, "Weapon", "Offhand", "Ring", "Jewel"
+    weapon: str = ""                        # weapon class
+    two_handed: bool = False
+    level_req: int = 0
+    sockets: int = 0
+    tags: frozenset[str] = frozenset()
+    kinship: str = ""                       # bases that differ only in strength share this
+    implicit: str = ""
+    craftable: bool = True                  # False: exists only as a unique
+
+
+@dataclass(frozen=True)
+class Mod:
+    id: str
+    group: str
+    prefix: bool
+    level: int
+    lines: tuple[str, ...] = ()
+
+    @property
+    def family(self) -> tuple[str, str]:
+        """Tiers of the same affix differ only in their numbers."""
+        return self.group, re.sub(r"\(?\d[\d.]*(-\d[\d.]*)?\)?", "#", "|".join(self.lines))
+
+
+@dataclass(frozen=True)
+class Unique:
+    name: str
+    base: str
+    level_req: int = 0
+    limit: int = 1
+    choices: tuple[tuple[str, ...], ...] = ((),)   # possible variant sets
+    price: float | None = None              # in divine orbs, None = unknown
+    grants: str = ""
+    text: str = ""
+    raw: str = ""
+    variants: tuple[str, ...] = ()
+    slots: int = 0                          # freely chosen variants, 0 = one fixed choice
+    pool: tuple[str, ...] = ()              # what can be chosen for each slot
+    ignored: tuple[str, ...] = ()           # lines Path of Building does not count
+    repeats: bool = False                   # the same variant twice counts twice
+    groups: tuple[tuple[str, ...], ...] = ()    # from each of these lists only one
+
+    @property
+    def chosen(self) -> int:
+        """How many of the free variants a build may pick. The last one of a random
+        item stays unpicked, nobody finds one where everything fits."""
+        return max(1, self.slots - 1) if self.slots else 0
+
+    def fits(self, have: tuple[str, ...], new: str) -> bool:
+        """May ``new`` be picked beside what is picked already?"""
+        if self.groups:
+            return not any(new in g and h in g for g in self.groups for h in have)
+        return self.repeats or new not in have
+
+
+@dataclass(frozen=True)
+class GearRules:
+    """The same limits for every build, so nobody wins with better luck."""
+
+    max_affixes: int = 5
+    per_side: int = 3
+    jewel_affixes: int = 3
+    roll: float = 0.5
+    item_level: int = 82
+    skip_best_tier_from: int = 4            # no best tier if a mod has this many
+    must_have: tuple[tuple[str, str], ...] = (("Boots", "MovementVelocity"),)   # nobody plays without
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A starting idea whose parts may only pay off together."""
+
+    name: str
+    keystones: tuple[str, ...] = ()
+    buffs: tuple[str, ...] = ()
+    mods: tuple[str, ...] = ()              # mod groups every fitting item starts with
+
+
+@dataclass
+class GameData:
+    tree: TreeGraph
+    skills: dict[str, Skill]
+    supports: dict[str, Support]
+    fits: dict[str, tuple[str, ...]]        # skill -> supports that may be socketed
+    bases: dict[str, Base]
+    mods: dict[str, Mod]
+    base_mods: dict[str, tuple[str, ...]]   # base -> mods that can roll on it
+    uniques: dict[str, Unique]
+    runes: dict[str, tuple[str, ...]]       # item type -> runes
+    classes: dict[str, str]                 # ascendancy -> class
+    starts: dict[str, int]                  # class or ascendancy -> start node
+    plans: tuple[Plan, ...] = (Plan("free"),)
+    rules: GearRules = field(default_factory=GearRules)
+    anoints: tuple[str, ...] = ()
+    rune_limits: dict[str, int] = field(default_factory=dict)   # runes a character may carry only so often
+    worlds: dict[str, str] = field(default_factory=dict)   # ascendancy -> name its passives carry
+    texts: dict = field(default_factory=dict, repr=False)      # items the engine has written out
+    _rollable: dict = field(default_factory=dict, repr=False)
+
+    def world(self, ascendancy: str) -> str:
+        return self.worlds.get(ascendancy, ascendancy)
+
+    def rune_free(self, rune: str, build: Build) -> bool:
+        limit = self.rune_limits.get(rune)
+        return not limit or sum(i.runes.count(rune) for _, i in build.all_items()) < limit
+
+    def runes_for(self, base: str) -> tuple[str, ...]:
+        """Runes with an effect on this base, listed per base or per item type."""
+        return self.runes.get(base) or self.runes.get(self.bases[base].slot, ())
+
+    # -- points ---------------------------------------------------------------
+    @staticmethod
+    def points(level: int) -> tuple[int, int]:
+        """Passive points (levels plus 24 from the campaign) and ascendancy points."""
+        ascendancy = 2 * sum(level >= at for at in (22, 38, 60, 75))
+        return level - 1 + (24 if level >= 65 else round(24 * level / 65)), ascendancy
+
+    def start_of(self, build: Build, ascendancy: bool = False) -> int:
+        return self.starts[build.ascendancy if ascendancy else build.character]
+
+    def split(self, build: Build) -> tuple[frozenset[int], frozenset[int]]:
+        asc = frozenset(n for n in build.nodes if self.tree.nodes[n].ascendancy)
+        return build.nodes - asc, asc
+
+    # -- gems -------------------------------------------------------------------
+    def supports_for(self, skill: str, level: int) -> list[str]:
+        return [s for s in self.fits.get(skill, ()) if self.supports[s].level_req <= level]
+
+    def buffs(self, level: int, taken=()) -> list[str]:
+        return sorted(n for n, s in self.skills.items()
+                      if s.buff and s.level_req <= level and n not in taken and not s.granted_by)
+
+    # -- items ----------------------------------------------------------------
+    @staticmethod
+    def slot_type(slot: str) -> str:
+        if slot.startswith("Ring"):
+            return "Ring"
+        if slot.startswith("Jewel"):
+            return "Jewel"
+        return {"Weapon 1": "Weapon", "Weapon 2": "Offhand"}.get(slot, slot)
+
+    def bases_for(self, slot: str, build: Build, *, every: bool = False) -> list[Base]:
+        kind = self.slot_type(slot)
+        wanted = self.skills[build.main.skill].weapons if build.main.skill in self.skills else frozenset()
+        main_hand = build.item("Weapon 1")
+        result = []
+        for base in self.bases.values():
+            if base.slot != kind or base.level_req > build.level:
+                continue
+            if kind == "Weapon" and wanted and base.weapon not in wanted:
+                continue
+            if kind == "Offhand" and not self._offhand_ok(main_hand, base):
+                continue
+            result.append(base)
+        return result if every else self._strongest([b for b in result if b.craftable])
+
+    @staticmethod
+    def _strongest(bases: list[Base], keep: int = 2) -> list[Base]:
+        """Of bases that differ only in strength the last ones a level allows."""
+        kin: dict[str, list[Base]] = {}
+        for base in bases:
+            kin.setdefault(base.kinship or base.name, []).append(base)
+        chosen = {b.name for group in kin.values()
+                  for b in sorted(group, key=lambda b: (-b.level_req, b.name))[:keep]}
+        return [b for b in bases if b.name in chosen]
+
+    def _offhand_ok(self, main_hand: Item | None, base: Base) -> bool:
+        weapon = self.bases.get(main_hand.base) if main_hand else None
+        if weapon is None:
+            return base.weapon != "Quiver"
+        if weapon.weapon == "Bow":
+            return base.weapon == "Quiver"
+        return not weapon.two_handed and base.weapon != "Quiver"
+
+    def rollable(self, base: str, level: int) -> dict[str, Mod]:
+        """The strongest allowed tier of every affix on a base."""
+        key = (base, level)
+        if key not in self._rollable:
+            tiers: dict[tuple[str, str], list[Mod]] = {}
+            for mod_id in self.base_mods.get(base, ()):
+                tiers.setdefault(self.mods[mod_id].family, []).append(self.mods[mod_id])
+            best = {}
+            for family in tiers.values():
+                family.sort(key=lambda m: (-m.level, m.id))
+                if len(family) >= self.rules.skip_best_tier_from:
+                    family = family[1:]
+                for mod in family:
+                    if mod.level <= self.rules.item_level and self.needs_level(mod) <= level:
+                        best[mod.id] = mod
+                        break
+            self._rollable[key] = best
+        return self._rollable[key]
+
+    @staticmethod
+    def needs_level(mod: Mod) -> int:
+        return int(mod.level * 0.8)
+
+    def affix_room(self, base: str) -> tuple[int, int]:
+        """(affixes in total, affixes per side)"""
+        if self.bases[base].slot == "Jewel":
+            return self.rules.jewel_affixes, 2
+        return self.rules.max_affixes, self.rules.per_side
+
+    def item_allowed(self, item: Item) -> bool:
+        """Affix rules, used while building and again by the independent check."""
+        if item.rarity == "UNIQUE":
+            return item.unique in self.uniques and self.uniques[item.unique].base == item.base
+        mods = [self.mods.get(a.mod) for a in item.affixes]
+        if any(m is None or m.id not in self.base_mods.get(item.base, ()) for m in mods):
+            return False
+        total, side = self.affix_room(item.base)
+        prefixes = sum(m.prefix for m in mods)
+        return (len({m.group for m in mods}) == len(mods) and len(mods) <= total
+                and prefixes <= side and len(mods) - prefixes <= side)
+
+    def uniques_for(self, slot: str, build: Build, goal) -> list[Item]:
+        """Uniques that may be worn there, once per fixed variant."""
+        return [Item(u.base, "UNIQUE", u.name, choices=choice)
+                for u in self._wearable(slot, build, goal) for choice in u.choices]
+
+    def free_uniques_for(self, slot: str, build: Build, goal) -> list[Item]:
+        """Uniques whose properties still have to be picked."""
+        return [Item(u.base, "UNIQUE", u.name) for u in self._wearable(slot, build, goal) if u.slots]
+
+    def _wearable(self, slot: str, build: Build, goal) -> list[Unique]:
+        bases = {b.name for b in self.bases_for(slot, build, every=True)}
+        worn: dict[str, int] = {}
+        for where, item in build.all_items():
+            if item.unique and where != slot:
+                worn[item.unique] = worn.get(item.unique, 0) + 1
+        limit = {"none": -1.0, "cheap": 1.0, "medium": 10.0}.get(goal.budget)
+        result = []
+        for unique in self.uniques.values():
+            if unique.base not in bases or unique.level_req > build.level:
+                continue
+            if unique.name in goal.banned or worn.get(unique.name, 0) >= unique.limit:
+                continue
+            if limit is not None and (unique.price is None or unique.price > limit):
+                continue
+            result.append(unique)
+        return result
+
+    def plain(self, base: str) -> Item:
+        """An item before the search picks its affixes, with those nobody goes without."""
+        wanted = [group for slot, group in self.rules.must_have if slot == self.bases[base].slot]
+        mods = [m for m in self.rollable(base, 100).values() if m.group in wanted]
+        return Item(base, affixes=tuple(self.affix(m) for m in mods[:1]))
+
+    def affix(self, mod: Mod) -> Affix:
+        return Affix(mod.id, self.rules.roll)
+
+
+__all__ = ["GameData", "GearRules", "Plan", "Skill", "Support", "Base", "Mod", "Unique", "SLOTS"]

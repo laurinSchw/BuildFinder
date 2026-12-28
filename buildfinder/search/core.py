@@ -1,0 +1,112 @@
+"""Shared state and helpers of all search steps."""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+
+from ..evaluator import Evaluator
+from ..gamedata import GameData
+from ..model import Build
+from ..realism import Verdict
+
+MIN_GAIN = 1e-4       # relative, below this a change is noise
+FULL_LOOK = 0.15      # how often a shortlist is thrown away and everything measured
+
+
+class Stop(Exception):
+    """Raised when the budget is used up or the user stops the search."""
+
+
+@dataclass(frozen=True)
+class State:
+    build: Build
+    verdict: Verdict
+
+    @property
+    def score(self) -> float:
+        return self.verdict.score
+
+
+@dataclass(frozen=True)
+class Locks:
+    """Parts a move forced in. Repair steps may not take them out again."""
+
+    nodes: frozenset[int] = frozenset()
+    slots: frozenset[str] = frozenset()
+    skills: frozenset[str] = frozenset()
+    supports: frozenset[str] = frozenset()
+
+
+@dataclass
+class Search:
+    data: GameData
+    evaluate: Evaluator
+    rng: random.Random = field(default_factory=lambda: random.Random(0))
+    budget: int = 10 ** 9               # measured builds, not seconds: repeatable
+    log: object = None
+    stopped: object = None              # callable, True = user wants to stop
+    locks: Locks = Locks()
+    memo: dict = field(default_factory=dict)   # shortlists, only to save time
+
+    def say(self, text: str) -> None:
+        if self.log:
+            self.log(text)
+
+    def state(self, build: Build) -> State:
+        return self.states([build])[0]
+
+    def states(self, builds) -> list[State]:
+        builds = list(builds)
+        if self.evaluate.measured >= self.budget or (self.stopped and self.stopped()):
+            raise Stop
+        return [State(b, v) for b, v in zip(builds, self.evaluate.many(builds))]
+
+    def best(self, state: State, builds) -> State:
+        """The best of the ideas, or the old state if none is really better."""
+        for new in self.states(builds):
+            if better(new, state):
+                state = new
+        return state
+
+    def shortlist(self, key, names, keep: int, extra: int) -> list:
+        """Mostly what did well for this build before, plus a few others by chance.
+        Now and then everything, because a changed build wants different things."""
+        names = list(names)
+        ranking = self.memo.get(("rank", key))
+        if ranking is None or len(names) <= keep + extra or self.rng.random() < FULL_LOOK:
+            return names
+        there = set(names)
+        best = [n for n in ranking if n in there][:keep]
+        rest = [n for n in names if n not in set(best)]
+        return best + self.rng.sample(rest, min(extra, len(rest)))
+
+    def remember(self, key, ranked) -> None:
+        ranked = list(dict.fromkeys(ranked))
+        old = self.memo.get(("rank", key), ())
+        self.memo["rank", key] = ranked + [n for n in old if n not in set(ranked)]
+
+    @property
+    def batch(self) -> int:
+        return 2 * len(self.evaluate.engines)
+
+    def with_locks(self, locks: Locks) -> "Search":
+        return Search(self.data, self.evaluate, self.rng, self.budget, self.log,
+                      self.stopped, locks, self.memo)
+
+    def with_budget(self, more: int) -> "Search":
+        limit = min(self.budget, self.evaluate.measured + more)
+        return Search(self.data, self.evaluate, self.rng, limit, self.log,
+                      self.stopped, self.locks, self.memo)
+
+
+def better(new: State, old: State) -> bool:
+    return new.score > old.score * (1 + MIN_GAIN) and new.score > 0
+
+
+def gain(new: State, old: State) -> float:
+    if new.score <= 0:
+        return -math.inf
+    if old.score <= 0:
+        return math.inf
+    return math.log(new.score / old.score)

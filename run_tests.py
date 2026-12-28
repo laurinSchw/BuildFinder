@@ -1,0 +1,56 @@
+"""Runs the fast test suite, one process per test case, a few side by side.
+
+    python run_tests.py            fast tests, no Path of Building needed
+    python run_tests.py engine     tests that need Path of Building
+    python run_tests.py all
+"""
+import os
+import subprocess
+import sys
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORKERS = max(1, (os.cpu_count() or 4) // 4)        # leaves 75 % of the PC free
+LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+
+
+def ids(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from ids(test)
+        else:
+            yield test.id()
+
+
+def main() -> int:
+    which = sys.argv[1] if len(sys.argv) > 1 else "fast"
+    sys.path.insert(0, HERE)
+    os.chdir(HERE)
+    names = sorted(ids(unittest.defaultTestLoader.discover("tests", top_level_dir=HERE)))
+    if which != "all":
+        names = [n for n in names if ("test_engine" in n) == (which == "engine")]
+    quick = [n for n in names if "WholeSearch" not in n and "test_engine" not in n]
+    slow = [n for n in names if n not in quick]
+    by_class = {}
+    for name in names if which == "engine" else quick:
+        by_class.setdefault(name.rsplit(".", 1)[0], []).append(name)
+    jobs = list(by_class.values()) + ([] if which == "engine" else [[n] for n in slow])
+
+    def run(job):
+        return job, subprocess.run([sys.executable, "-m", "unittest", *job], cwd=HERE,
+                                   capture_output=True, text=True, creationflags=LOW)
+
+    began, failed = time.time(), 0
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for job, done in pool.map(run, jobs):
+            if done.returncode:
+                failed += 1
+                print(done.stderr[-4000:])
+    print(f"{len(names)} tests, {failed} groups failed, {time.time() - began:.0f} s")
+    return 1 if failed or not names else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,247 @@
+"""Turns Path of Building's data into the game data the search works with."""
+from __future__ import annotations
+
+import re
+
+from ..gamedata import Base, GameData, Mod, Plan, Skill, Support, Unique
+from ..treegraph import Node, TreeGraph
+
+WEAPONS = {"Bow", "Claw", "Crossbow", "Dagger", "Flail", "One Hand Axe", "One Hand Mace", "One Hand Sword",
+           "Quarterstaff", "Sceptre", "Spear", "Staff", "Talisman", "Two Hand Axe", "Two Hand Mace",
+           "Two Hand Sword", "Wand"}
+TWO_HANDED = {"Bow", "Crossbow", "Quarterstaff", "Staff", "Talisman", "Two Hand Axe", "Two Hand Mace",
+              "Two Hand Sword"}
+OFFHANDS = {"Buckler", "Crest Shield", "Focus", "Quiver", "Targe", "Tower Shield"}
+ARMOUR = {"Helmet", "Body Armour", "Gloves", "Boots"}
+JEWELLERY = {"Amulet", "Ring", "Belt"}
+
+# Rewards of the campaign that every finished character has. Same for all builds.
+CAMPAIGN = (7855, 9654, 14354, 17386, 22820, 30762, 34570, 46213, 48343, 49123, 49308, 52660, 55625,
+            61559, 61963, 64768)
+
+# Effects a support has in the game but not in Path of Building. With one of
+# these the calculated number would be too good, so the support stays out.
+DRAWBACK = re.compile(
+    r"lose_%|sacrifice_%|_requires_X_glory|required_number|cannot_be_used|unusable|disabled_ms|aiming_delay"
+    r"|only_damage|only_detonate|cannot_manually|consumes_X_rage|_per_5_rage_on|endurance_charges_on_use"
+    r"|consume_X_|when_cast_interval|spectral_arrows_damage|randomise_lower|explosion_delay|delay_ms")
+KILL = re.compile(r"killing blow|on kill|when you kill|you kill|have killed|enemies killed|slain|on death|corpse", re.I)
+
+# What a skill needs before it can be used, read from its description.
+SKILL_NEEDS = (
+    ("corpse", re.compile(r"\bcorpse", re.I)),
+    ("glory", re.compile(r"\bglory\b", re.I)),
+    ("combo", re.compile(r"\bcombo\b", re.I)),
+    ("charge", re.compile(r"consum\w+ [\w ,]*charges?\b", re.I)),
+    ("setup", re.compile(r"\b(frozen|shocked|ignited|heavy stunned|primed for stun|parried|electrocuted|pinned)\b", re.I)),
+)
+NOT_SEARCHABLE = ("Meta", "Trigger", "Triggered", "Totem", "UsedByTotem", "SummonsTotem", "Persistent", "Buff",
+                  "Aura", "Minion", "CreatesMinion", "Warcry", "Herald", "Offering", "Banner", "Companion", "Reservation",
+                  "HasReservation", "Mark", "AppliesCurse")
+
+# Besides the first part of a skill only these count, because they also hit an
+# enemy that stands alone. The beams of Lightning Arrow or the bolts of Lightning
+# Spear fly at other enemies, some parts need a frozen enemy, an infusion or a
+# detonator, and some are just every third strike.
+SECOND_PARTS = {
+    "Fireball": "Explosion", "Essence Drain": "Damage over Time", "Poisonburst Arrow": "Poison Burst",
+    "Stormcaller Arrow": "Bolt", "Earthquake": "Aftershock", "Supercharged Slam": "Aftershock",
+    "Explosive Spear": "Explosion", "Gas Arrow": "Gas Cloud", "Volcano": "Projectiles",
+    "Conductive Runes": "Explosion", "Toxic Growth": "Pustules",
+}
+# Does nothing without another skill that prepares it.
+NEEDS_ANOTHER_SKILL = {"Magnetic Salvo"}
+
+PLANS = (
+    Plan("free"),
+    Plan("mana", ("Mind Over Matter", "Eldritch Battery"), ("Archmage",)),
+    Plan("chaos inoculation", ("Chaos Inoculation",)),
+)
+
+
+def game_data(raw: dict) -> GameData:
+    nodes = {}
+    for n in raw["nodes"]:
+        if n["closed"]:
+            continue
+        nodes[n["id"]] = Node(n["id"], n["name"], n["kind"], tuple(n["links"]), n["ascendancy"],
+                              tuple(n["stats"]), tuple(n["options"]), n["parent"], n["free"])
+    classes = {c["ascendancy"]: c["class"] for c in raw["classes"]}
+    starts = {c["class"]: c["start"] for c in raw["classes"]}
+    starts |= {c["ascendancy"]: c["ascendStart"] for c in raw["classes"]}
+    worlds = {c["ascendancy"]: nodes[c["ascendStart"]].ascendancy for c in raw["classes"]}
+
+    supports = _supports(raw)
+    skills = _skills(raw)
+    # All tiers: a higher one is often better, but some also bring a new drawback.
+    fits = {skill: tuple(n for n in names if n in supports) for skill, names in raw["fits"].items()}
+
+    bases = _bases(raw)
+    mods, base_mods = _mods(raw, bases)
+    return GameData(
+        tree=TreeGraph(nodes), skills=skills, supports=supports, fits=fits,
+        bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
+        uniques=_uniques(raw, bases), runes=_runes(raw, bases), classes=classes, starts=starts,
+        worlds=worlds, plans=PLANS, rune_limits={r["name"]: r["limit"] for r in raw["runes"] if r["limit"]},
+        anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
+                              and not n["ascendancy"]})),
+    )
+
+
+def _supports(raw) -> dict[str, Support]:
+    result = {}
+    for s in raw["supports"]:
+        if s["hidden"] or s["name"] in result:
+            continue
+        needs = []
+        if s["drawback"] or any(DRAWBACK.search(u) for u in s["unmodelled"]):
+            needs.append("drawback")
+        if KILL.search(s["text"]):
+            needs.append("kill")
+        result[s["name"]] = Support(s["name"], s["family"], s["lineage"], tuple(needs), s["level"], s["tier"],
+                                    frozenset(s["conflicts"]))
+    return {n: s for n, s in result.items() if not s.needs}
+
+
+def _skills(raw) -> dict[str, Skill]:
+    result = {}
+    for s in raw["skills"]:
+        types = s["types"]
+        if s["fromItem"] or s["fromTree"] or s["name"] in result:
+            continue
+        damage = types.get("Damage") or types.get("Attack") or types.get("DamageOverTime")
+        curse = bool(types.get("AppliesCurse"))
+        mark = bool(types.get("Mark"))
+        aura = bool(s["spirit"] and (types.get("Buff") or types.get("Persistent")) and not s["minion"]
+                    and not types.get("Meta") and not types.get("Herald") and not types.get("Triggered"))
+        buff = (aura or curse) and not mark
+        shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE)
+        needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
+        result[s["name"]] = Skill(
+            s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
+            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"],
+            usable=tuple(i for i, label in enumerate(s["parts"], 1)
+                         if i == 1 or label == SECOND_PARTS.get(s["name"])))
+    return result
+
+
+NOT_A_BASE = re.compile(r"Runeforged|Runemastered|^Runefather|^Random|Energy Blade")
+ONLY_UNIQUE = {"Ring", "Garment"}
+
+
+def _bases(raw) -> dict[str, tuple[Base, dict]]:
+    result = {}
+    for b in raw["bases"]:
+        kind = b["type"]
+        if b["hidden"] or b["name"] in result or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
+                or "demigods" in b["tags"] or re.search(r"Modifiers? allowed|\{variant", b["implicit"]):
+            continue
+        if kind in WEAPONS:
+            slot, weapon, sockets = "Weapon", kind, 2 if kind in TWO_HANDED else 1
+        elif kind in OFFHANDS:
+            slot, weapon, sockets = "Offhand", kind, 0 if kind == "Quiver" else 1
+        elif kind in ARMOUR:
+            slot, weapon, sockets = kind, "", 2 if kind == "Body Armour" else 1
+        elif kind in JEWELLERY:
+            slot, weapon, sockets = kind, "", 0
+        elif kind == "Jewel" and b["subType"] == "" and b["name"] in ("Ruby", "Emerald", "Sapphire", "Diamond"):
+            slot, weapon, sockets = "Jewel", "", 0
+        else:
+            continue
+        tags = frozenset(t for t in b["tags"] if not t.startswith("genesis_tree"))
+        kinship = f"{kind}|{b['subType']}|{re.sub(r'[0-9.]+', '#', b['implicit'])}"
+        result[b["name"]] = (Base(b["name"], slot, weapon, kind in TWO_HANDED, b["level"], sockets, tags,
+                                  kinship, b["implicit"], 
+                                  "not_for_sale" not in b["tags"] and b["name"] not in ONLY_UNIQUE), b)
+    return result
+
+
+def _can_roll(mod, tags) -> bool:
+    for key, weight in zip(mod["keys"], mod["weights"]):
+        if key in tags:
+            return weight > 0
+    return False
+
+
+def _mods(raw, bases):
+    mods, base_mods, by_tags = {}, {}, {}
+    for name, (base, _) in bases.items():
+        pool = "Jewel" if base.slot == "Jewel" else "Item"
+        key = (pool, base.tags | {"default"})
+        if key not in by_tags:
+            by_tags[key] = tuple(sorted(i for i, m in raw["mods"].items()
+                                        if m["pool"] == pool and _can_roll(m, key[1])))
+        base_mods[name] = by_tags[key]
+        for mod_id in by_tags[key]:
+            if mod_id not in mods:
+                m = raw["mods"][mod_id]
+                mods[mod_id] = Mod(mod_id, m["group"], m["type"] == "Prefix", m["level"], tuple(m["lines"]))
+    return mods, base_mods
+
+
+def _runes(raw, bases) -> dict[str, tuple[str, ...]]:
+    """Runes per base. Only the strongest of runes that differ in numbers alone."""
+    by_slot: dict[str, dict[str, dict]] = {}
+    for rune in raw["runes"]:
+        by_slot.setdefault(rune["slot"], {})[rune["name"]] = rune
+    result, known = {}, {}
+    for name, (base, info) in bases.items():
+        if not base.sockets:
+            continue
+        kind = info["type"].lower()
+        wide = "armour" if base.slot in ARMOUR or base.weapon in ("Buckler", "Crest Shield", "Targe", "Tower Shield") \
+            else "caster" if base.weapon in ("Wand", "Staff", "Focus", "Sceptre") else "weapon"
+        slots = (kind, wide)
+        if slots not in known:
+            best: dict[tuple, tuple] = {}
+            for slot in slots:
+                for rune in by_slot.get(slot, {}).values():
+                    if not rune["lines"]:
+                        continue
+                    shape = tuple(re.sub(r"[\d.]+", "#", line) for line in rune["lines"])
+                    size = sum(float(x) for line in rune["lines"] for x in re.findall(r"\d+\.?\d*", line))
+                    if shape not in best or size > best[shape][0]:
+                        best[shape] = (size, rune["name"])
+            known[slots] = tuple(sorted({n for _, n in best.values()}))
+        result[name] = known[slots]
+    return result
+
+
+HARMLESS = re.compile(r"cannot be Rerolled", re.I)
+VERSION = re.compile(r"^(Pre |Current|Legacy \(|\d+\.\d)", re.I)
+BAD_LINE = re.compile(r"\b(cannot|can't|no longer|lose|less|sacrifice|only|disable|unable|instead|take \d)\b", re.I)
+
+
+def _uniques(raw, bases) -> dict[str, Unique]:
+    result = {}
+    for u in raw["uniques"]:
+        if u["base"] not in bases or u["name"] in result:
+            continue
+        if any(BAD_LINE.search(line) and not HARMLESS.search(line) for line in u["unknown"]):
+            continue                       # a drawback Path of Building does not see
+        variants = u["variants"]
+        real = [i + 1 for i, v in enumerate(variants) if not VERSION.search(v) and "Test Variant" not in v
+                and "(Pre" not in v]
+        if not variants or not real:
+            choices = ((),)
+        elif u["alts"] or len(real) > 12:
+            choices = ()                   # free slots, tuned one by one
+        else:
+            choices = tuple((variants[i - 1],) for i in real)
+        slots = u["alts"] + 1 if real and not choices else 0
+        by_group: dict[int, list[str]] = {}
+        for numbers, group in re.findall(r"\{variant:([\d,]+)\}\{group:(\d+)\}", u["raw"]):
+            for number in numbers.split(","):
+                name = variants[int(number) - 1]
+                if name not in by_group.setdefault(int(group), []):
+                    by_group[int(group)].append(name)
+        groups = tuple(tuple(by_group.get(i, ())) for i in range(1, max(by_group, default=0) + 1))
+        if groups:
+            choices, slots = (), len(groups)
+            real = [variants.index(n) + 1 for group in groups for n in group]
+        result[u["name"]] = Unique(
+            u["name"], u["base"], u["level"], u["limit"] or (1 if bases[u["base"]][0].slot == "Jewel" else 99),
+            choices, None, u["grants"][0] if u["grants"] else "", "; ".join(u["lines"][:8]), u["raw"],
+            tuple(variants), slots, tuple(variants[i - 1] for i in real) if slots else (), tuple(u["unknown"]),
+            "Allow Duplicate Variants: true" in u["raw"], groups)
+    return result

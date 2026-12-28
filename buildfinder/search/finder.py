@@ -1,0 +1,490 @@
+"""The whole search: many cheap starts, few expensive finishes.
+
+1. Every ascendancy is tried with every starting plan, cheaply.
+2. Successive halving: the better half gets twice the effort, again and again.
+   A class is not judged by its first impression only.
+3. The finalists are improved by large neighbourhood search: tear out a part,
+   force something in, repair everything around it, keep it only if the whole
+   build got better. The moves that pay off are tried more often.
+
+The score of the best build can never fall, and the same seed gives the same
+result.
+"""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field, replace
+
+from ..evaluator import Evaluator
+from ..gamedata import GameData, Plan
+from ..model import Build, Group
+from . import buffs, gear, supports, tree
+from .core import Locks, Search, State, Stop, better, gain
+
+
+WANDER = 0.06        # how much weaker a build may be to go on from it, at the start
+
+
+@dataclass
+class Arm:
+    """One ascendancy with one starting plan."""
+
+    ascendancy: str
+    plan: Plan
+    state: State
+    locks: Locks
+    memo: dict = field(default_factory=dict)    # its own shortlists, no class sees another's
+
+    @property
+    def name(self) -> str:
+        return f"{self.ascendancy} / {self.plan.name}"
+
+
+@dataclass
+class Effort:
+    """Measured builds per phase."""
+
+    first: int = 2500
+    rung: int = 3000
+    final: int = 120_000
+    finalists: int = 2
+
+    @classmethod
+    def named(cls, name: str) -> "Effort":
+        return {
+            "quick": cls(1500, 2000, 40_000, 1),
+            "normal": cls(),
+            "deep": cls(4000, 8000, 400_000, 3),
+        }[name]
+
+
+    def measures(self, classes: int, plans: int) -> int:
+        """About how many builds a search will measure, to tell people how long it takes."""
+        arms = classes * plans
+        total, rung = arms * self.first + plans * 5000, self.rung
+        while arms > self.finalists:
+            arms = min(max(self.finalists, math.ceil(arms / 2)), arms - 1, 2 * classes)
+            total += arms * rung
+            rung *= 2
+        return total + min(arms, self.finalists) * self.final
+
+
+@dataclass
+class Result:
+    best: State
+    finals: list[Arm] = field(default_factory=list)
+    first_look: list[tuple[str, str, float, float, float]] = field(default_factory=list)
+    measured: int = 0
+    complete: bool = True
+
+
+class Finder:
+    def __init__(self, data: GameData, evaluate: Evaluator, skill: str, level: int, *,
+                 ascendancies=None, effort: Effort | None = None, seed: int = 0,
+                 log=None, stopped=None):
+        self.data, self.evaluate = data, evaluate
+        self.skill, self.level = skill, level
+        self.ascendancies = sorted(ascendancies or data.classes)
+        self.effort = effort or Effort()
+        self.search = Search(data, evaluate, random.Random(seed), log=log, stopped=stopped)
+        self.templates: dict[str, Build] = {}
+
+    def _for(self, arm: Arm, effort: int) -> Search:
+        search = self.search.with_locks(arm.locks).with_budget(effort)
+        search.memo = arm.memo
+        return search
+
+    # -- phase 1 --------------------------------------------------------------
+    def start(self, ascendancy: str, plan: Plan) -> tuple[Build, Locks] | None:
+        """The bare build of a plan, or None if this class cannot have it."""
+        data = self.data
+        build = Build(data.classes[ascendancy], ascendancy, self.level,
+                      (Group(self.skill),) + tuple(Group(b, role="buff") for b in plan.buffs))
+        keystones = [n.id for n in data.tree.nodes.values()
+                     if n.kind == "keystone" and n.name in plan.keystones]
+        if len(keystones) < len(plan.keystones):
+            return None
+        if keystones:
+            build = tree.force(self.search, build, keystones)
+            if build is None:
+                return None
+        return build, Locks(nodes=frozenset(keystones), skills=frozenset(plan.buffs))
+
+    def dress(self, build: Build, plan: Plan) -> Build:
+        """Gear and supports of the plan's template, found once per plan so that
+        every class starts with exactly the same things."""
+        template = self.templates[plan.name]
+        build = build.with_main(template.main)
+        for slot, item in template.items:
+            build = build.with_item(slot, item)
+        return build
+
+    def template(self, ascendancy: str, plan: Plan) -> None:
+        made = self.start(ascendancy, plan)
+        if made is None or plan.name in self.templates:
+            return
+        build, locks = made
+        search = self.search.with_locks(locks)
+        state = self._armed(search, build)
+        if state.score <= 0:
+            return
+        state = supports.optimise(search, state)
+        for where in gear.places(search, state.build):
+            state = gear.craft(search, state, where)
+        state = supports.optimise(search, state, quick=True)
+        self.templates[plan.name] = state.build
+
+    def _armed(self, search: Search, build: Build) -> State:
+        """A weapon the skill can be used with, or the skill does nothing at all."""
+        state = search.state(build)
+        bases = self.data.bases_for("Weapon 1", build)
+        skill = self.data.skills[self.skill]
+        ideas = []
+        for part in skill.usable:
+            main = build.with_main(replace(build.main, part=part))
+            ideas += [main] + [gear.place(search, main, "Weapon 1", self.data.plain(b.name))
+                               for b in bases]
+        return search.best(state, ideas)
+
+    def first(self, ascendancy: str, plan: Plan) -> Arm | None:
+        made = self.start(ascendancy, plan)
+        if made is None or plan.name not in self.templates:
+            return None
+        build, locks = made
+        state = self.search.state(self.dress(build, plan))
+        arm = Arm(ascendancy, plan, state, locks)
+        search = self._for(arm, self.effort.first)
+        for ascending in (True, False):
+            state = self._within(search, state, lambda s, st: tree.grow(s, st, ascendancy=ascending))
+        arm.state = state
+        return arm if state.score > 0 else None
+
+    @staticmethod
+    def _within(search: Search, state: State, step, walk: bool = False) -> State:
+        """Run a step; if its budget runs out, keep what is already proven."""
+        best = [state]
+        watched = _Watched(search, best)
+        try:
+            new = step(watched, state)
+            return new if better(new, state) or walk else state
+        except Stop:
+            if search.stopped and search.stopped():
+                raise
+            return best[0]
+
+    # -- phase 2 and 3 ----------------------------------------------------------
+    def run(self) -> Result:
+        arms: list[Arm] = []
+        result = None
+        try:
+            self._first_look(arms)
+            result = self._ranking(arms)
+            self._finish(arms)
+        except Stop:
+            if not arms:
+                raise
+            result = result or self._ranking(arms)
+            result.complete = False
+        arms.sort(key=lambda a: -a.state.score)
+        result.finals, result.best = arms, arms[0].state
+        result.measured = self.evaluate.measured
+        return result
+
+    def _first_look(self, arms: list[Arm]) -> None:
+        for plan in self.data.plans:
+            for ascendancy in self.ascendancies:
+                self.template(ascendancy, plan)
+                if plan.name in self.templates:
+                    break
+        if not self.templates:
+            raise ValueError(f"{self.skill} deals no damage that counts, with any weapon")
+        for ascendancy in self.ascendancies:
+            for plan in self.data.plans:
+                arm = self.first(ascendancy, plan)
+                if arm:
+                    arms.append(arm)
+                    self.search.say(f"first look  {arm.name}: {describe(arm.state)}")
+        if not arms:
+            raise ValueError(f"no class can use {self.skill}")
+
+    @staticmethod
+    def _ranking(arms: list[Arm]) -> Result:
+        arms.sort(key=lambda a: -a.state.score)
+        result = Result(arms[0].state)
+        for arm in arms:
+            v = arm.state.verdict
+            result.first_look.append((arm.ascendancy, arm.plan.name, v.dps, v.ehp, v.score))
+        return result
+
+    def _finish(self, arms: list[Arm]) -> None:
+        rung = self.effort.rung
+        while len(arms) > self.effort.finalists:
+            arms[:] = self._survivors(arms)
+            for arm in arms:
+                search = self._for(arm, rung)
+                arm.state = self._within(search, arm.state, self.settle)
+                self.improve(arm, max(0, search.budget - self.evaluate.measured))
+                self.search.say(f"second look  {arm.name}: {describe(arm.state)}")
+            arms.sort(key=lambda a: -a.state.score)
+            rung *= 2
+        for arm in arms:
+            arm.locks = Locks()            # a plan is a start, not a duty
+            self.improve(arm, self.effort.final)
+            self.search.say(f"finished  {arm.name}: {describe(arm.state)}")
+
+    def settle(self, search: Search, state: State) -> State:
+        """Go through everything in a fixed order until a round brings little."""
+        for _ in range(6):
+            before = state
+            for where in gear.places(search, state.build):
+                if not isinstance(where, int) or where in state.build.nodes:
+                    state = gear.fit(search, state, where)
+            state = supports.optimise(search, state, quick=True)
+            state = buffs.optimise(search, state)
+            search.memo.pop("jewel", None)
+            state = tree.rebuild(search, state, 0.3) if better(state, before) else state
+            state = max(before, state, key=lambda s: s.score)
+            state = tree.grow(search, state, ascendancy=True)
+            state = gear.anoint(search, state)
+            if gain(state, before) < 0.05:
+                break
+        return state
+
+    def _survivors(self, arms: list[Arm]) -> list[Arm]:
+        """The better half, but no more than two plans of one ascendancy."""
+        keep, per_class = [], {}
+        size = max(self.effort.finalists, math.ceil(len(arms) / 2))
+        size = min(size, len(arms) - 1)
+        for arm in sorted(arms, key=lambda a: -a.state.score):
+            if per_class.get(arm.ascendancy, 0) < 2 and len(keep) < size:
+                keep.append(arm)
+                per_class[arm.ascendancy] = per_class.get(arm.ascendancy, 0) + 1
+        return keep
+
+    def improve(self, arm: Arm, effort: int) -> None:
+        """Large neighbourhood search. The walk may continue from a slightly weaker
+        build, less and less so towards the end; the best one is always kept."""
+        search = self._for(arm, effort)
+        moves = Moves(self.data, search)
+        begin, current, idle = self.evaluate.measured, arm.state, 0
+        while self.evaluate.measured < search.budget and idle < 12 * len(moves.all):
+            left = 1 - (self.evaluate.measured - begin) / max(1, effort)
+            name, step = moves.pick()
+            used, before = self.evaluate.measured, current
+            new = self._within(search, before, step, walk=True)
+            moves.learn(name, gain(new, before), self.evaluate.measured - used)
+            if better(new, arm.state):
+                arm.state = current = new
+                idle = 0
+                self.search.say(f"{arm.name}: {name} -> {describe(arm.state)}")
+                continue
+            idle += 1
+            if new.score > current.score * (1 - WANDER * left):
+                current = new
+            if idle % (2 * len(moves.all)) == 0:
+                current = arm.state             # wandered off without luck, back to the best
+
+
+class _Watched(Search):
+    """Remembers the best proven state, so running out of budget loses nothing."""
+
+    def __init__(self, search: Search, best: list[State]):
+        super().__init__(search.data, search.evaluate, search.rng, search.budget,
+                         search.log, search.stopped, search.locks, search.memo)
+        self._best = best
+
+    def states(self, builds):
+        states = super().states(builds)
+        for state in states:
+            if better(state, self._best[0]) and self._keeps_locks(state.build):
+                self._best[0] = state
+        return states
+
+    def _keeps_locks(self, build: Build) -> bool:
+        return (self.locks.nodes <= build.nodes
+                and self.locks.skills <= {g.skill for g in build.groups})
+
+    def with_locks(self, locks):
+        return _Watched(super().with_locks(locks), self._best)
+
+
+class Moves:
+    """The moves of the neighbourhood search and how well each one has paid."""
+
+    def __init__(self, data: GameData, search: Search):
+        self.data, self.rng = data, search.rng
+        self.all = {
+            "supports": lambda s, st: supports.optimise(s, st),
+            "gear": self.gear,
+            "anoint": gear.anoint,
+            "gear, several slots": self.gear_together,
+            "other weapon": self.other_weapon,
+            "tree": lambda s, st: tree.rebuild(s, tree.prune(s, st), 0.12),
+            "tree, big part": lambda s, st: self.repair(s, tree.rebuild(s, st, 0.35)),
+            "ascendancy": self.ascend,
+            "buffs": lambda s, st: buffs.optimise(s, st),
+            "attributes": tree.fix_attributes,
+            "force unique": self.force_unique,
+            "force keystone": self.force_keystone,
+            "force buff": self.force_buff,
+            "force plan": self.force_plan,
+        }
+        self.paid = {name: 0.0 for name in self.all}
+        self.cost = {name: 1.0 for name in self.all}
+        self.tries = {name: 0 for name in self.all}
+        self.tried: set = set()
+
+    def pick(self):
+        new = [n for n in self.all if not self.tries[n]]
+        if new:
+            return new[0], self.all[new[0]]
+        total = sum(self.paid.values()) / sum(self.cost.values()) + 1e-9
+        weights = [0.3 + min(2.0, self.paid[n] / self.cost[n] / total) for n in self.all]
+        name = self.rng.choices(list(self.all), weights)[0]
+        return name, self.all[name]
+
+    def learn(self, name: str, won: float, used: int) -> None:
+        self.tries[name] += 1
+        won = 5.0 if won == math.inf else max(0.0, won)
+        self.paid[name] = 0.7 * self.paid[name] + won
+        self.cost[name] = 0.7 * self.cost[name] + max(1, used)
+
+    # -- moves ---------------------------------------------------------------
+    def gear(self, search: Search, state: State) -> State:
+        where = self.rng.choice(gear.places(search, state.build))
+        return gear.fit(search, state, where)
+
+    def gear_together(self, search: Search, state: State) -> State:
+        """Resistances are shared between slots: moving one from the ring to the
+        boots only works if both change at once."""
+        spots = [p for p in gear.places(search, state.build)
+                 if not isinstance(p, int) and p not in search.locks.slots and state.build.item(p)]
+        spots = self.rng.sample(spots, min(3, len(spots)))
+        build = state.build
+        for where in spots:
+            build = build.with_item(where, self.data.plain(build.item(where).base))
+        now = search.state(build)
+        for where in spots * 2:
+            now = gear.fit(search, now, where)
+        return now
+
+    def other_weapon(self, search: Search, state: State) -> State:
+        """A staff instead of wand and focus means giving up two items at once."""
+        now = state.build.item("Weapon 1")
+        kind = self.data.bases[now.base].weapon if now else ""
+        bases = self.data.bases_for("Weapon 1", state.build)
+        wanted = self._next("weapon", sorted({b.weapon for b in bases} - {kind}))
+        if wanted is None:
+            return state
+        plain = [gear.place(search, state.build, "Weapon 1", self.data.plain(b.name))
+                 for b in bases if b.weapon == wanted]
+        best = max(search.states(plain), key=lambda s: s.score)
+        if best.score <= 0:
+            return state
+        base = best.build.item("Weapon 1").base
+        only = {b.name for b in bases if b.name == base}
+        best = gear.craft(search, best, "Weapon 1", only)
+        for where in ("Weapon 2", "Helmet", "Body Armour"):
+            if where in gear.places(search, best.build):
+                best = gear.fit(search, best, where)
+        locks = frozenset({"Weapon 1"})
+        return self.repair(self._with(search, slots=locks), best)
+
+    def ascend(self, search: Search, state: State) -> State:
+        rebuilt = tree.rebuild(search, state, self.rng.choice((0.5, 1.0)), ascendancy=True)
+        return rebuilt if better(rebuilt, state) else self.repair(search, rebuilt)
+
+    def repair(self, search: Search, state: State, hint: str = "") -> State:
+        """Fit the rest of the build to something that was forced in."""
+        if hint:
+            state = tree.rebuild(search, state, 0.3, hint=hint)
+        state = tree.fix_attributes(search, state)
+        state = supports.optimise(search, state, quick=True)
+        spots = [p for p in gear.places(search, state.build) if p not in search.locks.slots]
+        for where in self.rng.sample(spots, min(3, len(spots))):
+            state = gear.fit(search, state, where)
+        return tree.grow(search, tree.prune(search, state))
+
+    def _with(self, search: Search, **more) -> Search:
+        old = search.locks
+        return search.with_locks(Locks(
+            nodes=old.nodes | more.get("nodes", frozenset()),
+            slots=old.slots | more.get("slots", frozenset()),
+            skills=old.skills | more.get("skills", frozenset()),
+            supports=old.supports | more.get("supports", frozenset())))
+
+    def _next(self, kind: str, options):
+        """Go through all options before one comes a second time."""
+        options = list(options)
+        fresh = [o for o in options if (kind, o) not in self.tried]
+        if not fresh:
+            self.tried = {t for t in self.tried if t[0] != kind}
+            fresh = options
+        if not fresh:
+            return None
+        self.tried.add((kind, fresh[0]))
+        return fresh[0]
+
+    def force_unique(self, search: Search, state: State) -> State:
+        """A unique can be worthless alone and carry a build made around it."""
+        spots = gear.places(search, state.build)
+        where = self._next("unique slot", self.rng.sample(spots, len(spots)))
+        _, ranked = gear.uniques(search, state, where)
+        item = self._next(f"unique {where}", [i for value, i in ranked if value > -3])
+        if item is None:
+            return state
+        forced = search.state(gear.place(search, state.build, where, item))
+        if forced.score <= 0:
+            return state
+        text = search.data.uniques[item.unique].text or item.unique
+        return self.repair(self._with(search, slots=frozenset({where})), forced, text)
+
+    def force_keystone(self, search: Search, state: State) -> State:
+        names = [n.id for n in search.data.tree.nodes.values()
+                 if n.kind == "keystone" and not n.ascendancy and n.id not in state.build.nodes]
+        node = self._next("keystone", self.rng.sample(names, len(names)))
+        build = tree.force(search, state.build, [node]) if node is not None else None
+        if build is None:
+            return state
+        return self._forced(search, build, state, " ".join(search.data.tree.nodes[node].stats),
+                            nodes=frozenset({node}))
+
+    def force_buff(self, search: Search, state: State) -> State:
+        taken = {g.skill for g in state.build.groups}
+        names = search.data.buffs(state.build.level, taken)
+        name = self._next("buff", self.rng.sample(names, len(names)))
+        if name is None:
+            return state
+        ideas = [state.build.with_buffs(state.build.buffs + (Group(name, role="buff"),)),
+                 state.build.with_buffs((Group(name, role="buff"),))]
+        forced = max(search.states(ideas), key=lambda s: s.score)
+        return self._forced(search, forced.build, state, search.data.skills[name].text,
+                            skills=frozenset({name}))
+
+    def force_plan(self, search: Search, state: State) -> State:
+        plan = self._next("plan", [p for p in search.data.plans if p.keystones or p.buffs])
+        if plan is None:
+            return state
+        nodes = [n.id for n in search.data.tree.nodes.values()
+                 if n.kind == "keystone" and n.name in plan.keystones]
+        build = tree.force(search, state.build, nodes) if nodes else state.build
+        if build is None:
+            return state
+        rest = tuple(g for g in build.buffs if g.skill not in plan.buffs)
+        wanted = tuple(Group(b, role="buff") for b in plan.buffs)
+        ideas = [build.with_buffs(wanted + rest[:n]) for n in range(len(rest) + 1)]
+        forced = max(search.states(ideas), key=lambda s: s.score)
+        return self._forced(search, forced.build, state, "", nodes=frozenset(nodes),
+                            skills=frozenset(plan.buffs))
+
+    def _forced(self, search: Search, build: Build, state: State, hint: str, **locks) -> State:
+        forced = search.state(build)
+        if forced.score <= 0:
+            return state
+        return self.repair(self._with(search, **locks), forced, hint)
+
+
+def describe(state: State) -> str:
+    v = state.verdict
+    return f"{v.dps:,.0f} DPS, {v.ehp:,.0f} EHP, score {v.score:,.0f}"
