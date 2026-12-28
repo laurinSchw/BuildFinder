@@ -95,7 +95,10 @@ def describe_item(data: GameData, item) -> str:
         if unique.slots > 1:
             lines.append("one more property is random and not chosen here")
     else:
-        head = item.base
+        base = data.bases[item.base]
+        head = base.called or base.name
+        if base.type_id:                        # the implicit tells which one of several
+            lines += base.implicit.split("\n")
         for affix in item.affixes:
             lines += data.mods[affix.mod].lines
     lines += [f"Rune: {r}" for r in item.runes]

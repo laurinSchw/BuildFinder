@@ -56,6 +56,8 @@ class Base:
     kinship: str = ""                       # bases that differ only in strength share this
     implicit: str = ""
     craftable: bool = True                  # False: exists only as a unique
+    called: str = ""                        # name in the game, if several bases share it
+    type_id: str = ""                       # tells bases with the same name apart
 
 
 @dataclass(frozen=True)

@@ -9,11 +9,15 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
 from buildfinder import jobs, server
 from buildfinder.files import patient, swap_in
+from buildfinder.search.finder import Effort
+from tests import world
 
 HOME = Path(__file__).resolve().parent.parent
 TOY = {"BUILDFINDER_BACKEND": "tests.world:backend", "BUILDFINDER_WORKERS": "1"}
@@ -40,6 +44,28 @@ class Files(unittest.TestCase):
                 w.join()
                 self.assertEqual(w.exitcode, 0)
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["shared.json"])
+
+
+class ImportCode(unittest.TestCase):
+    def test_a_code_that_gives_other_numbers_is_reported(self):
+        for lost, expected in ((False, 0), (True, 1)):
+            with self.subTest(lost=lost), tempfile.TemporaryDirectory() as folder:
+                backend = world.backend(1)
+                kept = {}
+
+                def export(build, goal):
+                    kept["code"] = build.with_item("Weapon 2", None).with_item("Helmet", None) if lost else build
+                    return "code"
+
+                backend.export = export
+                backend.reimport = lambda code, goal, skill: backend.engines[0].measure(kept[code], goal)
+                job = jobs.create(Path(folder), jobs.Request("Bolt", 60, ("Seer",), "quick"))
+                small = Effort(60, 60, 150, 1)
+                with mock.patch.object(jobs, "load", lambda: backend), redirect_stdout(StringIO()), \
+                        mock.patch.object(Effort, "named", lambda name: small):
+                    jobs.run(Path(folder) / job)
+                problems = jobs.read(Path(folder), job)["problems"]
+                self.assertEqual(len([p for p in problems if "import code" in p]), expected, problems)
 
 
 class Requests(unittest.TestCase):

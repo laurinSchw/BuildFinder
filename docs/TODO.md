@@ -7,7 +7,7 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 - [x] Build-Modell, Import-Codes, Passivbaum
 - [x] Regeln gegen zu großzügige Zahlen, je ein Test pro altem Fehler
 - [x] Suche mit Startplänen, Halbierung und Umbau-Schritten
-- [x] Unabhängige Regelprüfung, 28 manipulierte Builds werden erkannt
+- [x] Unabhängige Regelprüfung, 30 manipulierte Builds werden erkannt
 - [x] Guide, Warteschlange, Oberfläche im Browser
 - [x] Path of Building 2 angebunden: Spieldaten, Messen, Speichern, Import-Code
 - [x] Gleicher Build, gleiche Zahl: egal in welcher Reihenfolge und nach dem Neuladen

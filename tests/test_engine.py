@@ -3,18 +3,21 @@
 Skipped when Path of Building is not there.
 """
 import glob
+import json
 import random
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
 from buildfinder import pobcode
 from buildfinder.backend import BackendMissing
 from buildfinder.check import check
-from buildfinder.engine import CAMPAIGN, EngineError, backend
+from buildfinder.engine import CAMPAIGN, EngineError, Worker, backend, pob_folder
+from buildfinder.engine.game import game_data
 from buildfinder.engine.text import build_table
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Affix, Build, Goal, Group, Item
@@ -54,6 +57,82 @@ class Engine(unittest.TestCase):
 
     def raw(self, build):
         return self.engine.measure(build, self.goal).extra
+
+
+class SameName(Engine):
+    """Two-Stone Rings come in three kinds that the game does not name differently."""
+
+    def test_each_kind_of_ring_is_its_own_base(self):
+        rings = [b.name for b in self.data.bases.values() if b.called == "Two-Stone Ring"]
+        self.assertEqual(len(rings), 3)
+        bare = self.engine.measure(self.comet(), self.goal).resists
+        gains = set()
+        for ring in rings:
+            build = self.comet().with_item("Ring 1", Item(ring))
+            facts = self.engine.measure(build, self.goal)
+            gains.add(tuple(round(a - b) for a, b in zip(facts.resists, bare)))
+            code = pobcode.encode(self.engine.save(build, self.goal))
+            again = self.engine.measure_xml(pobcode.decode(code), self.goal, "Comet")
+            self.assertEqual(again.resists, facts.resists, ring)
+        self.assertEqual(gains, {(14, 14, 0), (14, 0, 14), (0, 14, 14)})
+
+    def test_every_choice_survives_the_import_code(self):
+        """Without its choice Path of Building counts all versions of a passive at once."""
+        tree_, tested = self.data.tree, 0
+        skills = {True: self.comet(), False: Build("Ranger", "Deadeye", 90, (Group("Lightning Arrow"),), items=(
+            ("Weapon 1", Item("Fanatic Bow")),))}
+        for node in tree_.nodes.values():
+            if not node.options or node.kind == "attribute":
+                continue
+            for ascendancy, character in self.data.classes.items():
+                if self.data.world(ascendancy) != node.ascendancy:
+                    continue
+                bow = character in ("Ranger", "Huntress")
+                base = replace(skills[not bow], character=character, ascendancy=ascendancy)
+                owned = tree.force(self.search, base, [node.id])
+                for option in node.options if owned else ():
+                    with self.subTest(node.name, option=option):
+                        build = owned.with_choice("options", node.id, option)
+                        direct = self.engine.measure(build, self.goal)
+                        code = pobcode.encode(self.engine.save(build, self.goal))
+                        after = self.engine.measure_xml(pobcode.decode(code), self.goal, build.main.skill)
+                        self.assertAlmostEqual(after.ehp, direct.ehp, places=3)
+                        self.assertAlmostEqual(sum(s.dps for s in after.sources),
+                                               sum(s.dps for s in direct.sources), places=3)
+                        tested += 1
+                break
+        self.assertGreater(tested, 25)
+
+    def test_every_extraction_gives_the_same_data(self):
+        """Path of Building's tables have a new order in every process."""
+        with ThreadPoolExecutor(3) as pool:
+            workers = [Worker(pob_folder()) for _ in range(3)]
+            for worker in workers:
+                self.addCleanup(worker.close)
+            found = [game_data(json.loads(t)) for t in pool.map(lambda w: w.ask("extract"), workers)]
+        for other in found[1:]:
+            for name in ("skills", "supports", "fits", "bases", "mods", "base_mods", "runes", "rune_limits", "starts"):
+                a, b = getattr(found[0], name), getattr(other, name)
+                self.assertEqual(list(a.items()), list(b.items()), name)
+            self.assertEqual(list(found[0].uniques), list(other.uniques))
+        self.assertGreater(len(found[0].fits["Spark"]), 40)
+        self.assertIn("Arcane Surge", found[0].fits["Spark"])
+
+    def test_order_of_the_raw_data_does_not_matter(self):
+        file = next((ROOT / "cache").glob("game-*.json"))
+        raw = json.loads(file.read_text(encoding="utf-8"))
+        mixed, rng = {}, random.Random(4)
+        for name, part in raw.items():
+            if isinstance(part, list):
+                mixed[name] = rng.sample(part, len(part))
+            elif isinstance(part, dict):
+                mixed[name] = dict(rng.sample(list(part.items()), len(part)))
+            else:
+                mixed[name] = part
+        one, other = game_data(raw), game_data(mixed)
+        for name in ("skills", "supports", "fits", "bases", "mods", "base_mods", "uniques", "runes", "starts"):
+            a, b = getattr(one, name), getattr(other, name)
+            self.assertEqual(list(a.items()), list(b.items()), name)
 
 
 class Prices(Engine):

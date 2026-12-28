@@ -50,7 +50,7 @@ python run_tests.py
 python run_tests.py engine
 ```
 
-Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung bekannt ist. Der zweite prüft gegen das echte Path of Building. Tests und Suchen benutzen höchstens ein Viertel des Prozessors. Mehr geht mit `$env:BUILDFINDER_WORKERS = "16"` vor dem Befehl, jeder Prozess braucht etwa 0,5 GB Arbeitsspeicher.
+Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung bekannt ist. Der zweite prüft gegen das echte Path of Building. Tests und Suchen benutzen höchstens ein Viertel des Prozessors. Mehr geht mit `$env:BUILDFINDER_WORKERS = "16"` vor dem Befehl, jeder Prozess braucht bis zu 1 GB Arbeitsspeicher.
 
 ## Aufbau
 

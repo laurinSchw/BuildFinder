@@ -3,7 +3,7 @@
 ## Gilt heute
 
 - **Kein Build ist im Spiel getestet.** Alle Zahlen kommen aus Path of Building 2 (Version 0.28.0) und unseren Abzügen.
-- **„Beste“ heißt beste gefundene.** Die Suche probiert nicht alles. Im erfundenen Testspiel blieb einer von 32 Startwerten bei etwa der Hälfte der besten Wertung hängen. Im echten Spiel fand dieselbe Comet-Suche nach einer Regeländerung nicht mehr denselben Sieger (Stormweaver statt Infernalist, 6 % schwächer in der Wertung). Für wichtige Skills lohnt es sich, mehrmals zu suchen.
+- **„Beste“ heißt beste gefundene.** Die Suche probiert nicht alles. Im erfundenen Testspiel blieb einer von 32 Startwerten bei etwa der Hälfte der besten Wertung hängen. Im echten Spiel lagen drei Suchen mit verschiedenen Startwerten bei Boneshatter bis zu 16 % auseinander, bei Lightning Arrow bis zu 9 %. Für wichtige Skills lohnt es sich, mehrmals zu suchen (`--seed 1`, `--seed 2`).
 - **Die neuen Zahlen sind nicht direkt mit den alten Guides vergleichbar.** Die alten nutzten Ringe aus dem Genesis-Baum und Runeforged-Waffen, die hier nicht erlaubt sind.
 - **Überraschende Sieger muss man von Hand prüfen.** Die Suche findet auch die Fehler von Path of Building. Die Tabelle unten wächst deshalb weiter.
 - **Der Vergleich mit einem echten Spieler fehlt.** callyourname lässt sich noch nicht nachrechnen: Sein Schaden kommt aus dem Support Doedre's Undoing, solche Skills kann die Suche noch nicht wählen. Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
@@ -52,6 +52,9 @@
 | Unique, das zwei Passives gleichzeitig braucht, wurde nie gefunden | Passives werden auch paarweise probiert, Test im erfundenen Spiel |
 | Zwei oder drei „Legacy of“-Runen in einem Build, das Spiel erlaubt nur eine. Betraf die ersten vier Guides | Runen mit gemeinsamem Limit zählen zusammen, in Suche und Regelprüfung |
 | Zwei Programme schrieben beim ersten Start dieselbe Datei und eins brach ab | Tausch wird wiederholt, Test mit drei Prozessen |
+| Drei verschiedene Two-Stone Rings heißen gleich, das Programm kannte nur einen zufälligen davon | Jede Sorte ist eine eigene Basis, auch bei sieben anderen Namen, Test dazu |
+| Bei Spark und Ember Fusillade entschied der Zufall, ob der Gem oder ein gleichnamiger Skill eines Items gemeint war | Der Name meint immer den normalen Gem, drei neu gelesene Spieldaten müssen gleich sein |
+| Import-Codes verloren die Auswahl bei Passiven wie Projectile Proximity Specialisation, Path of Building zählte dann alle Versionen | Test für jede Auswahl, und jede Suche lädt ihren eigenen Code zur Probe |
 | Das Ergebnis hing davon ab, wie viele Prozesse rechnen | Feste Schrittgröße, Test mit einem und sieben Prozessen |
 | Jeder Prozess brauchte über 1 GB, bei 16 lief der Arbeitsspeicher voll | Alte Items werden regelmäßig verworfen, Test dazu |
 | Zweiter Fluch, den das Spiel nicht erlaubt | Harte Regel, Wertung 0 |

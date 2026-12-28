@@ -31,6 +31,7 @@ class RuleCheck(unittest.TestCase):
             "other start": b.with_nodes(b.nodes | {2}),
             "too many ascendancy points": b.with_nodes(b.nodes | {401, 402, 403, 404, 405, 407}),
             "impossible option": replace(b, options=((406, "Thunder"),)),
+            "choice left open": replace(b, options=()),
             "six supports": b.with_main(main.with_supports(main.supports + ("Plain D",))),
             "foreign support": b.with_main(Group("Smash", ("Chill Focus",))),
             "two of a family": b.with_main(main.with_supports(("Strong I", "Strong II"))),

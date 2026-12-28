@@ -215,11 +215,26 @@ local function itemData()
 	return bases, mods, runes, uniques
 end
 
+-- Some items and passives grant a skill with the name of an ordinary gem, like
+-- Earthbound's Spark. The name always means the ordinary one. A support can also
+-- be called like a skill.
+local skillByName, supportByName = {}, {}
+do
+	local ranks = { [skillByName] = {}, [supportByName] = {} }
+	for id, gem in pairs(d.gems) do
+		local effect = gem.grantedEffect
+		local byName = effect.support and supportByName or skillByName
+		local rank = (effect.hidden and "1" or "0") .. ((effect.fromItem or effect.fromTree) and "1" or "0") .. id
+		local known = ranks[byName][gem.name]
+		if not known or rank < known then byName[gem.name], ranks[byName][gem.name] = gem, rank end
+	end
+end
+
 local function supportFits(skills)
 	-- PoB's own rule decides which support may be socketed next to which skill.
 	local fits = {}
 	for _, skill in ipairs(skills) do
-		local gem = d.gems[skill.id]
+		local gem = skillByName[skill.name]
 		local names = list()
 		for id, other in pairs(d.gems) do
 			local support = other.grantedEffect
@@ -270,11 +285,7 @@ end
 -- building ------------------------------------------------------------------------
 local specs, itemCache, itemCount, attributeCache = {}, {}, 0, {}
 local cachedItems, MOST_ITEMS = 0, 1000		-- a parsed item needs about 40 KB
-local gemByName = {}
-for id, gem in pairs(d.gems) do
-	local old = gemByName[gem.name]
-	if not old or (old.grantedEffect.hidden and not gem.grantedEffect.hidden) then gemByName[gem.name] = gem end
-end
+local specCount, MOST_SPECS = 0, 4				-- a passive tree with its class about 20 MB
 local function makeItem(want)
 	local cached = itemCache[want.key]
 	if cached then return cached end
@@ -302,6 +313,8 @@ local function specFor(character, ascendancy)
 	local key = character .. "/" .. ascendancy
 	local entry = specs[key]
 	if entry then return entry end
+	if specCount >= MOST_SPECS then specs, specCount = {}, 0 end
+	specCount = specCount + 1
 	local spec = new("PassiveSpec"):PassiveSpec(build, latestTreeVersion)
 	local tree = spec.tree
 	for classId, class in pairs(tree.classes) do
@@ -335,6 +348,7 @@ local function chosenNode(entry, id, pick)
 	spec:ReplaceNode(node, option)
 	spec.tree:ProcessStats(node)
 	node.alloc, node.allocMode = true, 0
+	if treeNode.isMultipleChoiceVariant then node.variantEffectId = option.effectId end		-- or the choice is not saved
 	entry.choice[key] = node
 	return node
 end
@@ -432,7 +446,7 @@ local function grantedGroups(level)
 end
 
 local function apply(want)
-	setGoal(want.goal, want.level, isMelee(gemByName[want.groups[1].skill]))
+	setGoal(want.goal, want.level, isMelee(skillByName[want.groups[1].skill]))
 	local entry = specFor(want.class, want.ascendancy)
 	local spec = entry.spec
 	build.spec = spec
@@ -475,13 +489,13 @@ local function apply(want)
 	local groups = {}
 	for i, group in ipairs(want.groups) do
 		local gems = {}
-		local gem = gemByName[group.skill]
+		local gem = skillByName[group.skill]
 		if not gem then error("unknown gem " .. group.skill) end
 		t_insert(gems, { gemId = gem.id, nameSpec = gem.name, level = m_min(group.level, gem.naturalMaxLevel or 20), quality = group.quality,
 			enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = group.count or 1, corrupted = false, corruptLevel = 0,
 			statSet = { [gem.grantedEffectId] = group.part }, statSetCalcs = {} })
 		for _, name in ipairs(group.supports) do
-			local support = gemByName[name]
+			local support = supportByName[name]
 			if not support then error("unknown support " .. name) end
 			t_insert(gems, { gemId = support.id, nameSpec = support.name, level = 1, quality = 0, enabled = true,
 				enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0, statSet = {}, statSetCalcs = {} })
@@ -675,7 +689,7 @@ function bf_measure_xml(text, enemy)
 	-- An empty build again, or the next one would wear the stranger's items.
 	newBuild()
 	specs, itemCache, usedSlots, currentGoal, grantedCache = {}, {}, {}, nil, {}
-	itemCount, cachedItems = 0, 0
+	itemCount, cachedItems, specCount = 0, 0, 0
 	if not ok then error(result, 0) end
 	return result
 end

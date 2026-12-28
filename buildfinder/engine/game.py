@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from ..gamedata import Base, GameData, Mod, Plan, Skill, Support, Unique
 from ..treegraph import Node, TreeGraph
@@ -59,7 +60,17 @@ PLANS = (
 )
 
 
+def _in_order(raw: dict) -> dict:
+    """Path of Building's tables come out in a different order every time."""
+    keys = {"bases": lambda b: (b["level"], b["id"]), "skills": lambda s: s["id"], "nodes": lambda n: n["id"],
+            "uniques": lambda u: (u["name"], u["base"]), "supports": lambda s: s["name"],
+            "runes": lambda r: (r["name"], r["slot"]), "classes": lambda c: c["ascendancy"]}
+    return {**raw, "mods": dict(sorted(raw["mods"].items())), "fits": dict(sorted(raw["fits"].items())),
+            **{name: sorted(raw[name], key=key) for name, key in keys.items()}}
+
+
 def game_data(raw: dict) -> GameData:
+    raw = _in_order(raw)
     nodes = {}
     for n in raw["nodes"]:
         if n["closed"]:
@@ -129,11 +140,19 @@ NOT_A_BASE = re.compile(r"Runeforged|Runemastered|^Runefather|^Random|Energy Bla
 ONLY_UNIQUE = {"Ring", "Garment"}
 
 
+def _variant(b: dict, first: dict, taken) -> str:
+    """Name for the second, third ... base that has the same name in the game."""
+    special = re.sub(r"^.*?( to|Level \(\S+\)) |\n.*", "", b["implicit"])
+    named = f"{b['name']} ({special})"
+    return named if b["implicit"] != first["implicit"] and named not in taken else f"{b['name']} (level {b['level']})"
+
+
 def _bases(raw) -> dict[str, tuple[Base, dict]]:
+    """Uniques use the plain name. It belongs to the same base that Path of Building takes for it."""
     result = {}
     for b in raw["bases"]:
         kind = b["type"]
-        if b["hidden"] or b["name"] in result or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
+        if b["hidden"] or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
                 or "demigods" in b["tags"] or re.search(r"Modifiers? allowed|\{variant", b["implicit"]):
             continue
         if kind in WEAPONS:
@@ -150,9 +169,17 @@ def _bases(raw) -> dict[str, tuple[Base, dict]]:
             continue
         tags = frozenset(t for t in b["tags"] if not t.startswith("genesis_tree"))
         kinship = f"{kind}|{b['subType']}|{re.sub(r'[0-9.]+', '#', b['implicit'])}"
-        result[b["name"]] = (Base(b["name"], slot, weapon, kind in TWO_HANDED, b["level"], sockets, tags,
-                                  kinship, b["implicit"], 
-                                  "not_for_sale" not in b["tags"] and b["name"] not in ONLY_UNIQUE), b)
+        name = b["name"] if b["name"] not in result else _variant(b, result[b["name"]][1], result)
+        if name in result:
+            continue                            # differs in nothing that matters
+        base = Base(name, slot, weapon, kind in TWO_HANDED, b["level"], sockets, tags, kinship, b["implicit"],
+                    "not_for_sale" not in b["tags"] and b["name"] not in ONLY_UNIQUE
+                    and not (name != b["name"] and "Unique" in b["id"]))
+        if name != b["name"]:
+            first, info = result[b["name"]]
+            result[b["name"]] = replace(first, called=b["name"], type_id=info["id"]), info
+            base = replace(base, called=b["name"], type_id=b["id"])
+        result[name] = base, b
     return result
 
 

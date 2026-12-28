@@ -12,6 +12,7 @@ from typing import Callable
 
 from .gamedata import GameData
 from .model import Build, Goal
+from .realism import Facts
 
 
 class BackendMissing(RuntimeError):
@@ -23,6 +24,7 @@ class Backend:
     data: GameData
     engines: list
     export: Callable[[Build, Goal], str]      # build -> import code
+    reimport: Callable[[str, Goal, str], Facts] | None = None      # import code, goal, skill -> what it gives
 
 
 def workers() -> int:

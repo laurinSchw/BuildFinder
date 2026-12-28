@@ -201,4 +201,5 @@ def backend(count: int) -> Backend:
     folder = pob_folder()
     data = prices.apply(load_data(folder), prices.load(HOME / "cache" / "prices.json"))
     engines = [Engine(folder, data) for _ in range(count)]
-    return Backend(data, engines, lambda build, goal: pobcode.encode(engines[0].save(build, goal)))
+    return Backend(data, engines, lambda build, goal: pobcode.encode(engines[0].save(build, goal)),
+                   lambda code, goal, skill: engines[0].measure_xml(pobcode.decode(code), goal, skill))

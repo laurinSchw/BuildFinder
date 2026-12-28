@@ -14,6 +14,7 @@ from .check import check
 from .evaluator import Evaluator
 from .files import patient, swap_in
 from .model import Goal
+from .realism import judge
 from .search import gear
 from .search.core import Search
 from .search.finder import Effort, Finder
@@ -153,6 +154,11 @@ def run(folder: Path) -> str:
             say("writing the guide")
             rows = guide.ablation(backend.data, evaluate, best.build)
             code = backend.export(best.build, evaluate.goal)
+            if backend.reimport:
+                after = judge(backend.reimport(code, evaluate.goal, request.skill), evaluate.goal)
+                if abs(after.dps - best.verdict.dps) > 1e-3 * best.verdict.dps \
+                        or abs(after.ehp - best.verdict.ehp) > 1e-3 * best.verdict.ehp:
+                    problems.append(f"the import code gives {after.dps:,.0f} DPS and {after.ehp:,.0f} EHP instead")
             text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows,
                                instead=cheaper(backend.data, evaluate, best))
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")

@@ -58,6 +58,10 @@ def _tree(data: GameData, build: Build):
     for node, choice in build.options:
         if node not in build.nodes or choice not in nodes[node].options:
             yield f"impossible choice {choice} on an ascendancy passive"
+    made = {node for node, _ in build.options}
+    for node in build.nodes - made:
+        if nodes[node].options and nodes[node].kind != "attribute":
+            yield f"no choice made on {nodes[node].name}"
     for node, choice in build.attributes:
         if node not in build.nodes or nodes[node].kind != "attribute" \
                 or choice not in ("Strength", "Dexterity", "Intelligence"):

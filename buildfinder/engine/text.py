@@ -24,7 +24,9 @@ def item_text(data: GameData, item: Item) -> str:
     lines = [f"{{range:{a.roll:g}}}{line}" for a in item.affixes for line in data.mods[a.mod].lines]
     if item.anoint:
         implicits.insert(0, f"{{enchant}}Allocates {item.anoint}")
-    head = ["Rarity: RARE", "Build Finder", item.base, f"Item Level: {data.rules.item_level}"]
+    head = ["Rarity: RARE", "Build Finder", base.called or base.name, f"Item Level: {data.rules.item_level}"]
+    if base.type_id:
+        head.append(f"Base Type Id: {base.type_id}")
     return "\n".join([*head, f"Implicits: {len(implicits)}", *implicits, *lines])
 
 
