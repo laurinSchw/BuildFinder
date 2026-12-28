@@ -244,6 +244,8 @@ def _items(data: GameData, build: Build, goal, own: Build | None):
         for rune in (Counter(item.runes) - Counter(old.runes if old else ())).elements():
             if not any(rune in kind for kind in data.rune_kinds(item.base)):
                 yield f"{where}: {rune} does not fit"
+            if own and data.rune_levels.get(rune, 0) > build.level:
+                yield f"{where}: {rune} needs level {data.rune_levels[rune]}"
             if _too_expensive(data.rune_prices.get(rune), goal):
                 yield f"{where}: {rune} is too expensive"
         if not item.raw:                # one with a text is the player's, or _player has reported it

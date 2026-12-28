@@ -57,6 +57,8 @@
 | „Wenn du kürzlich getroffen hast“ für Diener (Emboldening Lead) gilt schon, wenn der Diener trifft | Zählt nur, wenn der Build einen eigenen Schadensskill hat |
 | Vier Spectres ohne Angriffszeit greifen 30-mal pro Sekunde an (Firebreather, Riptide, Krell Throatgnasher, Blackbark Demolisher) | Höchstens ein Angriff alle 1,5 Sekunden, geschätzt |
 | Explosionen sterbender Diener zählen pausenlos (Minion Instability, Explosive Demise) | Regel `needs` |
+| Items und Gems zählen voll, auch wenn dem Charakter Attribute fehlen und er sie gar nicht benutzen kann | Kostet Wertung, und der Guide sagt es. Fehlen sie erst durch die Verbesserung, steht es als Fehler auf der Seite |
+| Ein Item braucht mindestens das Level seiner Runen, das rechnet niemand nach | Beim Verbessern nur Runen, die der Charakter schon tragen kann, in Suche und Regelprüfung |
 | Kurgal's Leash zählt, als gäbe man ununterbrochen Befehle | Bleibt in der Suche draußen |
 
 ## Eigene Fehler und was sie verhindert

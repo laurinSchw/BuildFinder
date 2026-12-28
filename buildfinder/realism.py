@@ -213,6 +213,8 @@ def misses(facts: Facts, ehp: float, goal: Goal) -> tuple[str, ...]:
         found.append(f"{facts.chaos_resist:.0f}% chaos resistance instead of {goal.min_chaos_resist}%")
     if ehp < 0.99 * goal.min_ehp:           # a few points less are no reason to complain
         found.append(f"{ehp:,.0f} effective HP instead of {goal.min_ehp:,.0f}")
+    if facts.missing_attributes >= 0.5:     # the numbers above count everything as if it worked
+        found.append(f"{facts.missing_attributes:.0f} attribute points too few, so not all gems and items can be used")
     return tuple(found)
 
 

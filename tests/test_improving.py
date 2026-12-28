@@ -13,7 +13,7 @@ from buildfinder import __main__ as program
 from buildfinder import guide, improving, jobs, pobcode
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Affix, Build, Goal, Group, Item
-from buildfinder.realism import judge
+from buildfinder.realism import Facts, Source, judge
 from buildfinder.search.core import State
 from buildfinder.search.finder import Effort
 from buildfinder.search.improve import Improvement, Step
@@ -150,6 +150,14 @@ class Jobs(unittest.TestCase):
 
             _, info, _ = self.improve(steps=steps)
             self.assertEqual(len([p for p in info["problems"] if "resistance falls" in p]), expected, info["problems"])
+
+    def test_attributes_that_go_missing_are_a_problem(self):
+        """Path of Building counts items and gems in full that the character cannot use."""
+        def verdict(missing):
+            return judge(Facts((Source("hit", 100),), ehp=100, max_hits=(100,), missing_attributes=missing), Goal())
+
+        for before, after, words in ((0, 12, "12 attribute points are missing instead of 0"), (12, 12, ""), (30, 12, "")):
+            self.assertEqual(" ".join(improving._worse(verdict(before), verdict(after), Goal()))[:len(words) or None], words)
 
     def test_a_code_that_gives_other_numbers_is_reported(self):
         engine = self.backend.engines[0]

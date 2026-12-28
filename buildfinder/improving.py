@@ -75,10 +75,14 @@ def _code(folder: Path) -> str:
 
 
 def _worse(before, after, goal) -> list[str]:
-    """Resistances the player had and lost. What was too low before is only mentioned in the guide."""
-    return [f"{name} resistance falls from {old:.0f}% to {new:.0f}%, below {goal.must_resist}%"
-            for name, old, new in zip(("fire", "cold", "lightning"), before.facts.resists, after.facts.resists)
-            if new < goal.must_resist and new < old - 0.5]
+    """What the player had and lost. What was too low before is only mentioned in the guide."""
+    found = [f"{name} resistance falls from {old:.0f}% to {new:.0f}%, below {goal.must_resist}%"
+             for name, old, new in zip(("fire", "cold", "lightning"), before.facts.resists, after.facts.resists)
+             if new < goal.must_resist and new < old - 0.5]
+    old, new = before.facts.missing_attributes, after.facts.missing_attributes
+    if new >= old + 0.5:
+        found.append(f"{new:.0f} attribute points are missing instead of {old:.0f}, not all gems and items can be used")
+    return found
 
 
 def run(folder: Path) -> str:

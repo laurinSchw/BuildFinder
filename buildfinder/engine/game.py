@@ -95,6 +95,7 @@ def game_data(raw: dict) -> GameData:
         bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
         uniques=_uniques(raw, bases), runes=_runes(raw, bases), classes=classes, starts=starts,
         worlds=worlds, plans=PLANS, rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
+        rune_levels={r["name"]: r["level"] for r in raw["runes"]},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
                               and not n["ascendancy"]})),
         recipes={n["name"]: tuple(n["anoint"]) for n in raw["nodes"] if n["anoint"]},

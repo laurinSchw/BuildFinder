@@ -217,6 +217,19 @@ class Steps(unittest.TestCase):
         self.assertEqual(self.data.runes_for("Ash Wand", Goal(budget="medium")), ["Iron"], "price unknown")
         self.assertEqual(self.data.runes_for("Ash Wand", Goal()), ["Gold"])
 
+    def test_a_player_gets_no_rune_above_the_own_level(self):
+        """An item needs at least the level of its runes, that is how Path of Building shows it, too."""
+        self.data.runes["Weapon"], self.data.rune_levels = (("Gold", "Iron"),), {"Gold": 65, "Iron": 15}
+        self.assertEqual([self.data.runes_for("Ash Wand", Goal(), level) for level in (65, 64, 14)], [["Gold"], ["Iron"], []])
+        self.search.home = Home(self.data, Goal(), self.bare)
+        found = gear.runes(self.search, self.state(), "Weapon 1").build
+        self.assertEqual(found.item("Weapon 1").runes, ("Iron",) * self.data.bases["Ash Wand"].sockets)
+        self.assertEqual([p for p in check(self.data, found, Goal(), self.bare) if "level" in p], [])
+        gold = self.bare.with_item("Weapon 1", Item("Ash Wand", runes=("Gold",)))
+        self.assertIn("Weapon 1: Gold needs level 65", check(self.data, gold, Goal(), self.bare))
+        yours = self.bare.with_item("Weapon 1", Item("Ash Wand", runes=("Gold",), raw="Rarity: RARE\nOld Song\nAsh Wand\nSockets: S"))
+        self.assertFalse([p for p in check(self.data, yours, Goal(), yours) if "level" in p], "the player has it already")
+
     def test_different_runes_can_share_one_limit(self):
         self.data.rune_limits.update(Iron=("one of these", 1), Mind=("one of these", 1))
         build = self.bare.with_item("Helmet", Item("Cap", runes=("Mind",)))

@@ -176,6 +176,7 @@ class GameData:
     # Runes a character may carry only so often: name -> (what counts together, how many)
     rune_limits: dict[str, tuple[str, int]] = field(default_factory=dict)
     rune_prices: dict[str, float] = field(default_factory=dict)
+    rune_levels: dict[str, int] = field(default_factory=dict)      # an item with this rune needs that level
     prices_from: str = ""                   # league and day, empty = no prices
     worlds: dict[str, str] = field(default_factory=dict)   # ascendancy -> name its passives carry
     texts: dict = field(default_factory=dict, repr=False)      # items the engine has written out
@@ -197,9 +198,10 @@ class GameData:
         """Runes with an effect on this base, listed per base or per item type."""
         return self.runes.get(base) or self.runes.get(self.bases[base].slot, ())
 
-    def runes_for(self, base: str, goal) -> list[str]:
-        """The strongest rune of every kind that the budget allows."""
-        best = (next((r for r in kind if self.affordable(self.rune_prices.get(r), goal)), None)
+    def runes_for(self, base: str, goal, level: int = 100) -> list[str]:
+        """The strongest rune of every kind that the budget and the level allow."""
+        best = (next((r for r in kind if self.affordable(self.rune_prices.get(r), goal)
+                      and self.rune_levels.get(r, 0) <= level), None)
                 for kind in self.rune_kinds(base))
         return sorted({r for r in best if r})
 

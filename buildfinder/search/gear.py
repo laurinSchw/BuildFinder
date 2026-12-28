@@ -221,7 +221,8 @@ def runes(search: Search, state: State, where) -> State:
     data = search.data
     if item is None or mirrored(item):
         return state
-    choices = data.runes_for(item.base, search.evaluate.goal)
+    # Ordinary searches do not look at the level of a rune yet, see docs/TODO.md.
+    choices = data.runes_for(item.base, search.evaluate.goal, state.build.level if search.home else 100)
     sockets = _sockets(search, item)
     if not choices or not sockets:
         return state
