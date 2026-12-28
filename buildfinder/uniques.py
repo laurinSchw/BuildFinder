@@ -7,6 +7,18 @@ HEADER = re.compile(r"(Variant|Version|Selected (Alt )?Variant|Selected Version|
                     r"Allow Duplicate Variants|Selected Variant Group)\b")
 
 
+def newest(raw: str) -> int:
+    """Number of the game version that counts: Path of Building takes the last one. 0 = there is only one."""
+    chosen = re.search(r"^Selected Version: (\d+)", raw, re.M)
+    return int(chosen[1]) if chosen else len(re.findall(r"^Version:", raw, re.M))
+
+
+def _marked(kind: str, line: str) -> set[int]:
+    """Versions or variants a line belongs to, empty = all of them."""
+    found = re.search(rf"\{{{kind}:([\d,]+)\}}", line)
+    return {int(n) for n in found[1].split(",")} if found else set()
+
+
 def resolved(unique, choices: tuple[str, ...]) -> str:
     """A unique's text with only the chosen properties left in it.
 
@@ -20,8 +32,7 @@ def resolved(unique, choices: tuple[str, ...]) -> str:
     if unique.repeats:                     # the unpicked slot gets something of little use
         spare = next(p for p in unique.pool if p not in choices)
         wanted.add(unique.variants.index(spare) + 1)
-    version = re.search(r"^Selected Version: (\d+)", raw, re.M)
-    current = int(version[1]) if version else len(re.findall(r"^Version:", raw, re.M))
+    current = newest(raw)
     lines, implicits, position = [], 0, None
     for line in raw.split("\n"):
         if HEADER.match(line):
@@ -32,11 +43,8 @@ def resolved(unique, choices: tuple[str, ...]) -> str:
             continue
         implicit = position is not None and implicits > 0
         implicits -= implicit
-        picked = re.search(r"\{variant:([\d,]+)\}", line)
-        dated = re.search(r"\{version:([\d,]+)\}", line)
-        if picked and not wanted & {int(n) for n in picked[1].split(",")}:
-            continue
-        if dated and current not in {int(n) for n in dated[1].split(",")}:
+        picked, dated = _marked("variant", line), _marked("version", line)
+        if (picked and not wanted & picked) or (dated and current not in dated):
             continue
         lines.append(re.sub(r"\{(variant|version|group):[\d,]+\}", "", line))
         if implicit:
@@ -48,22 +56,27 @@ def resolved(unique, choices: tuple[str, ...]) -> str:
 
 
 def lines(unique, choices: tuple[str, ...]) -> list[str]:
-    """What the item says, without the notes that only Path of Building needs."""
+    """What the item says today, without the notes that only Path of Building needs."""
     if not unique.raw:
         return [unique.text, *choices] if unique.text else list(choices)
     text = resolved(unique, choices)
     selected = re.search(r"^Selected Variant: (\d+)", text, re.M)
-    keep, result = int(selected[1]) if selected else 0, []
+    # Old versions of a unique are variants too ("Pre 0.2.0", "Current"), again the last one counts.
+    last = 0 if "{group:" in text else len(re.findall(r"^Variant:", text, re.M))
+    keep, version, result = int(selected[1]) if selected else last, newest(text), []
+    ground = re.search(r"^Selected Base Variant: (\d+)", text, re.M)       # the plain base or a runeforged one
+    base = int(ground[1]) if ground else 1
     for line in text.split("\n")[3:]:
-        variant = re.search(r"\{variant:([\d,]+)\}", line)
-        if variant and keep and str(keep) not in variant[1].split(","):
+        marks = ((_marked("variant", line), keep), (_marked("version", line), version), (_marked("base", line), base))
+        if any(meant and now and now not in meant for meant, now in marks):
             continue
         line = re.sub(r"\{[^}]*\}", "", line).strip()
-        if line and not NOTE.match(line) and line != unique.base and not line.endswith(f" {unique.base}"):
+        if line and not NOTE.match(line) and line != unique.base:
             result.append(f"{line} (not counted)" if line in unique.ignored else line)
     return result
 
 
-NOTE = re.compile(r"(Variant|Base Variant|Selected|Has Alt|Allow Dup|Version|League|Source|Implicits|Item Level|"
-                  r"Quality|LevelReq|Limited to|Radius|Sockets|Rune|Armour|Evasion|Energy Shield|Charm Slots|"
-                  r"Runic Ward|Requires|Unique ID|Upgrade|Spirit)\b[^:+%]*(:|$)|Corrupted$")
+NOTE = re.compile(r"(Variant|Base Variant|Base Type Id|Selected|Has Alt|Allow Dup|Version|League|Source|Implicits|"
+                  r"Item Level|Quality|LevelReq|Limited to|Radius|Sockets|Rune|Armour|Evasion|Energy Shield|"
+                  r"Charm Slots|Runic Ward|Requires|Unique ID|Upgrade|Spirit)\b[^:+%]*:|"
+                  r"Requires\b|(Corrupted|Mirrored)$")

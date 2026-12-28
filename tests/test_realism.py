@@ -38,6 +38,9 @@ class Damage(unittest.TestCase):
                          ("69% cold resistance instead of 70%",))
         self.assertEqual(len(misses(replace(good, chaos_resist=10), 9_000, goal)), 2)
         self.assertEqual(misses(replace(good, chaos_resist=-60, chaos_immune=True), 25_000, goal), ())
+        rounded = replace(goal, min_ehp=round(20_000 * 1.0, -2))         # a float, as jobs.Request.goal makes it
+        self.assertEqual(misses(good, 19_997, rounded), (), "nobody cares about three points")
+        self.assertEqual(misses(good, 19_700, rounded), ("19,700 effective HP instead of 20,000",))
         self.assertLess(judge(replace(good, ehp=10_000), goal).score, 0.3 * full)
         self.assertLess(judge(replace(good, chaos_resist=0), goal).score, 0.6 * full)
 
