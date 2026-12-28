@@ -53,6 +53,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `guide.py` | Schreibt den Guide |
 | `jobs.py`, `server.py`, `page.html` | Suchaufträge und die Seite im Browser |
 | `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf |
+| `docs/guides/` | Fertige Guides der neuen Version |
 | `reference/` | Vier Guides der alten Version samt Builds, als Vergleich |
 
 ## So sucht er

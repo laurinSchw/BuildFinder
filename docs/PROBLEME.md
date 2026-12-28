@@ -3,7 +3,8 @@
 ## Gilt heute
 
 - **Kein Build ist im Spiel getestet.** Alle Zahlen kommen aus Path of Building 2 (Version 0.28.0) und unseren Abzügen.
-- **„Beste“ heißt beste gefundene.** Die Suche probiert nicht alles. Im erfundenen Testspiel liegen zwölf Startwerte höchstens 11 % auseinander, im echten Spiel kann es mehr sein.
+- **„Beste“ heißt beste gefundene.** Die Suche probiert nicht alles. Im erfundenen Testspiel liegen zwölf Startwerte höchstens 11 % auseinander. Im echten Spiel fand dieselbe Comet-Suche nach einer Regeländerung nicht mehr denselben Sieger (Stormweaver statt Infernalist, 6 % schwächer in der Wertung). Für wichtige Skills lohnt es sich, mehrmals zu suchen.
+- **Die neuen Zahlen sind nicht direkt mit den alten Guides vergleichbar.** Die alten nutzten Ringe aus dem Genesis-Baum und Runeforged-Waffen, die hier nicht erlaubt sind.
 - **Überraschende Sieger muss man von Hand prüfen.** Die Suche findet auch die Fehler von Path of Building. Die Tabelle unten wächst deshalb weiter.
 - **Der Vergleich mit einem echten Spieler fehlt.** callyourname lässt sich noch nicht nachrechnen: Sein Schaden kommt aus dem Support Doedre's Undoing, solche Skills kann die Suche noch nicht wählen. Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
 - **Viele Sieger tragen Mageblood.** Preise kennt das Programm nicht. Man kann Uniques ausschließen oder ganz abschalten.
@@ -15,7 +16,7 @@
 | Radius eines Bosses | 1 m | Bei 0,5 m verlieren Regen-Skills etwa die Hälfte |
 | Rolls auf Items | Mitte | Perfekte Ausrüstung echter Spieler bleibt stärker |
 | Affixe pro Item | 5, nie die beste Stufe ab 4 Stufen, Stiefel immer mit Tempo | Gleich für alle Builds |
-| Eigenschaften aus dem Genesis-Baum | nicht erlaubt | Ringe wie im alten Comet-Guide gibt es nicht |
+| Runeforged-Basen und Eigenschaften aus dem Genesis-Baum | nicht erlaubt | Ringe wie im alten Comet-Guide gibt es nicht |
 | Frei gewürfelte Uniques | eine Eigenschaft weniger als möglich | Niemand findet eins, auf dem alles passt |
 | Glory und Combo | 1 Einsatz pro 8 oder 4 Sekunden | Geschätzt, nicht gemessen |
 | Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |

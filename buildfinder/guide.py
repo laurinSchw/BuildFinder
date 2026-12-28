@@ -115,7 +115,7 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
         out += ["", "## Import code for Path of Building 2", "", "```", code, "```"]
     if len(result.finals) > 1:
         top = result.best.score or 1
-        out += ["", "## Other finished builds", "", "| Build | DPS | EHP | Score |", "|---|---|---|---|"]
+        out += ["", "## Other finished builds", "", "| Class / starting plan | DPS | EHP | Score |", "|---|---|---|---|"]
         out += [f"| {a.name} | {short(a.state.verdict.dps)} | {short(a.state.verdict.ehp)} | "
                 f"{a.state.score / top:.0%} |" for a in result.finals]
     if result.first_look:
