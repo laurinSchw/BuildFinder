@@ -28,7 +28,7 @@ from .text import build_table
 
 HOME = Path(__file__).resolve().parent.parent.parent
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
-RESTART_AFTER = 40_000                     # builds; every new item stays in Lua's memory
+RESTART_AFTER = 15_000                     # builds; Path of Building needs more and more memory
 
 # How often skills that must be earned can be used against one boss, per second.
 # Path of Building does not limit them at all, these are cautious estimates.
