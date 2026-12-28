@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--back); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
 button:hover { border-color: var(--gold); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
@@ -19,9 +19,14 @@ h1 { font-size: 20px; margin: 0; } h2 { font-size: 13px; font-weight: 600; margi
 
 #side { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 16px; overflow-y: auto; }
 #side form { margin-top: 14px; } #side label { display: block; margin-bottom: 10px; }
-#side input[type=text], #side input[type=number], #side select { width: 100%; padding: 8px 10px; background: var(--deep); border: 1px solid var(--line); border-radius: 4px; }
+#side input[type=text], #side input[type=number], #side select, #side textarea { width: 100%; padding: 8px 10px; background: var(--deep); border: 1px solid var(--line); border-radius: 4px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+#side textarea { display: block; height: 96px; resize: vertical; font: 12px/1.4 Consolas, monospace; overflow-wrap: anywhere; } #where { margin: -4px 0 12px; }
+#way { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--deep); }
+#side #way label { margin: 0; position: relative; } #way input { position: absolute; opacity: 0; } #way span { display: block; padding: 6px 4px; text-align: center; color: var(--soft); border-radius: 3px; cursor: pointer; }
+#way :checked + span { background: var(--line); color: var(--text); } #way :focus-visible + span { outline: 2px solid var(--gold); outline-offset: 1px; }
 #go { width: 100%; background: var(--gold); border-color: var(--gold); color: #14100a; font-weight: 600; padding: 9px; }
-#error { margin: 8px 0 0; } #error:empty { display: none; }
+#error { margin: 8px 0 0; } #error:empty { display: none; } #error::first-letter { text-transform: uppercase; }
 details { margin-top: 12px; } summary { cursor: pointer; color: var(--soft); } details[open] summary { margin-bottom: 10px; }
 .classes { max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin-bottom: 10px; }
 #side .classes label { margin: 0; } .classes .sub { padding-left: 20px; color: var(--soft); }
@@ -37,6 +42,10 @@ details { margin-top: 12px; } summary { cursor: pointer; color: var(--soft); } d
 #top .who { margin-right: auto; } #top strong { font-size: 20px; font-weight: 600; } #top .number { text-align: right; } #top .number span { display: block; font-size: 12px; color: var(--soft); line-height: 1.2; }
 #save[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
 #warn { padding: 8px 18px; border-bottom: 1px solid var(--line); }
+#parts { flex: 1; min-height: 0; display: flex; } #view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#steps { flex: none; width: 400px; overflow-y: auto; padding: 14px 18px; border-right: 1px solid var(--line); overflow-wrap: anywhere; } #steps h2 { font-size: 17px; color: var(--text); margin: 0; }
+#steps ol { list-style: none; margin: 0; padding: 0; } #steps li { padding: 12px 0; border-top: 1px solid var(--line); } #steps h3 { font-size: 15px; font-weight: 600; margin: 0; } #steps p { margin: 4px 0 10px; }
+#steps dl { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 10px; margin: 6px 0 0; font-size: 13px; } #steps dt { color: var(--soft); } #steps dd { margin: 0; } .gain { color: var(--gold); }
 #tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
 #tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--soft); }
 #tabs button[aria-selected=true] { color: var(--text); border-color: var(--gold); }
@@ -57,42 +66,48 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
 .group li { padding: 6px 0 6px 18px; } .group li:first-child { padding-left: 0; font-size: 17px; } .group li div { font-size: 13px; color: var(--soft); }
 #notes { max-width: 900px; overflow-wrap: anywhere; } #notes h2 { font-size: 17px; color: var(--text); margin: 26px 0 8px; } #notes h3 { margin: 18px 0 6px; font-size: 15px; }
 #notes table { border-collapse: collapse; } #notes td { border-bottom: 1px solid var(--line); padding: 4px 16px 4px 0; vertical-align: top; } #notes blockquote { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--bad); }
-@media (max-width: 900px) { html, body { height: auto; } body { display: block; } #side { border-right: 0; border-bottom: 1px solid var(--line); } #main { height: auto; } #body { display: block; } #stats { border-right: 0; } #tree { height: 70vh; } }
+@media (max-width: 1500px) { #parts { flex-direction: column; } #steps dl { grid-template-columns: 62px minmax(0, 1fr) 50px minmax(0, 1fr); } #steps { width: auto; max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--line); } }
+@media (max-width: 900px) { html, body { height: auto; } body { display: block; } #side { border-right: 0; border-bottom: 1px solid var(--line); } #main { height: auto; } #body, #parts { display: block; } #steps { max-height: none; } #steps dl { grid-template-columns: 62px minmax(0, 1fr); } #stats { border-right: 0; } #tree { height: 70vh; } }
 </style>
 </head>
 <body>
 <div id="side">
   <h1>Build finder</h1>
   <form id="form">
-    <label>Skill<input type="text" id="skill" list="skills" autocomplete="off" required placeholder="Comet"></label><datalist id="skills"></datalist>
+    <div id="way" role="radiogroup" aria-label="What to do"><label><input type="radio" name="way" value="find" checked><span>New build</span></label><label><input type="radio" name="way" value="improve"><span>Improve mine</span></label></div>
+    <fieldset data-way="find"><label>Skill<input type="text" id="skill" list="skills" autocomplete="off" required placeholder="Comet"></label><datalist id="skills"></datalist></fieldset>
+    <fieldset data-way="improve" hidden disabled><label>Import code of your build<textarea id="code" required spellcheck="false" autocomplete="off" aria-describedby="where"></textarea></label>
+      <p id="where" class="soft small">In Path of Building, open Import/Export, press Generate, then Copy.</p></fieldset>
     <button id="go">Find a build</button>
     <p id="error" class="bad small" role="alert"></p>
     <details><summary>Options</summary>
-      <label>Level<input type="number" id="level" min="20" max="100" value="90" required></label>
+      <fieldset data-way="find"><label>Level<input type="number" id="level" min="20" max="100" value="90" required></label></fieldset>
       <label>Budget<select id="budget"><option value="cheap">Cheap, up to 1 divine per item</option><option value="medium" selected>Medium, up to 10 divine per item</option><option value="high">High, up to 100 divine per item</option><option value="none">Medium, no unique items</option></select></label>
       <label>How thorough<select id="effort"><option value="quick">Quick</option><option value="normal" selected>Normal</option><option value="deep">Deep</option></select></label>
       <label>Enemy<select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
-      <label>Uniques you do not want<input type="text" id="banned" placeholder="Megalomaniac, ..."></label>
-      <span>Classes</span><div class="classes" id="classes"></div>
+      <fieldset data-way="find"><label>Uniques you do not want<input type="text" id="banned" placeholder="Megalomaniac, ..."></label>
+      <span>Classes</span><div class="classes" id="classes"></div></fieldset>
     </details>
-    <p id="time" class="soft small"></p>
+    <p id="time" class="soft small" data-way="find"></p>
   </form>
   <div id="savedBox" hidden><h2>Saved builds</h2><ul class="jobs" id="saved"></ul></div>
   <div id="recentBox" hidden><h2>Searches</h2><ul class="jobs" id="recent"></ul></div>
 </div>
 <div id="main">
-  <div id="empty"><h1>Pick a skill</h1><p class="soft">The finished build opens here, with its passive tree, items and skills.</p></div>
+  <div id="empty"><h1>Pick a skill or paste your build</h1><p class="soft">The finished build opens here, with its passive tree, items and skills.</p></div>
   <div id="progress" hidden><h1 id="what"></h1><p id="state" class="soft"></p><ol id="log" aria-live="polite"></ol><button id="stop">Stop the search</button></div>
   <div id="build" hidden>
     <div id="top"><div class="who"><strong id="name"></strong><div id="who" class="soft small"></div></div>
       <div class="number"><span>DPS</span><strong id="dps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
       <button id="save" aria-pressed="false">Save</button><button id="copy">Copy import code</button></div>
     <div id="warn" class="bad" hidden></div>
+    <div id="parts"><section id="steps" aria-label="What to change" tabindex="0" hidden></section><div id="view">
     <div id="tabs" role="tablist"></div>
     <div id="body"><div id="stats" aria-label="Values in Path of Building"></div>
       <div class="pane" id="tree" role="tabpanel"><canvas id="canvas" tabindex="0" aria-label="Passive tree. The notes list every notable passive."></canvas>
         <div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit">Show build</button></div><div id="tip" hidden></div></div>
       <div class="pane" id="items" role="tabpanel" hidden></div><div class="pane" id="skillsPane" role="tabpanel" hidden></div><div class="pane" role="tabpanel" id="notesPane" hidden><div id="notes"></div></div></div>
+    </div></div>
   </div>
 </div>
 <script>
@@ -102,10 +117,13 @@ const make = (tag, text, name) => { const e = document.createElement(tag); if (t
 const memory = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const words = { waiting: "waiting for its turn", running: "searching", done: "", stopped: "stopped early", failed: "failed", interrupted: "interrupted" };
 const short = v => v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : String(Math.round(v || 0));
+const improved = job => job.request.kind === "improve";
+const title = job => improved(job) ? "Your " + (job.request.skill || "build") : job.request.skill;
 const busy = job => job.state === "running" || job.state === "waiting";
 
 async function api(path, body) {
-  const reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Build-Finder": "1" }, body: JSON.stringify(body) });
+  const reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Build-Finder": "1" }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error("The build finder does not answer. Is its black window still open?"); });
   const data = await reply.json();
   if (!reply.ok) throw new Error(data.error || "That did not work.");
   return data;
@@ -148,8 +166,21 @@ function duration() {
 }
 const estimate = () => { const d = duration(); $("time").textContent = d && `Takes ${d}.`; };
 $("form").addEventListener("change", estimate);
+const way = () => document.querySelector("[name=way]:checked").value;
+function choose() {
+  for (const part of document.querySelectorAll("[data-way]")) part.hidden = part.disabled = part.dataset.way !== way();
+  $("go").textContent = way() === "find" ? "Find a build" : "Improve my build"; $("error").textContent = "";
+}
+$("way").onchange = choose; choose();
 $("form").onsubmit = async event => {
   event.preventDefault(); $("error").textContent = "";
+  if (way() === "improve") {
+    try {
+      const made = await api("/api/improve", { code: $("code").value.trim(), effort: $("effort").value, budget: $("budget").value, enemy: $("enemy").value });
+      $("code").value = ""; open(made.id);
+    } catch (error) { $("error").textContent = error.message; }
+    return;
+  }
   const on = ticks().filter(t => t.checked).map(t => t.value);
   if (!on.length) { $("error").textContent = "Please tick at least one class."; return; }
   try {
@@ -162,11 +193,19 @@ $("form").onsubmit = async event => {
 /* -- list on the left and what is open -- */
 let list = [], current = memory.get("open", ""), drawn = "", listed = "";
 function open(id) { current = id; memory.set("open", id); listed = ""; refresh(); }
+const better = job => job.dps !== job.start_dps || job.ehp !== job.start_ehp;
+const change = (from, to) => from === undefined || short(from) === short(to) ? short(to) : `${short(from)} \u2192 ${short(to)}`;
+function summary(job) {
+  const state = words[job.state], after = state && ", " + state;
+  if (!improved(job)) return job.dps ? `${job.ascendancy} ${job.request.level}, ${short(job.dps)} DPS` + after : `Level ${job.request.level}, ${state}`;
+  if (!job.dps) return state;
+  return `${change(job.start_dps, job.dps)} DPS, ${change(job.start_ehp, job.ehp)} effective HP` + (better(job) ? "" : ", as before") + after;
+}
 function row(job) {
   const item = make("li"), b = make("button"), line = make("div");
-  b.append(make("strong", job.request.skill)); b.setAttribute("aria-current", job.id === current);
+  b.append(make("strong", title(job))); b.setAttribute("aria-current", job.id === current);
   line.className = "small " + (job.state === "failed" ? "bad" : "soft");
-  line.textContent = job.dps ? `${job.ascendancy} ${job.request.level}, ${short(job.dps)} DPS` + (words[job.state] ? ", " + words[job.state] : "") : `Level ${job.request.level}, ${words[job.state]}`;
+  line.textContent = summary(job);
   b.append(line); b.onclick = () => open(job.id); item.append(b); return item;
 }
 async function refresh() {
@@ -180,8 +219,8 @@ async function refresh() {
   if (!job) return;
   if (finished) { $("save").setAttribute("aria-pressed", job.saved); $("save").textContent = job.saved ? "Saved" : "Save"; if (drawn !== job.id) { drawn = job.id; show(job); } return; }
   drawn = "";
-  $("what").textContent = job.request.skill; $("stop").hidden = !busy(job);
-  $("state").textContent = job.error || { waiting: "Waiting for the search before it.", running: "Searching. You can close this page, but leave the black window open." }[job.state] || `This search was ${words[job.state]}.`;
+  $("what").textContent = title(job); $("stop").hidden = !busy(job);
+  $("state").textContent = job.error || { waiting: "Waiting for the search before it.", running: (improved(job) ? "Looking for what makes your build better." : "Searching.") + " You can close this page, but leave the black window open." }[job.state] || `This search was ${words[job.state]}.`;
   $("log").replaceChildren(...job.log.slice(-1).map(l => make("li", l)));
   $("stop").onclick = async () => { $("stop").disabled = true; try { await api(`/api/jobs/${job.id}/stop`, {}); } catch {} $("stop").disabled = false; refresh(); };
 }
@@ -200,15 +239,16 @@ for (const [id, name] of Object.entries(tabs)) {
 }
 let tree = null, view = null;
 async function show(job) {
-  $("name").textContent = job.request.skill; $("who").textContent = `${job.ascendancy}, level ${job.request.level}`;
-  $("dps").textContent = short(job.dps); $("ehp").textContent = short(job.ehp);
-  $("warn").hidden = !job.problems?.length; $("warn").textContent = "Do not use this build. " + (job.problems || []).join(", ") + ".";
+  $("name").textContent = title(job); $("who").textContent = `${job.ascendancy || "No ascendancy"}, level ${job.request.level}` + (improved(job) && better(job) ? ", with all changes" : "");
+  $("dps").textContent = change(job.start_dps, job.dps); $("ehp").textContent = change(job.start_ehp, job.ehp);
+  $("steps").hidden = !improved(job); $("steps").replaceChildren(); if (improved(job)) steps(job);
+  $("warn").hidden = !job.problems?.length; $("warn").textContent = (improved(job) && !better(job) ? "Do not trust these numbers. " : "Do not use this build. ") + (job.problems || []).join(", ") + ".";
   $("save").onclick = async () => { try { await api(`/api/jobs/${job.id}/save`, { saved: $("save").getAttribute("aria-pressed") !== "true" }); } catch {} refresh(); };
   $("stats").replaceChildren(make("p", "Opening the build ...", "soft")); $("items").replaceChildren(); $("skillsPane").replaceChildren(); view = null; draw();
   const text = await (await fetch(`/api/jobs/${job.id}/guide`)).text();
   if (drawn !== job.id) return;
   notes(text);
-  const code = text.match(/^```\n(\S+)\n```/m)?.[1]; $("copy").disabled = !code;
+  const code = text.match(/^```\n(\S+)\n```/m)?.[1]; $("copy").hidden = !code;
   $("copy").onclick = async () => { await navigator.clipboard.writeText(code); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy import code", 1500); };
   try {
     const [newView, newTree] = await Promise.all([api(`/api/jobs/${job.id}/view`), tree || api("/api/tree")]);
@@ -218,6 +258,29 @@ async function show(job) {
     view.asc = view.nodes.map(id => tree.byId.get(id)?.asc).find(Boolean) || view.ascendancy;
     stats(job); items(); skills(); fit();
   } catch (error) { if (drawn === job.id) $("stats").replaceChildren(make("p", error.message, "bad")); }
+}
+function gains(a, b) {
+  const line = make("div", undefined, "small");
+  for (const [key, what] of [["dps", "damage"], ["ehp", "effective HP"]]) {
+    const by = a[key] ? 100 * (b[key] / a[key] - 1) : b[key] ? Infinity : 0, size = Math.abs(by); if (size < .05) continue;
+    if (line.firstChild) line.append(", ");
+    line.append(make("span", (size === Infinity ? `${short(b[key])} instead of 0 ` : (by > 0 ? "+" : "\u2212") + size.toFixed(size < 9.95 ? 1 : 0) + "% ") + what, by > 0 ? "gain" : "bad"));
+  }
+  if (!line.firstChild) line.append(make("span", "same damage and effective HP, but better resistances or attributes", "soft"));
+  return line;
+}
+async function steps(job) {
+  let found; const box = $("steps"), early = job.state === "done" ? "" : "The search was stopped early. ";
+  try { found = await api(`/api/jobs/${job.id}/steps`); } catch (error) { if (drawn === job.id) box.replaceChildren(make("p", error.message, "bad")); return; }
+  if (drawn !== job.id) return;
+  if (!found.length) return box.replaceChildren(make("h2", "Nothing to change"), make("p", early + "Nothing better was found within the budget.", "soft"));
+  const all = make("ol");
+  found.forEach((step, n) => {
+    const li = make("li"), parts = make("dl");
+    for (const [name, lines] of [["Take out", step.out], ["Put in", step.in]]) if (lines.length) { const dd = make("dd"); dd.append(...lines.map(l => make("div", l))); parts.append(make("dt", name), dd); }
+    li.append(make("h3", `${n + 1}. ${step.title}`), gains(step.before, step.after), parts); all.append(li);
+  });
+  box.replaceChildren(make("h2", "What to change"), make("p", early + "Best first. Each gain comes on top of the changes above it.", "soft"), all);
 }
 function stats(job) {
   const more = view.dps > 1.02 * job.dps ? [make("p", `These are Path of Building's own values. It shows ${short(view.dps)} DPS, we count ${short(job.dps)}, because a player cannot keep all of it up.`, "soft")] : [];
@@ -254,7 +317,7 @@ function inline(target, text) {
 }
 function notes(text) {
   const out = $("notes"); out.replaceChildren(); let bullets = null, table = null, code = false, skip = false;
-  const elsewhere = ["## Gems", "## Gear to look for", "## Import code for Path of Building 2"];        // the other tabs show these
+  const elsewhere = ["## Gems", "## Gear to look for", "## Import code for Path of Building 2", "## Import code of the improved build"];        // the other tabs show these
   for (const line of text.split(/\r?\n/)) {
     if (line === "```") { code = !code; continue; }
     if (line.startsWith("## ")) skip = elsewhere.includes(line);
