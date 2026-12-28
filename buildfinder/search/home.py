@@ -17,6 +17,7 @@ WORTH = 0.01            # a change has to bring at least this much more score
 REFUND = 0.1            # one passive given back counts as this part of a change
 MENDING = 1e-6          # a build that breaks a rule is weaker than any that does not
 WIELD = re.compile(r"\bwield|\bin one hand\b", re.I)
+LOOSE = re.compile(r"without being connected", re.I)
 GRANTS = re.compile(r"grants skill:(.*)", re.I)
 
 
@@ -114,9 +115,10 @@ class Home:
         if not self.data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2")):
             # a passive allows it, like a two-handed mace in one hand
             slots |= {"Weapon 1", "Weapon 2"}
-            nodes |= {n for n in build.nodes if WIELD.search("\n".join(tree.nodes[n].stats))}
-        if self.stray(build):                   # a jewel allows passives without a connection
-            slots |= set(self.jewels)
+            nodes |= {n for n in build.nodes if tree.nodes[n].kind == "keystone"
+                      or WIELD.search("\n".join(tree.nodes[n].stats))}
+        # a jewel allows passives without a connection, and we do not know which one
+        slots |= {n for n, i in build.jewels if self.stray(build) or LOOSE.search(i.raw)}
         return Locks(nodes=frozenset(nodes | {s for s in slots if isinstance(s, int)}), slots=frozenset(slots))
 
     def stray(self, build: Build) -> frozenset[int]:

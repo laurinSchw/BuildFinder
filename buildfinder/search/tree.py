@@ -13,7 +13,7 @@ import re
 from itertools import combinations
 
 from ..model import Build
-from .core import BATCH, Locks, Search, State, better, gain
+from .core import BATCH, FULL_LOOK, Locks, Search, State, better, gain
 
 REACH = 9                    # longest path that is considered in one step
 SILENT = 0.002
@@ -91,8 +91,12 @@ def _attribute(search: Search, build: Build) -> str:
 
 def grow(search: Search, state: State, *, ascendancy: bool = False) -> State:
     # target -> last seen gain per point. What an earlier round saw is only a hint,
-    # so it counts double: a passive that got better still gets its turn.
+    # so it counts double: a passive that got better still gets its turn. One that did
+    # nothing does not (mana before there is a buff that uses it), so now and then all
+    # of it is forgotten.
     worth = search.memo.setdefault("worth", {})
+    if search.rng.random() < FULL_LOOK:
+        worth.clear()
     known = {n: HOPE * v if v > 0 else HOPE_OF_ZERO for n, v in worth.items()}
     if not ascendancy and "jewel" not in search.memo:
         from . import gear                  # an empty socket is worth nothing

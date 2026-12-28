@@ -18,6 +18,7 @@ from .home import WORTH, Home
 
 EFFORTS = {"quick": 60_000, "normal": 200_000, "deep": 600_000}      # measured builds
 WALK = 100_000      # of them for one walk
+PART = 0.03         # a part of the passives that brings less is no step of its own, all of them together are
 PAIRS = 10          # pairs of changes that get a closer look, the best first
 
 
@@ -54,7 +55,7 @@ def improve(data: GameData, evaluate: Evaluator, build: Build, *, effort: str | 
                     seed=seed, log=log, stopped=stopped)
     finder.search.home = home
     aim, complete = _search(finder, home, start, EFFORTS.get(effort, effort))
-    finder.search.say(f"found {describe(State(aim.build, aim.verdict))}, looking for the best order")
+    finder.search.say(f"found {describe(aim)}, looking for the best order")
     steps = _Route(evaluate, home, aim.build).steps(start)
     return Improvement(start, steps, evaluate.measured - began, complete)
 
@@ -121,16 +122,23 @@ class _Route:
         have = now.verdict.facts.missing_attributes
         return after.verdict.facts.missing_attributes <= max(have, self.missing) + 0.5
 
-    def _best(self, now: State, builds) -> list[State]:
-        return sorted((s for s in self._measure(builds) if self._pays(now, s)), key=lambda s: -s.score)
+    def _rated(self, now: State, ways) -> list[tuple[State, changes.Change]]:
+        """Those that pay off, the best first."""
+        rated = [(s, w) for s, w in zip(self._measure(w.build for w in ways), ways) if self._pays(now, s)]
+        return sorted(rated, key=lambda r: -r[0].score)
 
     def _next(self, now: State) -> State | None:
         ways = self._ways(now.build)
-        for whole in (False, True):             # the passives in parts, if the parts are worth it
-            if best := self._best(now, [w.build for w in ways if w.whole == whole]):
-                return best[0]
-        pairs = [w.build for first in ways for w in self._ways(first.build)]
-        for pair in self._best(now, pairs)[:PAIRS]:
+        rated = self._rated(now, ways)
+        split = {w.kind for w in ways if w.whole}
+        strong = {w.kind for s, w in rated if not w.whole and s.score >= now.score * (1 + PART)}
+        for state, way in rated:
+            if way.kind not in split or way.whole != (way.kind in strong):
+                return state
+        if rated:
+            return rated[0][0]
+        pairs = [w for first in ways for w in self._ways(first.build)]
+        for pair, _ in self._rated(now, pairs)[:PAIRS]:
             if needed := self._needed(now, pair):
                 return needed
         return self._many(now)
