@@ -437,10 +437,10 @@ end
 -- Some passives can only be taken with another one, or with one version of it.
 -- Without that they do nothing, whatever a build says.
 local function isOpen(node, want, taken)
-	local other = node.variantRequirement
+	local other, nodes = node.variantRequirement, build.spec.nodes
 	if other and (not taken[other.nodeId] or other.effectId and tostring(other.effectId) ~= want.choices[other.nodeId]) then return false end
 	for _, id in ipairs(node.unlockConstraint and node.unlockConstraint.nodes or {}) do
-		if not taken[id] then return false end
+		if not taken[id] or nodes[id] and not isOpen(nodes[id], want, taken) then return false end
 	end
 	return true
 end

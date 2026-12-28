@@ -444,6 +444,10 @@ class Trees(Import):
         self.assertGreater(self.raw(done.build)["combined"], self.raw(done.build.with_nodes(done.build.nodes - closed))["combined"])
         blind = done.build.with_nodes(done.build.nodes - {unseen})
         self.assertEqual(self.raw(blind), self.raw(blind.with_nodes(blind.nodes - closed)))
+        # one condition behind another: 20677 opens 10451, and that one opens 2024
+        for given, left in (((20677, 10451, 2024), {20677, 10451, 2024}), ((10451, 2024), set())):
+            root = ET.fromstring(self.engine.save(replace(self.comet(), nodes=frozenset(given)), self.goal))
+            self.assertEqual({int(n) for n in root.find("Tree/Spec").get("nodes").split(",")} & {20677, 10451, 2024}, left)
 
     def test_versions_and_weapon_passives_of_the_master_at_arms(self):
         """His third weapon set, passives that only count for one set, and some behind a choice."""
