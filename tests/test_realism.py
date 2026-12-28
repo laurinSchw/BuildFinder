@@ -1,9 +1,10 @@
 """Every mistake Path of Building tempted the first version into, one by one."""
 import math
 import unittest
+from dataclasses import replace
 
 from buildfinder.model import Goal
-from buildfinder.realism import Facts, Source, judge
+from buildfinder.realism import Facts, Source, judge, misses
 
 BOSS, MAPS = Goal(), Goal(enemy="None")
 
@@ -18,6 +19,26 @@ class Damage(unittest.TestCase):
         self.assertEqual(verdict.dps, 1000)
         self.assertEqual(verdict.corrections, ())
         self.assertAlmostEqual(verdict.score, 1000 * math.sqrt(10_000))
+
+    def test_minimum_values(self):
+        goal = Goal(must_resist=70, min_chaos_resist=30, min_ehp=20_000)
+        good = Facts((Source("hit", 1000),), ehp=25_000, max_hits=(5000,) * 5, resists=(75, 75, 75), chaos_resist=30)
+        self.assertEqual(misses(good, 25_000, goal), ())
+        full = judge(good, goal).score
+        last = full
+        for resist in (74, 70, 69, 60, 0, -60):          # always worse, but never flat
+            score = judge(replace(good, resists=(75, 75, resist)), goal).score
+            self.assertLess(score, last)
+            self.assertGreater(score, 0)
+            last = score
+        self.assertGreater(judge(replace(good, resists=(70, 70, 70)), goal).score, 0.75 * full)
+        self.assertLess(judge(replace(good, resists=(75, 75, 60)), goal).score, 0.4 * full)
+        self.assertEqual(misses(replace(good, resists=(75, 69, 75)), 25_000, goal),
+                         ("69% cold resistance instead of 70%",))
+        self.assertEqual(len(misses(replace(good, chaos_resist=10), 9_000, goal)), 2)
+        self.assertEqual(misses(replace(good, chaos_resist=-60, chaos_immune=True), 25_000, goal), ())
+        self.assertLess(judge(replace(good, ehp=10_000), goal).score, 0.3 * full)
+        self.assertLess(judge(replace(good, chaos_resist=0), goal).score, 0.6 * full)
 
     def test_bone_shrapnel_needs_a_kill(self):
         self.assertEqual(dps(Source("shrapnel", 755_000, needs=("kill",))), 0)

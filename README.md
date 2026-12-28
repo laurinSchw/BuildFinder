@@ -82,4 +82,10 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 2. Die bessere Hälfte bekommt doppelt so viel Rechenzeit, immer wieder, bis wenige übrig sind.
 3. Bei den Finalisten wird ein Teil herausgerissen oder etwas erzwungen (Unique, Keystone, Buff, andere Waffe) und der Rest darum herum neu angepasst. Am Anfang darf er von einem etwas schwächeren Build aus weitersuchen, der beste bleibt immer gespeichert.
 
-Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Fehlende Resistenzen und Attribute kosten Punkte.
+Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Fehlende Attribute kosten Punkte, und es gibt Mindestwerte:
+
+- **Feuer, Kälte und Blitz:** Ziel sind 75 %. Ein Build unter 70 % wird im Guide als unbrauchbar markiert.
+- **Chaosresistenz:** mindestens 30 % ab Level 65.
+- **Effektives Leben:** mindestens 20.000 ab Level 90, darunter entsprechend weniger.
+
+Wer die letzten beiden verfehlt, verliert deutlich Punkte, und der Guide sagt es ganz oben.

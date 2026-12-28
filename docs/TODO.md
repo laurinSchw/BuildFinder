@@ -14,6 +14,7 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 - [x] Die vier alten Guides ergeben dasselbe effektive Leben wie damals
 - [x] Runen, Salbungen, Juwelen, Uniques mit wählbaren Eigenschaften
 - [x] Budget in drei Stufen mit Preisen von poe.ninja, günstige Alternativen im Guide
+- [x] Mindestwerte für Resistenzen und effektives Leben
 - [x] Feste Grenzen für seltene Items, seltene Uniques und Salbungen
 - [x] Fremde Builds nach denselben Regeln messen
 
@@ -21,7 +22,7 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 
 - [ ] callyourname: nur Klasse und Skill geben, Ziel mindestens 90 % seiner Wertung. Sein Schaden kommt aus einem Support (Doedre's Undoing), solche Skills kann die Suche noch nicht wählen. Außerdem fehlt sein vollständiger Build.
 - [ ] Bester Skill für eine Klasse
-- [ ] Mindestwerte für effektives Leben und Chaosresistenz, die man auf der Seite einstellt
+- [ ] Mindestwerte auf der Seite einstellbar machen
 - [ ] Obergrenze für den ganzen Build statt nur pro Item
 
 ## Kannte die alte Version, fehlt hier noch

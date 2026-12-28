@@ -204,16 +204,30 @@ def problems(facts: Facts, goal: Goal) -> tuple[str, ...]:
     return tuple(found)
 
 
-def defence_factor(facts: Facts, goal: Goal) -> float:
+def misses(facts: Facts, ehp: float, goal: Goal) -> tuple[str, ...]:
+    """The minimum values a build does not reach."""
+    found = [f"{r:.0f}% {name} resistance instead of {goal.must_resist}%"
+             for name, r in zip(("fire", "cold", "lightning"), facts.resists) if r < goal.must_resist]
+    if not facts.chaos_immune and facts.chaos_resist < goal.min_chaos_resist:
+        found.append(f"{facts.chaos_resist:.0f}% chaos resistance instead of {goal.min_chaos_resist}%")
+    if ehp < goal.min_ehp:
+        found.append(f"{ehp:,.0f} effective HP instead of {goal.min_ehp:,}")
+    return tuple(found)
+
+
+def defence_factor(facts: Facts, goal: Goal, ehp: float = math.inf) -> float:
     """Every missing point costs score, so that the search is pulled towards
     capped resistances and met requirements instead of running into a wall."""
     missing = sum(max(0.0, goal.min_resist - r) for r in facts.resists)
-    if not facts.chaos_immune:
-        missing += 0.5 * max(0.0, goal.min_chaos_resist - facts.chaos_resist)
     factor = 0.985 ** missing * 0.97 ** facts.missing_attributes
+    factor *= 0.92 ** sum(max(0.0, goal.must_resist - r) for r in facts.resists)
+    if not facts.chaos_immune:
+        factor *= 0.98 ** max(0.0, goal.min_chaos_resist - facts.chaos_resist)
+    if ehp < goal.min_ehp:
+        factor *= (max(ehp, 1.0) / goal.min_ehp) ** 1.5
     if goal.min_life and facts.life + facts.energy_shield < goal.min_life:
         factor *= (facts.life + facts.energy_shield) / goal.min_life
-    return max(factor, 1e-6)
+    return max(factor, 1e-60)       # never zero, so that the first steps still show a direction
 
 
 def judge(facts: Facts, goal: Goal) -> Verdict:
@@ -243,5 +257,5 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
         corrections.append(Correction("ehp", "effective HP", ehp / facts.ehp,
                                       "far above every hit it survives"))
     found = problems(facts, goal)
-    score = 0.0 if found else total * defence_value(ehp) * defence_factor(facts, goal)
+    score = 0.0 if found else total * defence_value(ehp) * defence_factor(facts, goal, ehp)
     return Verdict(total, ehp, score, raw, tuple(corrections), found, facts)

@@ -14,7 +14,7 @@ from .check import check
 from .evaluator import Evaluator
 from .files import patient, swap_in
 from .model import Goal
-from .realism import judge
+from .realism import judge, misses
 from .search import gear
 from .search.core import Search
 from .search.finder import Effort, Finder
@@ -73,7 +73,10 @@ class Request:
         return request
 
     def goal(self) -> Goal:
-        return Goal(enemy=self.enemy, budget=self.budget, banned=frozenset(self.banned))
+        """Minimum values: 70 % resistances, 30 % against chaos and, at level 90, 20,000 effective HP."""
+        share = min(1.0, self.level / 90) ** 3
+        return Goal(enemy=self.enemy, budget=self.budget, banned=frozenset(self.banned), must_resist=70,
+                    min_chaos_resist=30 if self.level >= 65 else 0, min_ehp=round(20_000 * share, -2))
 
 
 def write_json(path: Path, value) -> None:
@@ -147,6 +150,8 @@ def run(folder: Path) -> str:
             result = finder.run()
             best = result.best
             problems = check(backend.data, best.build, evaluate.goal)
+            problems += [m for m in misses(best.verdict.facts, best.verdict.ehp, evaluate.goal)
+                         if "chaos" not in m and "resistance" in m]
             again = evaluate.fresh(best.build)
             if abs(again.score - best.score) > 1e-6 * max(1.0, best.score):
                 problems.append(f"measured again it scores {again.score:,.0f} instead of {best.score:,.0f}")

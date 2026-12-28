@@ -155,6 +155,9 @@ class Guide(unittest.TestCase):
         self.assertIn("eNabc", text)
         self.assertNotIn("Do not use", text)
         self.assertIn("Do not use", guide.write(data, evaluate, result, problems=["broken"]))
+        self.assertNotIn("Below our minimum", text)
+        evaluate.goal = replace(evaluate.goal, min_ehp=10 ** 9)
+        self.assertIn("Below our minimum", guide.write(data, evaluate, result))
 
     def test_short_numbers(self):
         self.assertEqual([guide.short(v) for v in (950, 31_600, 3_430_000)], ["950", "31.6k", "3.43M"])

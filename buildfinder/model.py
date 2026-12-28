@@ -182,8 +182,10 @@ class Goal:
 
     enemy: str = "Pinnacle"       # Pinnacle | Uber | None (maps)
     boss_radius: float = 1.0      # metres, decides how much of a storm hits
-    min_resist: int = 75
+    min_resist: int = 75          # what the search aims for
+    must_resist: int = -200       # fire, cold and lightning, a build below this is not accepted
     min_chaos_resist: int = 0
+    min_ehp: int = 0
     min_life: int = 0
     budget: str = "any"           # cheap | medium | high | none, see gamedata.BUDGETS. any = no limits at all
     banned: frozenset[str] = field(default_factory=frozenset)

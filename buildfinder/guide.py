@@ -5,6 +5,7 @@ from . import uniques
 from .evaluator import Evaluator
 from .gamedata import BUDGETS, GameData
 from .model import Build
+from .realism import misses
 from .search.finder import Result
 
 
@@ -121,6 +122,9 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
               if goal.budget in BUDGETS else ""), ""]
     if problems:
         out += ["> **Do not use this build.** The rule check found: " + "; ".join(problems), ""]
+    below = misses(facts, verdict.ehp, goal)
+    if below:
+        out += ["> **Below our minimum:** " + ", ".join(below) + ".", ""]
     if not result.complete:
         out += ["> The search was stopped early, so this is only the best build so far.", ""]
     out += ["| | |", "|---|---|", f"| DPS | {short(verdict.dps)} |"]
