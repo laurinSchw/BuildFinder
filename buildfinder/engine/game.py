@@ -26,6 +26,7 @@ DRAWBACK = re.compile(
     r"lose_%|sacrifice_%|_requires_X_glory|required_number|cannot_be_used|unusable|disabled_ms|aiming_delay"
     r"|only_damage|only_detonate|cannot_manually|consumes_X_rage|_per_5_rage_on|endurance_charges_on_use"
     r"|consume_X_|when_cast_interval|spectral_arrows_damage|randomise_lower|explosion_delay|delay_ms")
+ORDER = re.compile(r"when you Command", re.I)     # PoB counts as if orders were given all the time
 KILL = re.compile(r"killing blow|on kill|when you kill|you kill|have killed|enemies killed|slain|on death|corpse", re.I)
 
 # What a skill needs before it can be used, read from its description.
@@ -110,6 +111,8 @@ def _supports(raw) -> dict[str, Support]:
             needs.append("drawback")
         if KILL.search(s["text"]):
             needs.append("kill")
+        if ORDER.search(s["text"]):
+            needs.append("orders")
         result[s["name"]] = Support(s["name"], s["family"], s["lineage"], tuple(needs), s["level"], s["tier"],
                                     frozenset(s["conflicts"]))
     return {n: s for n, s in result.items() if not s.needs}
@@ -131,7 +134,7 @@ def _skills(raw) -> dict[str, Skill]:
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
-            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"],
+            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"],
             usable=tuple(i for i, label in enumerate(s["parts"], 1)
                          if i == 1 or label == SECOND_PARTS.get(s["name"])))
     return result

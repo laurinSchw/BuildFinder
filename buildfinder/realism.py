@@ -23,6 +23,7 @@ NEVER_ON_BOSS = {
     "minion_death": "needs dying minions",
     "detonator": "nothing in the build sets it off",
     "no_trigger": "nothing in the build triggers it",
+    "uncounted": "nobody knows how many minions are out",
 }
 MELEE_MINIONS_AROUND_BOSS = 12
 MIN_SUSTAIN = 0.05
@@ -108,7 +109,7 @@ class Verdict:
 # -- rules for one damage source --------------------------------------------
 def rule_needs(s: Source, goal: Goal):
     for need in s.needs:
-        if need in NEVER_ON_BOSS and (goal.enemy != "None" or need in ("detonator", "no_trigger")):
+        if need in NEVER_ON_BOSS and (goal.enemy != "None" or need in ("detonator", "no_trigger", "uncounted")):
             return 0.0, NEVER_ON_BOSS[need]
 
 

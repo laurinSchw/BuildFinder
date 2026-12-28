@@ -3,6 +3,7 @@ import math
 import unittest
 from dataclasses import replace
 
+from buildfinder.engine import minion_source
 from buildfinder.model import Goal
 from buildfinder.realism import Facts, Source, judge, misses
 
@@ -85,6 +86,55 @@ class Damage(unittest.TestCase):
     def test_broken_numbers_count_nothing(self):
         for bad in (math.inf, math.nan, -5.0):
             self.assertEqual(dps(Source("bug", bad)), 0)
+
+
+class MinionDamage(unittest.TestCase):
+    """What Path of Building says about minions, before the rules see it."""
+
+    def source(self, kind=None, **more):
+        minions = {"name": "Imp", "skill": "Bite", "id": "Bite", "count": 4, "need": "", "speed": 1.0, "cooldown": 0,
+                   "range": 9, "melee": True, "onlyAverage": False, "commanded": False, "later": False, "noAttackTime": False}
+        part = {"name": "hit", "dps": 1000, "count": more.get("count", 4)} if kind is None else kind
+        return minion_source(part, {**minions, **more})
+
+    def test_ordinary_minions_count_fully(self):
+        for goal in (BOSS, MAPS):
+            self.assertEqual(dps(self.source(), goal), 1000)
+        self.assertEqual(self.source().kind, "minion")
+
+    def test_crowd_only_of_those_that_fight_nearby(self):
+        self.assertAlmostEqual(dps(self.source(count=24)), 500)
+        self.assertEqual(dps(self.source(count=24, range=80)), 1000)
+        self.assertEqual(dps(self.source(count=24, melee=False)), 1000)
+
+    def test_nobody_knows_how_many(self):
+        for goal in (BOSS, MAPS):
+            self.assertEqual(dps(self.source(need="uncounted", count=0), goal), 0)
+        self.assertEqual(dps(self.source(need="corpse", count=2), MAPS), 1000)
+        self.assertEqual(dps(self.source(need="corpse", count=2)), 0)
+
+    def test_one_order_per_second_for_all_together(self):
+        self.assertAlmostEqual(dps(self.source(commanded=True, speed=0.5, cooldown=2, count=8)), 250)
+        self.assertEqual(dps(self.source(commanded=True, speed=0.25, cooldown=4, count=2)), 1000)
+
+    def test_a_further_skill_is_used_now_and_then(self):
+        self.assertAlmostEqual(dps(self.source(later=True)), 250)
+        self.assertEqual(dps(self.source(later=True, cooldown=5, speed=0.2)), 1000)
+        self.assertEqual(dps(self.source(later=True, skill="Basic Attack")), 1000)
+
+    def test_thirty_bites_per_second(self):
+        self.assertAlmostEqual(dps(self.source(speed=30, noAttackTime=True)), 1000 / 1.5 / 30)
+
+    def test_fewer_uses_make_ailments_and_ground_less_sure(self):
+        ignite = {"name": "ignite", "kind": "ailment", "dps": 100, "chance": 0.2, "hits": 4.0, "duration": 5}
+        self.assertAlmostEqual(dps(self.source(ignite)), 100 * (1 - 0.8 ** 20))
+        self.assertAlmostEqual(dps(self.source(ignite, later=True)), 100 * (1 - 0.8 ** 5))
+        ground = {"name": "damage over time", "kind": "dot", "dps": 100, "duration": 3, "interval": 1.0, "lasting": True}
+        self.assertEqual(dps(self.source(ground)), 100)
+        self.assertAlmostEqual(dps(self.source(ground, later=True)), 75)
+
+    def test_explosion_of_a_dying_minion(self):
+        self.assertEqual(dps(self.source(id="GSCenobiteBloaterOnDeath")), 0)
 
 
 class Costs(unittest.TestCase):

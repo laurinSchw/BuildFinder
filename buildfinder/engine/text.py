@@ -49,7 +49,7 @@ def build_table(data: GameData, build: Build, goal: Goal, campaign=()) -> str:
     for g in build.groups:
         supports = ",".join(quote(s) for s in g.supports)
         groups.append(f"{{skill={quote(g.skill)},level={g.level},quality={g.quality},count={g.count},"
-                      f"part={g.part},supports={{{supports}}}}}")
+                      f"monster={quote(g.monster)},part={g.part},supports={{{supports}}}}}")
     choices = ",".join(f"[{n}]={quote(v)}" for n, v in (*build.attributes, *build.options))
     items = [f"[{quote(slot)}]={item_table(data, item)}" for slot, item in build.items]
     items += [f"[{quote(f'Jewel {node}')}]={item_table(data, item)}" for node, item in build.jewels]
