@@ -6,7 +6,7 @@ Du wählst einen Skill, der Build Finder sucht dafür die stärkste Klasse, Supp
 
 Das ist die Neufassung vom 28.12.2026. Vom alten Programm wurde kein Code übernommen, nur das Wissen darüber, was schiefgegangen ist.
 
-**Stand:** Er sucht Zauber und Angriffe, die man selbst benutzt (183 Skills), mit allen 27 Klassen. Diener, Trigger, Totems und einiges mehr fehlen noch, siehe `docs/TODO.md`. Was du über die Zahlen wissen solltest, steht in `docs/PROBLEME.md`.
+**Stand:** Er sucht Zauber und Angriffe, die man selbst benutzt (183 Skills), mit allen 27 Klassen. Er kann auch einen vorhandenen Build verbessern, auch einen mit Dienern. Suchen kann er Diener, Trigger, Totems und einiges mehr noch nicht, siehe `docs/TODO.md`. Was du über die Zahlen wissen solltest, steht in `docs/PROBLEME.md`.
 
 ## Einrichten
 
@@ -37,6 +37,22 @@ python -m buildfinder measure build.txt
 ```
 
 `--classes "Titan,Lich"` sucht nur diese Klassen, `--without "Mageblood"` ohne ein bestimmtes Unique.
+
+## Eigenen Build verbessern
+
+Auf der Seite „Improve mine“ wählen, den Import-Code aus Path of Building einfügen und „Improve my build“ drücken. Oder in PowerShell, mit einer Datei, in der der Code steht, oder einem gespeicherten Build:
+
+```powershell
+python -m buildfinder improve build.txt --effort quick
+```
+
+Heraus kommt eine kurze Liste von Änderungen, die beste zuerst, jeweils mit dem Gewinn an Schaden und effektivem Leben. Jede baut auf denen darüber auf, man kann also überall aufhören. Dazu gibt es den Import-Code des verbesserten Builds.
+
+- **Bleibt gleich:** Klasse, Ascendancy, Level und Hauptskill. Eigene Items zählen mit ihren echten Werten.
+- **Neue Items** müssen die Grenzen unten einhalten.
+- **Was das Programm nicht versteht, bleibt, wie es ist.** Ascendancy-Passives, Keystones und eigene Uniques, die Path of Building nicht mitzählt, tauscht es nicht aus. Bei anderen Passives steht es dabei.
+- **Eine Änderung kann Schaden kosten**, wenn der Build unter einem Mindestwert liegt, zum Beispiel unter 20.000 effektivem Leben auf Level 90. Die Liste sagt, wofür sie gut ist.
+- **Dauer:** `quick` misst 60.000 Builds, `normal` 200.000, `deep` 600.000. Mit 5 Prozessen dauerte `quick` vier Minuten, mit 6 Prozessen `normal` zehn bis zwölf.
 
 ## Budget und Grenzen für Ausrüstung
 

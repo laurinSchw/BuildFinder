@@ -18,6 +18,7 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 - [x] Mindestwerte für Resistenzen und effektives Leben
 - [x] Feste Grenzen für seltene Items, seltene Uniques und Salbungen
 - [x] Fremde Builds nach denselben Regeln messen
+- [x] Vorhandenen Build verbessern, auch mit Dienern: Liste der Änderungen und Import-Code
 
 ## Als Nächstes
 
@@ -34,4 +35,4 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 - [ ] Eigene Ladungen und vorbereitende Skills
 - [ ] Zweites Waffenset, Charms, Baumjuwelen mit Radius
 - [ ] Wertung für Karten statt Boss
-- [ ] Eigenen Charakter verbessern, Levelweg
+- [ ] Levelweg

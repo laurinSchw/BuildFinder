@@ -6,7 +6,7 @@ Pick a skill, and the Build Finder searches for the strongest class, support gem
 
 ![The page with a finished build: search on the left, values and passive tree on the right](docs/screenshot.png)
 
-It searches 183 skills you use yourself, spells as well as attacks, across all 27 ascendancies. Minions, triggers and totems are not supported yet.
+It searches 183 skills you use yourself, spells as well as attacks, across all 27 ascendancies. It can also [improve a build you already have](#improve-your-own-build), including minion builds. It cannot search for minions, triggers and totems yet.
 
 **Please keep in mind:** no build has been tested in the game. All numbers come from Path of Building 2, minus deductions for things a player cannot keep up. "Best" means the best one the search found, not the best one possible.
 
@@ -73,6 +73,18 @@ The page only works on your own PC, nobody else on the network can open it.
 Every search also gets its own folder in `guides`, with the whole guide as `guide.md`.
 
 You can look at finished guides for four skills in [docs/guides](docs/guides).
+
+## Improve your own build
+
+1. In Path of Building 2, open your character, then **Import/Export Build**, press **Generate** and **Copy**.
+2. On the page, choose **Improve mine**, paste the code and press **Improve my build**. With 5 worker processes the Quick setting took about 4 minutes here, Normal with 6 of them 10 to 12.
+3. You get a short list of changes, the best first, each with what it does for damage and effective HP. Each one builds on those above it, so you can stop anywhere. The passive tree shows which passives come and which go.
+
+Class, ascendancy, level and main skill stay the same. Your own items count with their real values, new ones have to keep the [budget and gear limits](#budget-and-gear-limits). What the Build Finder does not understand stays as it is, and the notes say so.
+
+A change can cost damage. That happens if your build is below one of the [minimum values](#how-it-searches), for example 20,000 effective HP at level 90. The list says what such a change is for.
+
+The numbers differ from those in your own Path of Building, because the Build Finder always calculates against a boss, without flasks, charms and buffs that are only there for a while.
 
 ### Options
 
