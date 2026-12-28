@@ -2,10 +2,11 @@
 import unittest
 from dataclasses import replace
 
-from buildfinder import guide
+from buildfinder import guide, jobs
 from buildfinder.check import check
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Affix, Goal, Group, Item
+from buildfinder.search.core import State
 from buildfinder.search.finder import Effort, Finder
 
 from . import world
@@ -65,8 +66,25 @@ class RuleCheck(unittest.TestCase):
         self.assertTrue(any("Twin Band" in p for p in check(self.data, self.build)))
 
     def test_budget_and_ban_list(self):
-        for goal in (Goal(budget="medium"), Goal(banned=frozenset({"Rich Belt"}))):
+        for goal in (Goal(budget="medium"), Goal(budget="none"), Goal(banned=frozenset({"Rich Belt"}))):
             self.assertNotEqual(check(self.data, self.build, goal), [])
+
+    def test_too_expensive_runes_and_supports(self):
+        plain = self.build.with_item("Belt", None).with_item("Amulet", None)
+        plain = plain.with_main(plain.main.with_supports(("Lonely Star",)))
+        medium = Goal(budget="medium")
+        self.assertFalse(any("expensive" in p for p in check(self.data, plain, medium)))
+        for price in (11.0, None):
+            data = replace(self.data, rune_prices={"Iron": price, "Mind": 0.0}, supports=self.data.supports | {
+                "Lonely Star": replace(self.data.supports["Lonely Star"], price=price)})
+            found = check(data, plain, medium)
+            self.assertTrue(any("Iron is too" in p for p in found) and any("Star is too" in p for p in found), found)
+            self.assertFalse(any("expensive" in p for p in check(data, plain, Goal())))
+
+    def test_different_runes_can_share_one_limit(self):
+        self.assertFalse(any("of these runes" in p for p in check(self.data, self.build)))
+        self.data.rune_limits.update(Iron=("one of these", 1), Mind=("one of these", 1))
+        self.assertTrue(any("of these runes" in p for p in check(self.data, self.build)))
 
     def test_search_results_are_always_legal(self):
         for skill, seed, goal in (("Bolt", 1, Goal()), ("Smash", 2, Goal()),
@@ -79,6 +97,27 @@ class RuleCheck(unittest.TestCase):
 
 
 class Guide(unittest.TestCase):
+    def test_guide_names_prices_and_cheaper_things(self):
+        data = world.make_data()
+        engine = world.ToyEngine(data)
+        evaluate = Evaluator([engine], Goal())
+        result = Finder(data, evaluate, "Bolt", 60, effort=Effort(100, 100, 300, 1)).run()
+        build = result.best.build.with_item("Belt", Item("Sash", "UNIQUE", "Rich Belt"))
+        result.best = State(build, evaluate(build))
+        instead = jobs.cheaper(data, evaluate, result.best)
+        swapped = {where: state.build for where, state in instead}
+        self.assertIn("Belt", swapped)
+        self.assertNotIn("Rich Belt", {i.unique for _, i in swapped["Belt"].all_items()})
+        self.assertEqual(swapped["Belt"].with_item("Belt", None), build.with_item("Belt", None))
+        for where, swap in swapped.items():
+            new = swap.item(where)
+            self.assertTrue(new.unique == "" or data.uniques[new.unique].price <= 1, new)
+        text = guide.write(data, evaluate, result, instead=instead)
+        for part in ("| Rich Belt | 300 divine |", "Toy League, 2026-01-01", "### Cheaper alternatives"):
+            self.assertIn(part, text)
+        self.assertEqual(jobs.cheaper(replace(data, prices_from=""), evaluate, result.best), [])
+        self.assertNotIn("What it costs", guide.write(replace(data, prices_from=""), evaluate, result))
+
     def test_guide_names_everything_and_warns(self):
         data = world.make_data()
         evaluate = Evaluator([world.ToyEngine(data)], Goal())

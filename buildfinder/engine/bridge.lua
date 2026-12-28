@@ -183,7 +183,7 @@ local function itemData()
 			local lines = list()
 			for _, line in ipairs(mod) do t_insert(lines, line) end
 			t_insert(runes, { name = name, slot = slot, level = mod.levelReq or 0, limit = mod.limit or 0,
-				kind = mod.type or "", lines = lines })
+				limitId = mod.limitId or name, kind = mod.type or "", lines = lines })
 		end
 	end
 	for _, item in pairs(main.uniqueDB.list) do

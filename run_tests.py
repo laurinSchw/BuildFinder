@@ -31,12 +31,13 @@ def main() -> int:
     names = sorted(ids(unittest.defaultTestLoader.discover("tests", top_level_dir=HERE)))
     if which != "all":
         names = [n for n in names if ("test_engine" in n) == (which == "engine")]
-    quick = [n for n in names if "WholeSearch" not in n and "test_engine" not in n]
-    slow = [n for n in names if n not in quick]
+    alone = [n for n in names if "WholeSearch" in n and "test_engine" not in n]     # these take the longest
     by_class = {}
-    for name in names if which == "engine" else quick:
-        by_class.setdefault(name.rsplit(".", 1)[0], []).append(name)
-    jobs = list(by_class.values()) + ([] if which == "engine" else [[n] for n in slow])
+    for name in names:
+        if name not in alone:
+            by_class.setdefault(name.rsplit(".", 1)[0], []).append(name)
+    engine = [names for case, names in by_class.items() if "test_engine" in case]
+    jobs = engine + [[n] for n in alone] + [names for names in by_class.values() if names not in engine]
 
     def run(job):
         return job, subprocess.run([sys.executable, "-m", "unittest", *job], cwd=HERE,

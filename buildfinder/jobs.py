@@ -3,17 +3,19 @@ page or of the PC never loses a finished guide."""
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from . import guide
 from .backend import load
 from .check import check
 from .evaluator import Evaluator
+from .files import patient, swap_in
 from .model import Goal
+from .search import gear
+from .search.core import Search
 from .search.finder import Effort, Finder
 
 JOB_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
@@ -27,7 +29,7 @@ class Request:
     ascendancies: tuple[str, ...] = ()
     effort: str = "normal"
     enemy: str = "Pinnacle"
-    budget: str = "any"
+    budget: str = "medium"
     banned: tuple[str, ...] = ()
     seed: int = 0
 
@@ -60,7 +62,7 @@ class Request:
             level=number("level", 20, 100, 90), ascendancies=names("ascendancies"),
             effort=one_of("effort", ("quick", "normal", "deep"), "normal"),
             enemy=one_of("enemy", ("Pinnacle", "Uber", "None"), "Pinnacle"),
-            budget=one_of("budget", ("none", "any"), "any"),
+            budget=one_of("budget", ("none", "cheap", "medium", "any"), "medium"),
             banned=names("banned"), seed=number("seed", 0, 10 ** 6, 0),
         )
         if skills is not None and request.skill not in skills:
@@ -73,25 +75,12 @@ class Request:
         return Goal(enemy=self.enemy, budget=self.budget, banned=frozenset(self.banned))
 
 
-def _patient(action):
-    """Windows refuses a file for a moment while another process swaps it."""
-    for _ in range(40):
-        try:
-            return action()
-        except PermissionError:
-            time.sleep(0.05)
-    return action()
-
-
 def write_json(path: Path, value) -> None:
-    """Never leaves a half-written file behind."""
-    temporary = path.with_suffix(f".{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(value, indent=1), encoding="utf-8")
-    _patient(lambda: os.replace(temporary, path))
+    swap_in(path, json.dumps(value, indent=1))
 
 
 def read_json(path: Path):
-    return json.loads(_patient(lambda: path.read_text(encoding="utf-8")))
+    return json.loads(patient(lambda: path.read_text(encoding="utf-8")))
 
 
 def create(root: Path, request: Request) -> str:
@@ -125,6 +114,17 @@ def read(root: Path, job: str) -> dict | None:
     return info
 
 
+def cheaper(data, evaluate: Evaluator, best) -> list:
+    """What to wear instead of the uniques that are not cheap."""
+    if not data.prices_from or evaluate.goal.budget in ("cheap", "none"):
+        return []
+    aim = Evaluator(evaluate.engines, replace(evaluate.goal, budget="cheap"))
+    try:
+        return gear.cheaper(best, Search(data, aim))
+    finally:
+        aim.release()
+
+
 def run(folder: Path) -> str:
     """Do the search of one folder, from start to guide."""
     request = Request.parse(read_json(folder / "request.json"))
@@ -132,6 +132,9 @@ def run(folder: Path) -> str:
     backend = load()
     evaluate = Evaluator(backend.engines, request.goal())
     try:
+        if request.budget in ("cheap", "medium") and not backend.data.prices_from:
+            raise RuntimeError("There are no prices yet. Go online once so that they can be fetched from "
+                               "poe.ninja, or search with any price.")
         with open(folder / "progress.log", "a", encoding="utf-8", buffering=1) as log:
             def say(text):
                 log.write(f"{time.strftime('%H:%M:%S')}  {text}\n")
@@ -150,7 +153,8 @@ def run(folder: Path) -> str:
             say("writing the guide")
             rows = guide.ablation(backend.data, evaluate, best.build)
             code = backend.export(best.build, evaluate.goal)
-            text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows)
+            text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows,
+                               instead=cheaper(backend.data, evaluate, best))
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
             write_json(folder / "build.json", best.build.to_json())
         state = "done" if result.complete else "stopped"

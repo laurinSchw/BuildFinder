@@ -41,9 +41,10 @@ ul#jobs li:first-child { border-top: 0; } .soft { color: var(--soft); font-size:
   <label class="field"><span>Level</span><input type="number" id="level" min="20" max="100" value="90" required></label>
   <label class="field"><span>How thorough</span><select id="effort">
     <option value="quick">Quick, a first impression</option><option value="normal" selected>Normal</option><option value="deep">Deep, takes the longest</option></select></label>
+  <label class="field"><span>Budget</span><select id="budget"><option value="cheap">Cheap, at most 1 divine per item</option><option value="medium" selected>Medium, at most 10 divine per item</option><option value="any">Any price</option><option value="none">No unique items</option></select>
+    <span class="soft">Counts for uniques, lineage supports and runes. Prices come from poe.ninja.</span></label>
   <details><summary>More options</summary><br>
     <label class="field"><span>Enemy</span><select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
-    <label class="field"><span>Unique items</span><select id="budget"><option value="any">Allowed, at any price</option><option value="none">None, only rare items</option></select></label>
     <label class="field"><span>Uniques you do not want</span><input type="text" id="banned" placeholder="Mageblood, ..."></label>
   </details><br>
   <p id="time" class="soft"></p>

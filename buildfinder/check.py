@@ -13,7 +13,7 @@ from .model import Build, SLOTS
 
 
 def check(data: GameData, build: Build, goal=None) -> list[str]:
-    return [*_tree(data, build), *_gems(data, build), *_items(data, build, goal)]
+    return [*_tree(data, build), *_gems(data, build, goal), *_items(data, build, goal)]
 
 
 def _flood(links, owned, start):
@@ -64,7 +64,7 @@ def _tree(data: GameData, build: Build):
             yield "attribute chosen on a passive that offers none"
 
 
-def _gems(data: GameData, build: Build):
+def _gems(data: GameData, build: Build, goal):
     seen = Counter(g.skill for g in build.groups)
     for name, count in seen.items():
         if count > 1 and any(g.role == "buff" and g.skill == name for g in build.groups):
@@ -94,6 +94,8 @@ def _gems(data: GameData, build: Build):
             for other in group.supports:
                 if other in support.conflicts:
                     yield f"{name} refuses a skill with {other}"
+            if support.lineage and _too_expensive(support.price, goal):
+                yield f"{name} is too expensive"
             families[support.family or name] += 1
             lineage[name] += support.lineage
         for name, count in families.items():
@@ -102,6 +104,12 @@ def _gems(data: GameData, build: Build):
     for name, count in lineage.items():
         if count > 1:
             yield f"{name} is one of a kind but used {count} times"
+
+
+def _too_expensive(price, goal) -> bool:
+    if goal is None or goal.budget not in ("cheap", "medium"):
+        return False
+    return price is None or price > (1 if goal.budget == "cheap" else 10)
 
 
 def _items(data: GameData, build: Build, goal):
@@ -125,8 +133,10 @@ def _items(data: GameData, build: Build, goal):
         if len(item.runes) > base.sockets:
             yield f"{where}: more runes than sockets"
         for rune in item.runes:
-            if rune not in data.runes_for(item.base):
+            if not any(rune in kind for kind in data.rune_kinds(item.base)):
                 yield f"{where}: {rune} does not fit"
+            if _too_expensive(data.rune_prices.get(rune), goal):
+                yield f"{where}: {rune} is too expensive"
         if item.rarity == "UNIQUE":
             unique = data.uniques.get(item.unique)
             if unique is None or unique.base != item.base:
@@ -146,17 +156,23 @@ def _items(data: GameData, build: Build, goal):
                 yield f"{where}: {unique.name} does not exist in this version"
             if goal and unique.name in goal.banned:
                 yield f"{where}: {unique.name} is on the ban list"
-            if goal and goal.budget != "any":
-                top = {"none": -1.0, "cheap": 1.0, "medium": 10.0}[goal.budget]
-                if unique.price is None or unique.price > top:
-                    yield f"{where}: {unique.name} is too expensive"
+            if goal and goal.budget == "none":
+                yield f"{where}: {unique.name} is a unique"
+            if _too_expensive(unique.price, goal):
+                yield f"{where}: {unique.name} is too expensive"
         elif not base.craftable:
             yield f"{where}: {item.base} exists only as a unique"
         else:
             yield from _affixes(data, where, item, base, build.level)
-    for rune, limit in data.rune_limits.items():
-        if sum(item.runes.count(rune) for _, item in build.all_items()) > limit:
-            yield f"{rune} is used more than {limit} times"
+    together: dict[str, list[str]] = {}
+    for _, item in build.all_items():
+        for rune in item.runes:
+            if rune in data.rune_limits:
+                together.setdefault(data.rune_limits[rune][0], []).append(rune)
+    for used in together.values():
+        limit = data.rune_limits[used[0]][1]
+        if len(used) > limit:
+            yield f"only {limit} of these runes per character: {', '.join(used)}"
     for name, count in uniques.items():
         if count > data.uniques[name].limit:
             yield f"{name} is worn {count} times"

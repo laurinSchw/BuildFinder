@@ -1,6 +1,7 @@
 """Command line, job folders and the local page, on the invented game."""
 import http.client
 import json
+import multiprocessing
 import os
 import subprocess
 import sys
@@ -12,9 +13,33 @@ from pathlib import Path
 from unittest import mock
 
 from buildfinder import jobs, server
+from buildfinder.files import patient, swap_in
 
 HOME = Path(__file__).resolve().parent.parent
 TOY = {"BUILDFINDER_BACKEND": "tests.world:backend", "BUILDFINDER_WORKERS": "1"}
+
+
+def write_often(path):
+    for i in range(150):
+        swap_in(Path(path), str(i) * 5000)
+
+
+class Files(unittest.TestCase):
+    def test_several_processes_write_the_same_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "shared.json"
+            swap_in(path, "0" * 5000)
+            writers = [multiprocessing.get_context("spawn").Process(target=write_often, args=(str(path),))
+                       for _ in range(3)]
+            for w in writers:
+                w.start()
+            while any(w.is_alive() for w in writers):
+                text = patient(lambda: path.read_text(encoding="utf-8"))
+                self.assertEqual(text, text[:len(text) // 5000] * 5000, "half a file")
+            for w in writers:
+                w.join()
+                self.assertEqual(w.exitcode, 0)
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["shared.json"])
 
 
 class Requests(unittest.TestCase):

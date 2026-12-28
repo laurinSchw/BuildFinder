@@ -134,7 +134,7 @@ def runes(search: Search, state: State, where) -> State:
     data = search.data
     if item is None:
         return state
-    choices = data.runes_for(item.base)
+    choices = data.runes_for(item.base, search.evaluate.goal)
     sockets = data.bases[item.base].sockets
     if not choices or not sockets:
         return state
@@ -218,6 +218,23 @@ def uniques(search: Search, state: State, where) -> tuple[State, list[tuple[floa
         if better(new, best):
             best = new
     return (runes(search, best, where) if best is not state else state), ranked
+
+
+def cheaper(state: State, search: Search) -> list[tuple[object, State]]:
+    """For every unique that is not cheap the best cheap thing in its place, with
+    everything else unchanged. ``search`` has to aim for the budget "cheap"."""
+    found = []
+    for where in places(search, state.build):
+        item = worn(state.build, where)
+        if item is None or not item.unique:
+            continue
+        if search.data.affordable(search.data.uniques[item.unique].price, search.evaluate.goal):
+            continue
+        bare = search.state(place(search, state.build, where, None))
+        new = fit(search, bare, where)
+        if worn(new.build, where):
+            found.append((where, new))
+    return found
 
 
 def fit_all(search: Search, state: State) -> State:

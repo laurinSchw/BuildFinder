@@ -56,6 +56,31 @@ class Engine(unittest.TestCase):
         return self.engine.measure(build, self.goal).extra
 
 
+class Prices(Engine):
+    def test_only_one_legacy_rune_per_character(self):
+        build = self.comet().with_item("Helmet", Item("Brimmed Helm", runes=("Legacy of Greymake",)))
+        for rune in ("Legacy of Legionstride", "Legacy of Hoghunt"):
+            self.assertFalse(self.data.rune_free(rune, build))
+        self.assertTrue(self.data.rune_free("Perfect Storm Rune", build))
+        both = build.with_item("Boots", Item("Rough Greaves", runes=("Legacy of Legionstride",)))
+        self.assertFalse(any("of these runes" in p for p in check(self.data, build)))
+        self.assertTrue(any("of these runes" in p for p in check(self.data, both)))
+
+    def test_our_names_match_those_of_the_site(self):
+        """A renamed item would silently count as not for sale."""
+        if not self.data.prices_from:
+            self.skipTest("no prices, this PC was never online")
+        data = self.data
+        self.assertGreater(sum(u.price is not None for u in data.uniques.values()), 0.9 * len(data.uniques))
+        lineage = [s for s in data.supports.values() if s.lineage]
+        self.assertGreater(sum(s.price is not None for s in lineage), 0.9 * len(lineage))
+        runes = {r for kinds in data.runes.values() for kind in kinds for r in kind}
+        self.assertGreater(len(data.rune_prices), 0.9 * len(runes))
+        medium = Goal(budget="medium")
+        self.assertFalse(data.affordable(data.uniques["Mageblood"].price, medium))
+        self.assertFalse(data.affordable(data.rune_prices["Legacy of Greymake"], medium))
+
+
 class Repeatable(Engine):
     def infernalist(self) -> Build:
         """With Pyromantic Pact, a skill that a passive grants and that is always on."""

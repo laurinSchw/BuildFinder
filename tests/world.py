@@ -73,7 +73,7 @@ SUPPORT_EFFECTS = {
 def make_data() -> GameData:
     tree = make_tree()
     supports = {n: Support(n, family="Strong" if n.startswith("Strong") else "",
-                           lineage=n == "Lonely Star",
+                           lineage=n == "Lonely Star", price=0.5 if n == "Lonely Star" else None,
                            needs=("kill",) if n == "Kill Burst" else (),
                            conflicts=frozenset({"Plain F"}) if n == "Plain E" else frozenset())
                 for n in SUPPORT_EFFECTS}
@@ -127,8 +127,9 @@ def make_data() -> GameData:
         fits={"Bolt": tuple(SUPPORT_EFFECTS),
               "Smash": tuple(s for s in SUPPORT_EFFECTS if s != "Chill Focus")},
         bases=bases, mods=mods, base_mods={k: tuple(v) for k, v in base_mods.items()},
-        uniques=uniques, runes={"Weapon": ("Iron",), "Helmet": ("Iron", "Mind"),
-                                "Body Armour": ("Iron", "Mind")},
+        uniques=uniques, runes={"Weapon": (("Iron",),), "Helmet": (("Iron",), ("Mind",)),
+                                "Body Armour": (("Iron",), ("Mind",))},
+        rune_prices={"Iron": 0.0, "Mind": 0.0}, prices_from="Toy League, 2026-01-01",
         classes={"Seer": "Mage", "Hexer": "Mage", "Brute": "Fighter"},
         starts={"Mage": 1, "Fighter": 2, "Seer": 400, "Hexer": 420, "Brute": 440},
         plans=(Plan("free"), Plan("mana", ("Mind Well",), ("Mana Song",))),

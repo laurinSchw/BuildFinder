@@ -82,7 +82,7 @@ def game_data(raw: dict) -> GameData:
         tree=TreeGraph(nodes), skills=skills, supports=supports, fits=fits,
         bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
         uniques=_uniques(raw, bases), runes=_runes(raw, bases), classes=classes, starts=starts,
-        worlds=worlds, plans=PLANS, rune_limits={r["name"]: r["limit"] for r in raw["runes"] if r["limit"]},
+        worlds=worlds, plans=PLANS, rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
                               and not n["ascendancy"]})),
     )
@@ -179,8 +179,8 @@ def _mods(raw, bases):
     return mods, base_mods
 
 
-def _runes(raw, bases) -> dict[str, tuple[str, ...]]:
-    """Runes per base. Only the strongest of runes that differ in numbers alone."""
+def _runes(raw, bases) -> dict[str, tuple[tuple[str, ...], ...]]:
+    """Runes per base. Those that differ in numbers alone are one kind, strongest first."""
     by_slot: dict[str, dict[str, dict]] = {}
     for rune in raw["runes"]:
         by_slot.setdefault(rune["slot"], {})[rune["name"]] = rune
@@ -193,16 +193,15 @@ def _runes(raw, bases) -> dict[str, tuple[str, ...]]:
             else "caster" if base.weapon in ("Wand", "Staff", "Focus", "Sceptre") else "weapon"
         slots = (kind, wide)
         if slots not in known:
-            best: dict[tuple, tuple] = {}
+            kinds: dict[tuple, list] = {}
             for slot in slots:
                 for rune in by_slot.get(slot, {}).values():
                     if not rune["lines"]:
                         continue
                     shape = tuple(re.sub(r"[\d.]+", "#", line) for line in rune["lines"])
                     size = sum(float(x) for line in rune["lines"] for x in re.findall(r"\d+\.?\d*", line))
-                    if shape not in best or size > best[shape][0]:
-                        best[shape] = (size, rune["name"])
-            known[slots] = tuple(sorted({n for _, n in best.values()}))
+                    kinds.setdefault(shape, []).append((-size, rune["name"]))
+            known[slots] = tuple(sorted(tuple(dict.fromkeys(n for _, n in sorted(k))) for k in kinds.values()))
         result[name] = known[slots]
     return result
 

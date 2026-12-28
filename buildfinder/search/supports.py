@@ -48,7 +48,7 @@ class _Rater:
 def optimise(search: Search, state: State, index: int = 0, *, quick: bool = False) -> State:
     group = state.build.groups[index]
     locked = tuple(s for s in group.supports if s in search.locks.supports)
-    names = [n for n in search.data.supports_for(group.skill, state.build.level)
+    names = [n for n in search.data.supports_for(group.skill, state.build.level, search.evaluate.goal)
              if n not in locked]
     if not names:
         return state
@@ -109,7 +109,7 @@ def _swap(search: Search, state: State, index: int, locked) -> State:
     while True:
         build, group = state.build, state.build.groups[index]
         have = group.supports
-        names = [n for n in search.data.supports_for(group.skill, build.level) if n not in have]
+        names = [n for n in search.data.supports_for(group.skill, build.level, search.evaluate.goal) if n not in have]
         names = search.shortlist(("supports", group.skill), names, 30, 10)
         ideas = [have + (n,) for n in names]
         for old in have:

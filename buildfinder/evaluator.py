@@ -70,8 +70,12 @@ class Evaluator:
         """Measure again without looking at the memory (used for the final check)."""
         return self._measure(build)
 
-    def close(self) -> None:
+    def release(self) -> None:
+        """Done with judging, the engines stay open for others."""
         if self._pool:
             self._pool.shutdown()
+
+    def close(self) -> None:
+        self.release()
         for engine in self.engines:
             engine.close()

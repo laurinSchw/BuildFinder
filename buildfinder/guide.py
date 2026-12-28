@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from . import uniques
 from .evaluator import Evaluator
-from .gamedata import GameData
+from .gamedata import GameData, LIMITS
 from .model import Build
 from .search.finder import Result
 
@@ -40,6 +40,52 @@ def ablation(data: GameData, evaluate: Evaluator, build: Build):
     return sorted(rows, key=lambda r: r[2] + 0.5 * r[3])
 
 
+def divines(price: float) -> str:
+    return "under 0.1 divine" if price < 0.1 else f"{price:.1f} divine" if price < 10 else f"{price:,.0f} divine"
+
+
+def costs(data: GameData, build: Build) -> list[tuple[str, float | None]]:
+    """Everything in a build that has a price of its own."""
+    parts = []
+    for _, item in build.all_items():
+        if item.unique:
+            parts.append((item.unique, data.uniques[item.unique].price))
+        parts += [(rune, data.rune_prices.get(rune)) for rune in item.runes]
+    parts += [(s, data.supports[s].price) for g in build.groups for s in g.supports if data.supports[s].lineage]
+    return sorted(parts, key=lambda p: (-(p[1] if p[1] is not None else float("inf")), p[0]))
+
+
+def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
+    if not data.prices_from:
+        return []
+    parts = costs(data, build)
+    known = [p for _, p in parts if p is not None]
+    limit = LIMITS.get(goal.budget)
+    out = ["", "## What it costs", "",
+           (f"No unique, lineage support or rune costs more than {limit:g} divine. " if limit else "")
+           + f"Together they cost about {divines(sum(known))}. Rare items are not included, nobody knows their price. "
+           f"Prices: poe.ninja, {data.prices_from}."]
+    dear = [(n, p) for n, p in parts if p is None or p >= 0.1]
+    if dear:
+        out += ["", "| Part | Price |", "|---|---|"]
+        out += [f"| {n} | {'unknown' if p is None else divines(p)} |" for n, p in dear]
+    if any(data.uniques[i.unique].slots or len(data.uniques[i.unique].choices) > 1
+           for _, i in build.all_items() if i.unique):
+        out += ["", "The price of a unique with random properties is that of the cheapest one. "
+                    "The properties named here can cost more."]
+    if instead:
+        full = instead[0]
+        out += ["", "### Cheaper alternatives", "",
+                "Each row swaps one unique for the best thing under 1 divine and changes nothing else.", "",
+                "| Instead of | Take | Damage | Effective HP |", "|---|---|---|---|"]
+        for where, state in instead[1]:
+            old = build.item(where) if isinstance(where, str) else dict(build.jewels)[where]
+            new = state.build.item(where) if isinstance(where, str) else dict(state.build.jewels)[where]
+            out.append(f"| {old.unique} | {describe_item(data, new)} | {state.verdict.dps / full.dps - 1:+.0%} | "
+                       f"{state.verdict.ehp / full.ehp - 1:+.0%} |")
+    return out
+
+
 def describe_item(data: GameData, item) -> str:
     lines = []
     if item.rarity == "UNIQUE":
@@ -59,7 +105,7 @@ def describe_item(data: GameData, item) -> str:
 
 
 def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = "",
-          problems=(), rows=None) -> str:
+          problems=(), rows=None, instead=()) -> str:
     build, verdict = result.best.build, result.best.verdict
     facts, goal = verdict.facts, evaluate.goal
     enemy = {"Pinnacle": "a pinnacle boss", "Uber": "an uber boss", "None": "normal monsters"}[goal.enemy]
@@ -107,6 +153,7 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
         out.append(f"- **{slot}:** {describe_item(data, item)}")
     for number, (_, item) in enumerate(build.jewels, 1):
         out.append(f"- **Jewel {number}:** {describe_item(data, item)}")
+    out += _budget(data, build, goal, (verdict, instead) if instead else None)
     if rows:
         out += ["", "## What carries this build", "", "Each row takes one part away and changes nothing else.", "",
                 "| Without | Damage | Effective HP |", "|---|---|---|"]

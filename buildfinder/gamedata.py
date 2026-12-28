@@ -11,6 +11,9 @@ from dataclasses import dataclass, field
 from .model import Affix, Build, Item, SLOTS
 from .treegraph import TreeGraph
 
+# Highest price of a single item in divine orbs. Medium leaves out only the chase items.
+LIMITS = {"cheap": 1.0, "medium": 10.0}
+
 
 @dataclass(frozen=True)
 class Skill:
@@ -38,6 +41,7 @@ class Support:
     level_req: int = 0
     tier: int = 0
     conflicts: frozenset[str] = frozenset()  # supports that turn the skill into something this one refuses
+    price: float | None = None              # in divine orbs, None = unknown. Only matters for lineage supports
 
 
 @dataclass(frozen=True)
@@ -132,13 +136,16 @@ class GameData:
     mods: dict[str, Mod]
     base_mods: dict[str, tuple[str, ...]]   # base -> mods that can roll on it
     uniques: dict[str, Unique]
-    runes: dict[str, tuple[str, ...]]       # item type -> runes
+    runes: dict[str, tuple[tuple[str, ...], ...]]   # base or item type -> kinds of runes, strongest first
     classes: dict[str, str]                 # ascendancy -> class
     starts: dict[str, int]                  # class or ascendancy -> start node
     plans: tuple[Plan, ...] = (Plan("free"),)
     rules: GearRules = field(default_factory=GearRules)
     anoints: tuple[str, ...] = ()
-    rune_limits: dict[str, int] = field(default_factory=dict)   # runes a character may carry only so often
+    # Runes a character may carry only so often: name -> (what counts together, how many)
+    rune_limits: dict[str, tuple[str, int]] = field(default_factory=dict)
+    rune_prices: dict[str, float] = field(default_factory=dict)
+    prices_from: str = ""                   # league and day, empty = no prices
     worlds: dict[str, str] = field(default_factory=dict)   # ascendancy -> name its passives carry
     texts: dict = field(default_factory=dict, repr=False)      # items the engine has written out
     _rollable: dict = field(default_factory=dict, repr=False)
@@ -147,12 +154,27 @@ class GameData:
         return self.worlds.get(ascendancy, ascendancy)
 
     def rune_free(self, rune: str, build: Build) -> bool:
-        limit = self.rune_limits.get(rune)
-        return not limit or sum(i.runes.count(rune) for _, i in build.all_items()) < limit
+        if rune not in self.rune_limits:
+            return True
+        together, limit = self.rune_limits[rune]
+        used = [r for _, i in build.all_items() for r in i.runes if r in self.rune_limits]
+        return sum(self.rune_limits[r][0] == together for r in used) < limit
 
-    def runes_for(self, base: str) -> tuple[str, ...]:
+    def rune_kinds(self, base: str) -> tuple[tuple[str, ...], ...]:
         """Runes with an effect on this base, listed per base or per item type."""
         return self.runes.get(base) or self.runes.get(self.bases[base].slot, ())
+
+    def runes_for(self, base: str, goal) -> list[str]:
+        """The strongest rune of every kind that the budget allows."""
+        best = (next((r for r in kind if self.affordable(self.rune_prices.get(r), goal)), None)
+                for kind in self.rune_kinds(base))
+        return sorted({r for r in best if r})
+
+    @staticmethod
+    def affordable(price: float | None, goal) -> bool:
+        """With a budget only what has a known price, nobody can plan with the rest."""
+        limit = LIMITS.get(goal.budget)
+        return limit is None or (price is not None and price <= limit)
 
     # -- points ---------------------------------------------------------------
     @staticmethod
@@ -169,8 +191,10 @@ class GameData:
         return build.nodes - asc, asc
 
     # -- gems -------------------------------------------------------------------
-    def supports_for(self, skill: str, level: int) -> list[str]:
-        return [s for s in self.fits.get(skill, ()) if self.supports[s].level_req <= level]
+    def supports_for(self, skill: str, level: int, goal) -> list[str]:
+        found = [self.supports[s] for s in self.fits.get(skill, ())]
+        return [s.name for s in found if s.level_req <= level
+                and (not s.lineage or self.affordable(s.price, goal))]
 
     def buffs(self, level: int, taken=()) -> list[str]:
         return sorted(n for n, s in self.skills.items()
@@ -274,14 +298,15 @@ class GameData:
         for where, item in build.all_items():
             if item.unique and where != slot:
                 worn[item.unique] = worn.get(item.unique, 0) + 1
-        limit = {"none": -1.0, "cheap": 1.0, "medium": 10.0}.get(goal.budget)
+        if goal.budget == "none":
+            return []
         result = []
         for unique in self.uniques.values():
             if unique.base not in bases or unique.level_req > build.level:
                 continue
             if unique.name in goal.banned or worn.get(unique.name, 0) >= unique.limit:
                 continue
-            if limit is not None and (unique.price is None or unique.price > limit):
+            if not self.affordable(unique.price, goal):
                 continue
             result.append(unique)
         return result

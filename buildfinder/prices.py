@@ -1,0 +1,114 @@
+"""What unique items, rare supports and runes cost, from poe.ninja's public API.
+
+Prices are in divine orbs. They are fetched at most once a day; without internet
+the last ones stay in use, with their date.
+"""
+from __future__ import annotations
+
+import json
+import time
+import unicodedata
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from .files import patient, swap_in
+from .gamedata import GameData
+
+SITE = "https://poe.ninja/poe2/api"
+ITEMS = ("UniqueAccessories", "UniqueArmours", "UniqueWeapons", "UniqueJewels", "UniqueFlasks", "UniqueCharms")
+SUPPORTS = ("LineageSupportGems",)
+RUNES = ("Runes", "SoulCores", "Idols", "Verisium")
+MAX_AGE = 24 * 3600
+AGENT = "item-price-reader/1.0"
+LEGACY = "legacy of "
+
+
+def plain(name: str) -> str:
+    """Mórrigan's and Morrigan's are the same."""
+    text = unicodedata.normalize("NFKD", name.replace("\u2019", "'"))
+    return "".join(c for c in text if not unicodedata.combining(c)).casefold().strip()
+
+
+@dataclass(frozen=True)
+class Prices:
+    league: str = ""
+    date: str = ""                      # day they were fetched, empty = no prices at all
+    uniques: dict = field(default_factory=dict)      # name -> {base: price}
+    supports: dict = field(default_factory=dict)
+    runes: dict = field(default_factory=dict)
+
+    def unique(self, name: str, base: str) -> float | None:
+        by_base = self.uniques.get(plain(name))
+        if not by_base:
+            return None
+        return by_base.get(plain(base), min(by_base.values()))
+
+    def support(self, name: str) -> float | None:
+        return self.supports.get(plain(name))
+
+    def rune(self, name: str) -> float | None:
+        """Nobody sells "Legacy of" runes ready-made. One takes the unique and an Aldur's Legacy."""
+        if plain(name).startswith(LEGACY):
+            parts = self.rune("Aldur's Legacy"), self.unique(plain(name).removeprefix(LEGACY), "")
+            return None if None in parts else sum(parts)
+        return self.runes.get(plain(name))
+
+
+def apply(data: GameData, prices: Prices) -> GameData:
+    """Write the prices into the game data."""
+    runes = {r for kinds in data.runes.values() for kind in kinds for r in kind}
+    return replace(
+        data, prices_from=f"{prices.league}, {prices.date}" if prices.date else "",
+        uniques={n: replace(u, price=prices.unique(n, u.base)) for n, u in data.uniques.items()},
+        supports={n: replace(s, price=prices.support(n)) for n, s in data.supports.items()},
+        rune_prices={r: p for r in sorted(runes) if (p := prices.rune(r)) is not None})
+
+
+def _get(path: str, **query) -> dict:
+    url = f"{SITE}/{path}" + (f"?{urllib.parse.urlencode(query)}" if query else "")
+    request = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(request, timeout=20) as reply:
+        return json.load(reply)
+
+
+def fetch(get=_get) -> dict:
+    """All prices of the current softcore league."""
+    leagues = get("data/index-state")["economyLeagues"]
+    league = next(l["name"] for l in leagues if not l["hardcore"])
+    uniques: dict[str, dict[str, float]] = {}
+    for kind in ITEMS:
+        for line in get("economy/stash/current/item/overview", league=league, type=kind)["lines"]:
+            by_base = uniques.setdefault(plain(line["name"]), {})
+            base, price = plain(line["baseType"]), float(line["primaryValue"])
+            by_base[base] = min(price, by_base.get(base, price))
+    found = {}
+    for target, kinds in (("supports", SUPPORTS), ("runes", RUNES)):
+        found[target] = {}
+        for kind in kinds:
+            page = get("economy/exchange/current/overview", league=league, type=kind)
+            names = {item["id"]: item["name"] for item in page["items"]}
+            for line in page["lines"]:
+                found[target][plain(names[line["id"]])] = float(line["primaryValue"])
+    if len(uniques) < 100:
+        raise ValueError("poe.ninja sent hardly any prices")
+    return {"league": league, "date": time.strftime("%Y-%m-%d"), "uniques": uniques, **found}
+
+
+def load(file: Path, get=_get) -> Prices:
+    """Prices of today, or the newest ones there are."""
+    old = None
+    try:
+        old = json.loads(patient(lambda: file.read_text(encoding="utf-8")))
+        if time.time() - file.stat().st_mtime < MAX_AGE:
+            return Prices(**old)
+    except (OSError, ValueError):
+        pass
+    try:
+        new = fetch(get)
+    except (OSError, ValueError, KeyError, StopIteration) as error:     # URLError is an OSError
+        print(f"no new prices: {error}")
+        return Prices(**old) if old else Prices()
+    swap_in(file, json.dumps(new))
+    return Prices(**new)

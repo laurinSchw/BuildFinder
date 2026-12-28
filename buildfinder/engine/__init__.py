@@ -12,10 +12,12 @@ import os
 import subprocess
 import sys
 import threading
+from contextlib import suppress
 from pathlib import Path
 
-from .. import pobcode
+from .. import pobcode, prices
 from ..backend import Backend, BackendMissing
+from ..files import patient, swap_in
 from ..gamedata import GameData
 from ..model import Build, Goal
 from ..realism import Facts, Source
@@ -187,18 +189,16 @@ def load_data(folder: Path) -> GameData:
             text = worker.ask("extract")
         finally:
             worker.close()
-        cache.parent.mkdir(exist_ok=True)
-        temporary = cache.with_suffix(f".{os.getpid()}.tmp")
-        temporary.write_text(text, encoding="utf-8")
-        os.replace(temporary, cache)
+        swap_in(cache, text)
         for old in cache.parent.glob("game-*.json"):
             if old != cache:
-                old.unlink(missing_ok=True)
-    return game_data(json.loads(cache.read_text(encoding="utf-8")))
+                with suppress(PermissionError):         # still being read somewhere
+                    old.unlink(missing_ok=True)
+    return game_data(json.loads(patient(lambda: cache.read_text(encoding="utf-8"))))
 
 
 def backend(count: int) -> Backend:
     folder = pob_folder()
-    data = load_data(folder)
+    data = prices.apply(load_data(folder), prices.load(HOME / "cache" / "prices.json"))
     engines = [Engine(folder, data) for _ in range(count)]
     return Backend(data, engines, lambda build, goal: pobcode.encode(engines[0].save(build, goal)))

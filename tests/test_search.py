@@ -32,7 +32,7 @@ class Steps(unittest.TestCase):
 
     def test_supports_match_a_full_search(self):
         from itertools import combinations
-        names = self.data.supports_for("Bolt", 60)
+        names = self.data.supports_for("Bolt", 60, Goal())
         everything = [self.bare.with_main(Group("Bolt", c)) for n in range(6)
                       for c in combinations(names, n)
                       if supports.allowed(self.search, self.bare, 0, c)]
@@ -138,6 +138,28 @@ class Steps(unittest.TestCase):
         self.assertEqual(names(Goal(budget="medium")), set())
         self.assertEqual(names(Goal(budget="none")), set())
         self.assertEqual(names(Goal(banned=frozenset({"Rich Belt"}))), set())
+
+    def test_budget_also_counts_for_lineage_supports_and_runes(self):
+        self.data.supports["Lonely Star"] = replace(self.data.supports["Lonely Star"], price=5.0)
+        self.data.runes["Weapon"] = (("Gold", "Iron"),)
+        self.data.rune_prices["Gold"] = 5.0
+        for budget, star, rune in (("cheap", False, "Iron"), ("medium", True, "Gold"), ("any", True, "Gold"),
+                                   ("none", True, "Gold")):
+            with self.subTest(budget):
+                goal = Goal(budget=budget)
+                self.assertEqual("Lonely Star" in self.data.supports_for("Bolt", 60, goal), star)
+                self.assertEqual(self.data.runes_for("Ash Wand", goal), [rune])
+        del self.data.rune_prices["Gold"]
+        self.assertEqual(self.data.runes_for("Ash Wand", Goal(budget="medium")), ["Iron"], "price unknown")
+        self.assertEqual(self.data.runes_for("Ash Wand", Goal()), ["Gold"])
+
+    def test_different_runes_can_share_one_limit(self):
+        self.data.rune_limits.update(Iron=("one of these", 1), Mind=("one of these", 1))
+        build = self.bare.with_item("Helmet", Item("Cap", runes=("Mind",)))
+        self.assertFalse(self.data.rune_free("Iron", build))
+        self.assertTrue(self.data.rune_free("Iron", self.bare))
+        state = gear.runes(self.search, self.search.state(build.with_item("Body Armour", Item("Robe"))), "Body Armour")
+        self.assertEqual(state.build.item("Body Armour").runes, ())
 
     def test_a_unique_is_worn_only_once(self):
         ring = Item("Band", "UNIQUE", "Twin Band", choices=("a",))

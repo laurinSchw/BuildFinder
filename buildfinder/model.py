@@ -185,5 +185,5 @@ class Goal:
     min_resist: int = 75
     min_chaos_resist: int = 0
     min_life: int = 0
-    budget: str = "any"           # uniques: none | cheap | medium | any (cheap and medium need prices)
+    budget: str = "any"           # per item: cheap | medium | any, or none = no uniques. See gamedata.LIMITS
     banned: frozenset[str] = field(default_factory=frozenset)
