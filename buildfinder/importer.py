@@ -62,7 +62,7 @@ def _open(text: str):
 def _short(error) -> str:
     """Players can do something with Path of Building's own messages, but not with those of Lua."""
     first = str(error).strip().split("\n")[0]
-    return "Path of Building cannot open it." if ".lua:" in first else first[:200].rstrip(".") + "."
+    return "Path of Building cannot open it." if re.search(r'\.lua:|\[string "', first) else first[:200].rstrip(".") + "."
 
 
 def _ratio(ours: float, file: float) -> float:
@@ -86,7 +86,7 @@ def convert(data: GameData, found: dict) -> tuple[Build, list[str]]:
         notes.append("The file has several sets of items, gems or passives. Only the selected ones were read.")
     if found["ignored"]:
         notes.append(f"Left out: {', '.join(found['ignored'])}.")
-    return Build(character, ascendancy, found["level"], groups, nodes, attributes, options, items, jewels), notes
+    return Build(character, ascendancy, int(found["level"]), groups, nodes, attributes, options, items, jewels), notes
 
 
 # -- gems ---------------------------------------------------------------------

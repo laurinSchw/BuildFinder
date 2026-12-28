@@ -98,6 +98,7 @@ class Text(Case):
 
     def test_errors_of_the_engine_become_plain_messages(self):
         for error, words in (("Classes/Item.lua:12: attempt to index a nil value", "Path of Building cannot open it."),
+                             ('[string "return {class=..."]:1: attempt to perform arithmetic on a nil value', "Path of Building cannot open it."),
                              ("Path of Building needed more than 90 seconds for this", "90 seconds")):
             with self.assertRaises(ValueError) as raised:
                 self.read(EngineError(error))
