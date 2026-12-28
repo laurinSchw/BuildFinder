@@ -224,6 +224,10 @@ class Written(unittest.TestCase):
     def text(self, *steps, **more):
         return guide.write_improvement(self.data, self.goal, self.result(*steps), **more)
 
+    def test_a_file_without_numbers_shows_none(self):
+        """Our own import codes carry next to no damage until Path of Building has opened them."""
+        self.assertIn("shows other numbers:**", self.text(shown={"TotalDPS": 0.3}))
+
     def test_the_steps_in_plain_words(self):
         text = self.text(*player.better(self.data, self.own), code="eNabc", shown={"CombinedDPS": 5e6, "FullDPS": 0.0})
         for line in (

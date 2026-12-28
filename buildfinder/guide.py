@@ -662,7 +662,7 @@ def write_improvement(data: GameData, goal: Goal, result: Improvement, *, notes=
 
 
 def _why_different(shown: dict[str, float], goal: Goal) -> str:
-    dps = next((shown[k] for k in ("FullDPS", "CombinedDPS", "TotalDPS") if shown.get(k)), 0)
+    dps = next((shown[k] for k in ("FullDPS", "CombinedDPS", "TotalDPS") if shown.get(k, 0) >= 1), 0)
     there = f" ({short(dps)} DPS)" if dps else ""
     return (f"**Why your own Path of Building shows other numbers{there}:** we always calculate against "
             f"{ENEMIES[goal.enemy]}, without conditions that are only there for a while, and take off what a player "
