@@ -1,13 +1,11 @@
 """The way from one build to another, in changes a player can make one at a time."""
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, replace
 
 from ..model import Build, SLOTS
 from .core import State
 from .home import Home, loose, same_item
-
 
 KINDS = ("item", "supports", "gem", "buffs", "ascendancy", "tree", "jewel", "anoint", "runes")
 
@@ -27,8 +25,8 @@ def between(home: Home, measure, now: Build, aim: Build) -> list[Change]:
     found = [*_items(home, now, aim), *_jewels(now, aim), *_gems(now, aim)]
     for ascendancy in (True, False):
         found += _tree(home, measure, now, aim, ascendancy)
-    rules = broken(home, now) | broken(home, aim)
-    return [c for c in found if broken(home, c.build) <= rules]
+    rules = home.broken(now) | home.broken(aim)
+    return [c for c in found if home.broken(c.build) <= rules]
 
 
 def parts(home: Home, now: Build, after: Build) -> list[tuple[str, str]]:
@@ -50,27 +48,6 @@ def back(search, state: State) -> State:
         if new is state:
             return state
         state = new
-
-
-def broken(home: Home, build: Build) -> frozenset:
-    """Rules of the game that no calculation notices when parts of two builds are mixed."""
-    data, found = home.data, set()
-    if not data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2")):
-        found.add("hands")
-    items = [i for _, i in build.all_items()]
-    for name, count in Counter(i.unique for i in items if i.unique).items():
-        if name in data.uniques and count > data.uniques[name].limit:
-            found.add(("unique", name, count))
-    for (name, limit), count in Counter(data.rune_limits[r] for i in items for r in i.runes
-                                        if r in data.rune_limits).items():
-        if count > limit:
-            found.add(("runes", name, count))
-    for name, count in Counter(build.supports()).items():
-        if count > 1 and name in data.supports and data.supports[name].lineage:
-            found.add(("support", name, count))
-    yours = Counter(i.raw for _, i in home.build.all_items() if i.raw)
-    found |= {("own", raw, count) for raw, count in Counter(i.raw for i in items if i.raw).items() if count > yours[raw]}
-    return frozenset(found)
 
 
 def _items(home: Home, now: Build, aim: Build):

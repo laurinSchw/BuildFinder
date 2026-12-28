@@ -74,17 +74,20 @@ def with_path(search: Search, build: Build, path) -> list[Build]:
         if info.options:
             versions = [v.with_choice("options", node, o) for v in versions for o in info.options]
         if info.kind == "attribute":
-            versions = [v.with_choice("attributes", node, _attribute(search, v)) for v in versions]
+            versions = [v.with_choice("attributes", node, _attribute(search, v, node)) for v in versions]
         if info.kind == "socket":
             jewels = search.home.spare(build, node) if search.home else []
             if search.memo.get("jewel"):
                 jewels = [*jewels, search.memo["jewel"]]
-            versions = [v.with_jewel(node, j) for v in versions for j in jewels] or versions
+            filled = [v.with_jewel(node, j) for v in versions for j in jewels]
+            versions = [v for v in filled if not search.home or search.home.allows(v)] or versions
     return versions
 
 
-def _attribute(search: Search, build: Build) -> str:
-    """Keep the attribute choice that most nodes have; ``fix_attributes`` tunes it."""
+def _attribute(search: Search, build: Build, node: int) -> str:
+    """What the player chose there, or what most nodes have; ``fix_attributes`` tunes it."""
+    if search.home and node in search.home.choices:
+        return search.home.choices[node]
     chosen = [a for _, a in build.attributes]
     return max(("Strength", "Dexterity", "Intelligence"), key=chosen.count) if chosen else "Intelligence"
 

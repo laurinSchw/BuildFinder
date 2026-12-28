@@ -7,6 +7,7 @@ has, and a reason not to change what is good enough: every change is work.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from ..gamedata import GameData
 from ..model import Build, Goal, Item, SLOTS
@@ -55,6 +56,7 @@ class Home:
         self.buffs = {g.skill: g for g in loose(build)}
         self.points = tuple(data.tree.cost(part) for part in data.split(build))
         self.locks = self._locks()
+        self.rules = self.broken(build)
 
     # -- what a change costs ------------------------------------------------------
     def changes(self, build: Build) -> float:
@@ -100,10 +102,32 @@ class Home:
         item = self.items.get(where)
         return [item] if item and item != build.item(where) else []
 
+    def broken(self, build: Build) -> frozenset:
+        """Rules of the game that no calculation notices when parts of two builds are mixed."""
+        data, found = self.data, set()
+        if not data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2")):
+            found.add("hands")
+        items = [i for _, i in build.all_items()]
+        limited = [data.rune_limits[r] for i in items for r in i.runes if r in data.rune_limits]
+        limits = {
+            "unique": ((i.unique, data.uniques[i.unique].limit) for i in items if i.unique in data.uniques),
+            "runes": limited,
+            "support": ((s, 1) for s in build.supports() if s in data.supports and data.supports[s].lineage),
+        }
+        for kind, used in limits.items():
+            found |= {(kind, name, count) for (name, limit), count in Counter(used).items() if count > limit}
+        yours = Counter(i.raw for _, i in self.build.all_items())
+        found |= {("own", raw, count) for raw, count in Counter(i.raw for i in items if i.raw).items() if count > yours[raw]}
+        return frozenset(found)
+
+    def allows(self, build: Build) -> bool:
+        """Something of the player's that comes back must not clash with what took its place."""
+        return self.broken(build) <= self.rules
+
     def _locks(self) -> Locks:
         """What has to stay because something else in the build hangs on it."""
         build, tree = self.build, self.data.tree
-        skills = {g.skill for g in build.groups}
+        skills = {g.skill for g in build.groups} - {""}
         givers = {self.data.skills[s].granted_by for s in skills if s in self.data.skills} - {""}
 
         def grants(text: str) -> bool:

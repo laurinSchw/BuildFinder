@@ -1,8 +1,17 @@
 """Improving a build the player has, in the invented game."""
 import random
+import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from dataclasses import replace
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
+from buildfinder import __main__ as program
+from buildfinder import improving, jobs
 from buildfinder.check import check
 from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import Base, Skill
@@ -159,16 +168,32 @@ class OwnItems(Case):
 
     def test_an_own_item_comes_back(self):
         """Given up on the way, and nobody offers it. The same for supports and buffs."""
-        own = player.build()
+        self.goal = Goal(budget="none")
+        ring = player.own("Old Loop", "Band", "Inc4", "Flat2", "Mana4", "Life4")
+        own = player.build().with_item("Ring 1", ring)
         search = self.search(own)
-        ring = replace(own.item("Ring 1"), raw=own.item("Ring 1").raw + "".join(f"\nMod: {m}" for m in ("Flat2", "Mana4")))
-        search.home.items["Ring 1"] = ring
         now = search.state(own.with_item("Ring 1", None))
-        self.goal = search.evaluate.goal = Goal(budget="none")
         self.assertEqual(gear.fit(search, now, "Ring 1").build.item("Ring 1"), ring)
         self.assertIn(own.groups[2], [buffs.group(search, n) for n in buffs.offered(search, own.with_buffs(()))])
         self.data.fits["Bolt"] = ("Plain B",)
         self.assertIn("Strong I", supports.offered(search, own.with_main(Group("Bolt")), 0))
+
+    def test_an_own_item_only_comes_back_if_nothing_took_its_place(self):
+        """A unique that may be worn once, a rune with a limit, a jewel."""
+        ring = player.own("Twin Band", "Band", "Inc4", "Flat2", rarity="UNIQUE", unique="Twin Band")
+        cap = player.own("Lid", "Cap", "Life4", "Mana4", runes=("Iron",))
+        self.data.rune_limits["Iron"] = ("one", 1)
+        own = weak().with_item("Ring 1", ring).with_item("Helmet", cap)
+        search = self.search(own)
+        for slot, taken in (("Ring 1", own.with_item("Ring 1", None).with_item("Ring 2", Item("Band", "UNIQUE", "Twin Band", choices=("a",)))),
+                            ("Helmet", own.with_item("Helmet", None).with_item("Weapon 1", Item("Ash Wand", runes=("Iron",))))):
+            free = own.with_item(slot, None)
+            self.assertEqual(gear._own(search, search.state(free), slot).build, own)
+            self.assertEqual(gear._own(search, search.state(taken), slot).build, taken)
+        jewel = player.own("Pebble", "Gem", "JewelInc2")
+        nodes = self.data.tree.connect(1, [302])
+        search = self.search(own.with_nodes(nodes).with_jewel(302, jewel))
+        self.assertEqual(tree.with_path(search, own, sorted(nodes))[0].jewels, ((302, jewel),))
 
     def test_runes_of_an_own_item(self):
         self.data.runes["Helmet"] = (("Iron",), ("Mind",))
@@ -396,6 +421,12 @@ class Steps(Case):
 
 
 class Prices(Case):
+    def test_an_attribute_passive_that_comes_back(self):
+        own = world.fit_by_hand().with_choice("attributes", 104, "Strength").with_choice("attributes", 108, "Dexterity") \
+            .with_choice("attributes", 112, "Dexterity")
+        less = own.with_nodes(own.nodes - {104})
+        self.assertEqual(dict(tree.with_path(self.search(own), less, (104,))[0].attributes)[104], "Strength")
+
     def test_every_change_costs(self):
         own = player.build()
         home = Home(self.data, self.goal, own)
@@ -422,6 +453,22 @@ class Prices(Case):
             search = self.search(mine)
             self.assertGreater(search.state(mine).score, search.state(other).score)
             self.assertEqual(changes.back(search, search.state(other)).build.nodes, mine.nodes)
+
+
+class Program(Case):
+    def test_the_whole_way_with_the_real_search(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file, root = Path(folder) / "build.txt", Path(folder) / "guides"
+            file.write_text(player.saved(player.build()))
+            with mock.patch.dict(sys.modules, {"buildfinder.importer": SimpleNamespace(read=player.read)}), \
+                    mock.patch.dict(EFFORTS, quick=1500), mock.patch.object(improving, "load", player.backend), \
+                    redirect_stdout(StringIO()):
+                code = program.main(["improve", str(file), "--folder", str(root), "--effort", "quick"])
+            info = jobs.read(root, "bolt-60-improved-1")
+            steps = jobs.read_json(root / "bolt-60-improved-1" / "steps.json")
+        self.assertEqual((code, info["state"], info["problems"]), (0, "done", []))
+        self.assertGreater(len(steps), 5)
+        self.assertGreater(info["dps"], 5 * info["start_dps"])
 
 
 if __name__ == "__main__":

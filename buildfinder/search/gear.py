@@ -54,10 +54,10 @@ def fit(search: Search, state: State, where) -> State:
 
 def _own(search: Search, state: State, where) -> State:
     """Back to an item of the player that was given up on the way."""
-    spare = search.home.spare(state.build, where) if search.home else []
-    if where == "Weapon 2":
-        spare = [i for i in spare if search.data.hands_fit(state.build.item("Weapon 1"), i)]
-    return search.best(state, [place(search, state.build, where, i) for i in spare])
+    if not search.home:
+        return state
+    ideas = [place(search, state.build, where, i) for i in search.home.spare(state.build, where)]
+    return search.best(state, [b for b in ideas if search.home.allows(b)])
 
 
 def _anoint_of(search: Search, old: Item | None) -> str:

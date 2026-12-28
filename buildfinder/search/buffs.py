@@ -45,6 +45,8 @@ def optimise(search: Search, state: State) -> State:
             rest = tuple(g for g in build.buffs if g is not old)
             ideas.append(build.with_buffs(rest))
             ideas += [build.with_buffs(rest + (g,)) for g in new]
+        if search.home:
+            ideas = [b for b in ideas if search.home.allows(b)]
         better = search.best(state, ideas)
         if better is state:
             return state
