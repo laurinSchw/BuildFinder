@@ -29,12 +29,14 @@ class Group:
 
     skill: str
     supports: tuple[str, ...] = ()
-    role: str = "main"          # main | buff | minion | setup
+    role: str = "main"          # main | buff | kept (the player's own, never changed or dropped)
     level: int = 20
     quality: int = 20
     count: int = 1              # how many of a reserved minion are out
     monster: str = ""           # spectre or companion type
     part: int = 1               # damage part of the skill that is counted
+    exact: bool = False         # level and quality are what the player has, even above the usual limit
+    raw: str = ""               # <Skill> of the player's file. If set, exactly this is loaded and nothing else
 
     def with_supports(self, supports) -> "Group":
         return replace(self, supports=tuple(supports))
@@ -55,10 +57,16 @@ class Item:
     runes: tuple[str, ...] = ()
     choices: tuple[str, ...] = ()  # chosen variants or notables of a unique
     anoint: str = ""
+    raw: str = ""               # the player's own item as text, without its runes and its anoint
 
     @property
     def title(self) -> str:
         return self.unique or self.base
+
+    @property
+    def own(self) -> bool:
+        """The player has it already: real rolls, no budget and no affix limits."""
+        return bool(self.raw)
 
 
 @dataclass(frozen=True)
@@ -159,7 +167,7 @@ class Build:
                 base=d["base"], rarity=d["rarity"], unique=d["unique"],
                 affixes=tuple(Affix(**a) for a in d["affixes"]),
                 runes=tuple(d["runes"]), choices=tuple(d["choices"]),
-                anoint=d["anoint"],
+                anoint=d["anoint"], raw=d.get("raw", ""),
             )
 
         return Build(

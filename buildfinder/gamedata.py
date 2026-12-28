@@ -43,6 +43,7 @@ class Skill:
     parts: tuple[str, ...] = ("",)          # damage parts Path of Building tells apart
     text: str = ""
     usable: tuple[int, ...] = (1,)          # parts that really hit in normal use
+    minion: bool = False                    # its damage is dealt by minions
 
 
 @dataclass(frozen=True)
