@@ -29,6 +29,7 @@ from .text import build_table
 HOME = Path(__file__).resolve().parent.parent.parent
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 RESTART_AFTER = 15_000                     # builds; Path of Building needs more and more memory
+FOREIGN_LIMIT = 90                         # seconds; a build of a stranger must not hang the program
 
 # How often skills that must be earned can be used against one boss, per second.
 # Path of Building does not limit them at all, these are cautious estimates.
@@ -90,24 +91,36 @@ class Worker:
             raise EngineError(text)
         return text
 
-    def ask(self, command: str, text: str = "") -> str:
+    def ask(self, command: str, text: str = "", limit: float | None = None) -> str:
         with self.lock:
             for attempt in (1, 2):
+                late = threading.Event()
+                watch = None
                 try:
                     if self.process is None or self.used >= RESTART_AFTER:
                         self._stop()
                         self._start()
-                    raw = text.encode("utf-8")
+                    if limit:
+                        watch = threading.Timer(limit, lambda p=self.process: (late.set(), p.kill()))
+                        watch.daemon = True
+                        watch.start()
+                    raw = text.encode("utf-8", "replace")
                     self.process.stdin.write(f"{command} {len(raw)}\n".encode() + raw)
                     self.process.stdin.flush()
                     self.used += 1
                     return self._answer()
                 except (OSError, EngineError):
+                    if late.is_set():
+                        self._stop()
+                        raise EngineError(f"Path of Building needed more than {limit:.0f} seconds for this") from None
                     if self.process is not None and self.process.poll() is None:
                         raise                      # an answer, not a crash
                     self._stop()
                     if attempt == 2:
                         raise
+                finally:
+                    if watch:
+                        watch.cancel()
         raise AssertionError
 
     def _stop(self) -> None:
@@ -205,9 +218,21 @@ class Engine:
         text = build_table(self.data, build, goal, CAMPAIGN)
         return to_facts(json.loads(self.worker.ask("measure", text)), build, self.data)
 
-    def measure_xml(self, xml: str, goal: Goal, skill: str) -> Facts:
-        """A foreign build with its own items and tree, but our enemy and settings."""
-        raw = json.loads(self.worker.ask("xml", f"{goal.enemy}\n{xml}"))
+    def _foreign(self, command: str, text: str) -> dict:
+        try:
+            return json.loads(self.worker.ask(command, text, FOREIGN_LIMIT))
+        except EngineError:
+            self.worker.close()                # half of a broken build may still be there, so start afresh
+            raise
+
+    def read_xml(self, xml: str) -> dict:
+        """What a foreign build consists of, as Path of Building understands it. See importer.py."""
+        return self._foreign("read_xml", xml)
+
+    def measure_xml(self, xml: str, goal: Goal, skill: str, main: str = "") -> Facts:
+        """A foreign build with its own items and tree, but our enemy and settings.
+        ``main`` is the key of a gem group from ``read_xml``, "" = the one selected in the file."""
+        raw = self._foreign("xml", f"{goal.enemy}{f'|{main}' if main else ''}\n{xml}")
         from ..model import Group
         return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
 

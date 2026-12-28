@@ -106,6 +106,8 @@ def _tree(data: GameData, build: Build, own: Build | None):
             yield f"{name} tree is not connected"
     options, attributes = (set(own.options), set(own.attributes)) if own else (set(), set())
     for node, choice in build.options:
+        if node not in before and (node, choice) in options:
+            continue                    # the player's choice of a campaign reward, no passive of the build
         if node not in build.nodes or ((node, choice) not in options and choice not in nodes[node].options):
             yield f"impossible choice {choice} on an ascendancy passive"
     open_before = had - {node for node, _ in options}
