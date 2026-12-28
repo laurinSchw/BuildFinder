@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -41,6 +42,14 @@ RAIN = {"Firestorm", "Rain of Arrows", "Thunderstorm", "Siege Cascade", "Rain of
 # that PoB shows and ignores: about 2 seconds of breath in 6.
 SLOW = {"Arohongui's Bloodmoon": 0.25, "Living Bomb": 0.5, "Flame Breath": 3.2}
 ONLY_AVERAGE = 0.5                         # PoB itself gives no damage per second here
+
+# Minions, uses per second. All of these are cautious estimates.
+COMMANDS = 1.0                             # orders a player gives, each reaches one minion
+NOW_AND_THEN = 1 / 4                       # a further skill of a monster, PoB knows no cooldown and never lets it stop
+USUAL_ATTACK = 1 / 1.5                     # monsters without an attack time, PoB lets them bite 30 times a second
+PRIMED = 1 / 8                             # needs an enemy that is primed for stun
+MINION_NEEDS = (("minion_death", re.compile(r"OnDeath|DeathMortar|DestructiveLink|MinionInstability|DeathStorm")),
+                ("corpse", re.compile(r"DetonateDead")))
 
 
 class EngineError(RuntimeError):
@@ -117,6 +126,36 @@ class Worker:
             self._stop()
 
 
+def minion_source(s: dict, m: dict) -> Source:
+    """One part of the damage of all minions of the main skill together."""
+    needs = tuple(filter(None, (m["need"], *(name for name, pattern in MINION_NEEDS if pattern.search(m["id"])))))
+    each = [m["speed"]]                                         # uses of one minion per second
+    if m["later"] and not m["cooldown"] and not m["commanded"] and not m["skill"].startswith("Basic"):
+        each.append(NOW_AND_THEN)
+    if m["noAttackTime"] and not m["cooldown"]:
+        each.append(USUAL_ATTACK)
+    if m["id"] == "BoneshatterBruteMinion":
+        each.append(PRIMED)
+    if m["onlyAverage"]:
+        each.append(ONLY_AVERAGE)
+    count = max(m["count"], 1) if m["need"] else m["count"]
+    all_uses = m["speed"] * count
+    most = min(each) * count
+    if m["commanded"]:
+        most = min(most, COMMANDS)
+    share = most / all_uses if all_uses else 1.0
+    name, kind = f"{m['name']}: {s['name']}", s.get("kind", "minion")
+    if kind == "ailment":                                       # fewer hits only make it less sure
+        return Source(name, s["dps"], kind=kind, needs=needs, duration=s["duration"], chance=s["chance"],
+                      hits_per_second=s["hits"] * share)
+    limited = share < 1 and kind == "minion"
+    interval = s["interval"] / share if s.get("interval") else None
+    return Source(name, s["dps"], kind=kind, needs=needs, duration=s.get("duration"), interval=interval,
+                  counted_as_lasting=bool(s.get("lasting")), count=s.get("count", 1),
+                  melee_minion=m["melee"] and m["range"] < 40 and "count" in s,
+                  uses_per_second=all_uses if limited else None, max_uses_per_second=most if limited else None)
+
+
 def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     skill = data.skills.get(build.main.skill)
     needs = []
@@ -135,6 +174,9 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         limit = min(limits) if limits else None
     sources = []
     for s in raw["sources"]:
+        if s.get("minion"):
+            sources.append(minion_source(s, raw["minions"]))
+            continue
         sources.append(Source(
             s["name"], s["dps"], kind=s.get("kind", "hit"), needs=tuple(needs),
             duration=s.get("duration"), interval=s.get("interval"),
