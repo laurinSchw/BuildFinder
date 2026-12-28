@@ -164,9 +164,28 @@ class Page(unittest.TestCase):
         info = self.wait(first, "done")
         self.assertGreater(info["dps"], 0)
         self.assertIn("# Bolt: Seer", self.call("GET", f"/api/jobs/{first}/guide")[1])
+        # what the page draws, and the list of good builds
+        view = json.loads(self.call("GET", f"/api/jobs/{first}/view")[1])
+        tree = {n["id"]: n for n in json.loads(self.call("GET", "/api/tree")[1])["nodes"]}
+        self.assertLessEqual(set(view["nodes"]), set(tree))
+        self.assertEqual(view["items"][0]["slot"], "Belt")
+        self.assertFalse(info["saved"])
+        for wanted in (True, True, False):
+            self.assertEqual(self.call("POST", f"/api/jobs/{first}/save", {"saved": wanted})[0], 200)
+            self.assertEqual(json.loads(self.call("GET", f"/api/jobs/{first}")[1])["saved"], wanted)
+        self.assertEqual(self.call("POST", f"/api/jobs/{first}/save", {"saved": "yes"})[0], 400)
+        self.assertEqual(self.call("POST", f"/api/jobs/{third}/save", {"saved": True})[0], 404, "nothing was found")
+        self.assertEqual(self.call("GET", f"/api/jobs/{third}/view")[0], 404)
         self.wait(second, "running", "done")
         self.call("POST", f"/api/jobs/{second}/stop", {})
         self.wait(second, "stopped", "done", "failed")
+
+    def test_a_build_that_cannot_be_drawn_says_why(self):
+        job = jobs.create(self.root, jobs.Request("Bolt"))
+        self.call("POST", f"/api/jobs/{job}/stop", {})
+        (self.root / job / "guide.md").write_text("# Bolt\n", encoding="utf-8")
+        status, text = self.call("GET", f"/api/jobs/{job}/view")
+        self.assertEqual((status, json.loads(text)["error"]), (500, "this guide has no import code"))
 
     def test_other_websites_are_locked_out(self):
         body = {"skill": "Bolt"}

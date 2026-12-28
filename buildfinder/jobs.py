@@ -115,7 +115,30 @@ def read(root: Path, job: str) -> dict | None:
     log = folder / "progress.log"
     info["log"] = log.read_text(encoding="utf-8").splitlines()[-200:] if log.is_file() else []
     info["guide"] = (folder / "guide.md").is_file()
+    info["saved"] = (folder / "saved").is_file()
     return info
+
+
+def save(root: Path, job: str, wanted: bool) -> bool:
+    """Keep a build in the list of the good ones, or take it out again."""
+    if not JOB_ID.match(job) or not (root / job / "guide.md").is_file():
+        return False
+    if wanted:
+        (root / job / "saved").touch()
+    else:
+        (root / job / "saved").unlink(missing_ok=True)
+    return True
+
+
+def view(folder: Path, picture) -> str:
+    """The finished build for the page. Made once, then kept beside the guide."""
+    file = folder / "view.json"
+    if not file.is_file():
+        code = re.search(r"^```\n(\S+)\n```", (folder / "guide.md").read_text(encoding="utf-8"), re.M)
+        if not code:
+            raise RuntimeError("this guide has no import code")
+        swap_in(file, picture(code[1]))
+    return patient(lambda: file.read_text(encoding="utf-8"))
 
 
 def cheaper(data, evaluate: Evaluator, best) -> list:
@@ -167,6 +190,11 @@ def run(folder: Path) -> str:
                                instead=cheaper(backend.data, evaluate, best))
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
             write_json(folder / "build.json", best.build.to_json())
+            if backend.picture:
+                try:
+                    view(folder, backend.picture)
+                except (RuntimeError, OSError) as error:        # the page tries again when it is opened
+                    say(f"no picture of the build yet: {error}")
         state = "done" if result.complete else "stopped"
         set_state(folder, state, dps=best.verdict.dps, ehp=best.verdict.ehp, problems=problems,
                   ascendancy=best.build.ascendancy, measured=result.measured)
