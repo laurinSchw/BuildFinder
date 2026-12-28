@@ -41,8 +41,8 @@ ul#jobs li:first-child { border-top: 0; } .soft { color: var(--soft); font-size:
   <label class="field"><span>Level</span><input type="number" id="level" min="20" max="100" value="90" required></label>
   <label class="field"><span>How thorough</span><select id="effort">
     <option value="quick">Quick, a first impression</option><option value="normal" selected>Normal</option><option value="deep">Deep, takes the longest</option></select></label>
-  <label class="field"><span>Budget</span><select id="budget"><option value="cheap">Cheap, at most 1 divine per item</option><option value="medium" selected>Medium, at most 10 divine per item</option><option value="any">Any price</option><option value="none">No unique items</option></select>
-    <span class="soft">Counts for uniques, lineage supports and runes. Prices come from poe.ninja.</span></label>
+  <label class="field"><span>Budget</span><select id="budget" aria-describedby="prices"><option value="cheap">Cheap, at most 1 divine per item</option><option value="medium" selected>Medium, at most 10 divine per item</option><option value="any">Any price</option><option value="none">No unique items</option></select></label>
+  <p id="prices" class="soft">Counts for uniques, lineage supports and runes. Prices come from poe.ninja.</p>
   <details><summary>More options</summary><br>
     <label class="field"><span>Enemy</span><select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
     <label class="field"><span>Uniques you do not want</span><input type="text" id="banned" placeholder="Mageblood, ..."></label>
@@ -98,6 +98,7 @@ $("form").onsubmit = async event => {
   } catch (error) { $("error").textContent = error.message; }
 };
 let minutes = {};
+const budgets = { cheap: "cheap", medium: "medium budget", any: "any price", none: "no uniques" };
 function estimate() {
   const n = [...document.querySelectorAll("[data-sub]")].filter(t => t.checked).length, m = minutes[$("effort").value]?.[n - 1];
   $("time").textContent = !m ? "" : m < 2 ? "Takes a minute or two." : m < 90 ? `Takes about ${Math.round(m)} minutes.` : `Takes about ${(m / 60).toFixed(1)} hours.`;
@@ -110,7 +111,7 @@ async function refresh() {
   if (!list.length) return;
   $("jobs").replaceChildren(...list.map(job => {
     const row = make("li"), info = make("div"), actions = make("div"), good = job.state === "done" || job.state === "stopped";
-    info.append(make("strong", `${job.request.skill}, level ${job.request.level}`), " ", make("span", words[job.state], job.state === "failed" ? "bad" : "soft"));
+    info.append(make("strong", `${job.request.skill}, level ${job.request.level}, ${budgets[job.request.budget]}`), " ", make("span", words[job.state], job.state === "failed" ? "bad" : "soft"));
     if (good && job.dps) info.append(make("div", `${job.ascendancy}: ${short(job.dps)} DPS, ${short(job.ehp)} EHP`));
     if (job.problems?.length) info.append(make("div", "Rule check failed: " + job.problems.join("; "), "bad"));
     if (job.error) info.append(make("div", job.error, "bad line"));

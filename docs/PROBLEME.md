@@ -7,7 +7,7 @@
 - **Die neuen Zahlen sind nicht direkt mit den alten Guides vergleichbar.** Die alten nutzten Ringe aus dem Genesis-Baum und Runeforged-Waffen, die hier nicht erlaubt sind.
 - **Überraschende Sieger muss man von Hand prüfen.** Die Suche findet auch die Fehler von Path of Building. Die Tabelle unten wächst deshalb weiter.
 - **Der Vergleich mit einem echten Spieler fehlt.** callyourname lässt sich noch nicht nachrechnen: Sein Schaden kommt aus dem Support Doedre's Undoing, solche Skills kann die Suche noch nicht wählen. Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
-- **Viele Sieger tragen Mageblood.** Preise kennt das Programm nicht. Man kann Uniques ausschließen oder ganz abschalten.
+- **Die Preise sind nur ein Anhaltspunkt.** Bei Uniques mit gewürfelten Eigenschaften gilt der Preis des billigsten. Seltene Items und Salbungen haben gar keinen Preis, gute seltene Items können also teurer sein als alle Uniques zusammen.
 
 ## Annahmen, die das Ergebnis verschieben
 
@@ -50,6 +50,8 @@
 | Nach dem Messen eines fremden Builds trug der nächste dessen Ausrüstung | Danach wird alles geleert, Test dazu |
 | Support, der nur allein wirkt, blockierte fünf normale | Mehrere Support-Sets nebeneinander, Vergleich mit vollständiger Suche |
 | Unique, das zwei Passives gleichzeitig braucht, wurde nie gefunden | Passives werden auch paarweise probiert, Test im erfundenen Spiel |
+| Zwei oder drei „Legacy of“-Runen in einem Build, das Spiel erlaubt nur eine. Betraf die ersten vier Guides | Runen mit gemeinsamem Limit zählen zusammen, in Suche und Regelprüfung |
+| Zwei Programme schrieben beim ersten Start dieselbe Datei und eins brach ab | Tausch wird wiederholt, Test mit drei Prozessen |
 | Zweiter Fluch, den das Spiel nicht erlaubt | Harte Regel, Wertung 0 |
 | Suche hing bei Klassen mit vielen Zweigen | Festes Budget an Messungen je Schritt |
 | Guter Skill oder gute Klasse flog zu früh raus | Schrittweise Halbierung statt fester Vorauswahl |

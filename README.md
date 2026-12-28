@@ -28,7 +28,20 @@ Einen fremden Build nach denselben Regeln messen (Datei mit Import-Code oder ges
 python -m buildfinder measure build.txt
 ```
 
-`--classes "Titan,Lich"` sucht nur diese Klassen, `--uniques none` nur mit seltenen Items, `--without "Mageblood"` ohne ein bestimmtes Unique.
+`--classes "Titan,Lich"` sucht nur diese Klassen, `--without "Mageblood"` ohne ein bestimmtes Unique.
+
+## Budget
+
+`--budget` legt fest, was ein einzelnes Unique, ein Lineage-Support oder eine Rune höchstens kosten darf:
+
+| Stufe | Höchstens pro Item |
+|---|---|
+| `cheap` | 1 Divine |
+| `medium` (voreingestellt) | 10 Divine |
+| `any` | jeder Preis |
+| `none` | keine Uniques, der Rest zu jedem Preis |
+
+Die Preise kommen von poe.ninja (aktuelle Softcore-Liga) und werden höchstens einmal am Tag geholt. Ohne Internet gelten die letzten weiter. Was dort keinen Preis hat, ist mit `cheap` und `medium` nicht erlaubt. Der Guide nennt die Preise mit Datum und für jedes Unique über 1 Divine eine günstige Alternative.
 
 ## Testen
 
@@ -47,6 +60,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `treegraph.py` | Wege und Zusammenhang im Passivbaum |
 | `realism.py` | Regeln gegen Zahlen, die im Spiel nicht erreichbar sind |
 | `evaluator.py` | Bewertet Builds, merkt sich Ergebnisse, nutzt mehrere Prozesse |
+| `prices.py` | Holt die Preise von poe.ninja und trägt sie in die Spieldaten ein |
 | `gamedata.py` | Was die Suche über Gems, Items und Passives wissen muss |
 | `search/` | Die Suche: Supports, Buffs, Baum, Ausrüstung und der Gesamtablauf |
 | `check.py` | Unabhängige Regelprüfung, teilt absichtlich keinen Code mit der Suche |

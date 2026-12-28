@@ -124,10 +124,11 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
             f"| Resistances (fire / cold / lightning / chaos) | {' / '.join(f'{r:.0f}' for r in facts.resists)}"
             f" / {'immune' if facts.chaos_immune else f'{facts.chaos_resist:.0f}'} |",
             f"| Spirit used | {facts.spirit_used:.0f} of {facts.spirit:.0f} |", ""]
-    if verdict.corrections:
+    corrections = [c for c in verdict.corrections if c.factor < 0.995]
+    if corrections:
         out += ["## What we corrected", "",
                 "Path of Building counts these parts higher than a player can reach.", ""]
-        for c in sorted(verdict.corrections, key=lambda c: c.factor):
+        for c in sorted(corrections, key=lambda c: c.factor):
             out.append(f"- **{c.target}** counts {c.factor:.0%}: {c.why}")
         out.append("")
     out += ["## Gems", "", f"- **{build.main.skill}:** {', '.join(build.main.supports) or 'no supports'}"]
