@@ -5,6 +5,7 @@ import math
 import re
 from collections import Counter, deque
 from dataclasses import dataclass, replace
+from itertools import zip_longest
 
 from . import uniques
 from .evaluator import Evaluator
@@ -59,6 +60,11 @@ def divines(price: float) -> str:
     return "under 0.1 divine" if price < 0.1 else f"{price:.1f} divine" if price < 10 else f"{price:,.0f} divine"
 
 
+def about(price: float) -> str:
+    text = divines(price)
+    return text if text.startswith("under") else f"about {text}"
+
+
 def costs(data: GameData, build: Build, start: Build | None = None) -> list[tuple[str, float | None]]:
     """Everything in a build that has a price of its own and that the player does not have yet.
     ``start`` is what the player has, for a build that was improved."""
@@ -97,7 +103,7 @@ def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
     budget = BUDGETS.get(goal.budget)
     out = ["", "## What it costs", "",
            (f"No unique, lineage support, rune or anoint costs more than {budget.price:g} divine. " if budget else "")
-           + f"Together they cost about {divines(sum(known))}. Rare items are not included, nobody knows their price. "
+           + f"Together they cost {about(sum(known))}. Rare items are not included, nobody knows their price. "
            f"Prices: poe.ninja, {data.prices_from}."]
     out += _price_list(data, build, parts)
     if instead:
@@ -259,10 +265,10 @@ def listed(names, most: int = 99) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
-def swap(out, into, add="add", drop="take out") -> str:
+def swap(out, into, add="add", drop="take out", most: int = 99) -> str:
     if out and into:
-        return f"replace {listed(out)} by {listed(into)}"
-    return f"{add} {listed(into)}" if into else f"{drop} {listed(out)}"
+        return f"replace {listed(out, most)} by {listed(into, most)}"
+    return f"{add} {listed(into, most)}" if into else f"{drop} {listed(out, most)}"
 
 
 def changes(data: GameData, old: Build, new: Build) -> list[Change]:
@@ -272,10 +278,22 @@ def changes(data: GameData, old: Build, new: Build) -> list[Change]:
     before, after = dict(old.items), dict(new.items)
     for slot in sorted(before.keys() | after.keys()):
         found += _item_changes(data, slot, "item", before.get(slot), after.get(slot))
-    before, after = dict(old.jewels), dict(new.jewels)
+    return found + _jewel_changes(data, old, new) + _gem_changes(data, old, new) + _passive_changes(data, old, new)
+
+
+def _jewel_changes(data: GameData, old: Build, new: Build) -> list[Change]:
+    found, before, after = [], dict(old.jewels), dict(new.jewels)
+    for node in [n for n in before if before[n] == after.get(n)]:
+        del before[node], after[node]
+    for node, item in list(before.items()):             # the same jewel in another socket
+        there = next((n for n, other in after.items() if other == item and before.get(n) != item), None)
+        if there is not None:
+            found.append(Change("jewel", f"Move {item_name(data, item)} from the {_socket(data, node, 'jewel')} "
+                                f"to the {_socket(data, there, 'one')}"))
+            del before[node], after[there]
     for node in sorted(before.keys() | after.keys()):
         found += _item_changes(data, _socket(data, node), "jewel", before.get(node), after.get(node))
-    return found + _gem_changes(data, old, new) + _passive_changes(data, old, new)
+    return found
 
 
 def _item_changes(data: GameData, where: str, kind: str, old: Item | None, new: Item | None) -> list[Change]:
@@ -292,7 +310,8 @@ def _item_changes(data: GameData, where: str, kind: str, old: Item | None, new: 
     out, into = (tuple(_plain_lines(data, i)) if i else () for i in (old, new))
     wear, drop = ("put in", "take out") if kind == "jewel" else ("wear", "take off")
     if new is None:
-        return [Change(kind, f"{where}: {drop} {item_name(data, old)}, nothing takes its place", out)]
+        empty = "" if kind == "jewel" else ", nothing takes its place"
+        return [Change(kind, f"{where}: {drop} {item_name(data, old)}{empty}", out)]
     name = item_name(data, new)
     if old is None:
         title = f"{where}: {wear} {name}"
@@ -309,17 +328,18 @@ def _plain_lines(data: GameData, item: Item) -> list[str]:
     return [head.replace("*", ""), *lines]
 
 
-def _socket(data: GameData, node: int) -> str:
+def _socket(data: GameData, node: int, called: str = "Jewel socket") -> str:
     """Sockets have no names, the nearest notable tells which one it is."""
+    called = "jewel socket" if called == "jewel" else called
     seen, queue = {node}, deque([node])
     while queue and node in data.tree.nodes:
         for other in data.tree.links[queue.popleft()]:
             if data.tree.nodes[other].kind in ("notable", "keystone"):
-                return f"Jewel socket near {data.tree.nodes[other].name}"
+                return f"{called} near {data.tree.nodes[other].name}"
             if other not in seen:
                 seen.add(other)
                 queue.append(other)
-    return "Jewel socket"
+    return called
 
 
 def _gem_changes(data: GameData, old: Build, new: Build) -> list[Change]:
@@ -340,7 +360,8 @@ def _gem_changes(data: GameData, old: Build, new: Build) -> list[Change]:
         known = len(found)
         out, into = (tuple((Counter(x.supports) - Counter(y.supports)).elements()) for x, y in ((a, b), (b, a)))
         if out or into:
-            found.append(Change("supports", f"{b.skill}: {swap(out, into)}", out, into))
+            full, title = (f"{b.skill}: {swap(out, into, most=most)}" for most in (99, 4))
+            found.append(Change("supports", title, out, into, (full,) if full != title else ()))
         for name, x, y in (("level", a.level, b.level), ("quality", a.quality, b.quality), ("number", a.count, b.count),
                            ("counted part", _part(data, a), _part(data, b)), ("monster", a.monster, b.monster)):
             if x != y:
@@ -372,8 +393,9 @@ def _passive_changes(data: GameData, old: Build, new: Build) -> list[Change]:
             return sorted(n for n in some if bool(n in nodes and nodes[n].ascendancy) == ascended)
 
         gone, come = here(old.nodes - new.nodes), here(new.nodes - old.nodes)
-        out, names_out = _passive_names(data, gone, {n: c[0] for n, c in chosen.items()})
-        into, names_into = _passive_names(data, come, {n: c[1] for n, c in chosen.items()})
+        big_out, small_out = _passive_names(data, gone, {n: c[0] for n, c in chosen.items()})
+        big_into, small_into = _passive_names(data, come, {n: c[1] for n, c in chosen.items()})
+        out, into = big_out + small_out, big_into + small_into
         fresh = Counter(chosen[n][1] for n in come if n in chosen and nodes[n].kind == "attribute")
         switched = Counter((nodes[n].name if n in nodes and nodes[n].kind != "attribute" else "", *chosen[n])
                            for n in here(chosen) if n in old.nodes & new.nodes and chosen[n][0] != chosen[n][1])
@@ -382,48 +404,130 @@ def _passive_changes(data: GameData, old: Build, new: Build) -> list[Change]:
                  for (name, a, b), count in sorted(switched.items())]
         if not (gone or come or turns):
             continue
-        sentences = [f"{verb} {_points(data, some, ascended)}: {listed(names)}"
+        sentences = [f"{verb} {_points(data, some, 'ascendancy ' * ascended)}: {listed(names)}"
                      for verb, some, names in (("Take back", gone, out), ("Spend", come, into)) if some]
         details = []
         if fresh:
             details.append("On the new attribute passives choose "
                            + listed(f"{count} x {choice}" for choice, count in sorted(fresh.items()) if choice))
-        title = turns[0] if not (gone or come) else \
-            f"take {listed(names_into, 4)}" + (f" instead of {listed(names_out, 4)}" if gone else "") if come else \
-            f"give back {listed(names_out, 4)}"
+        if not (gone or come):
+            title = turns[0]
+        elif big_into and big_out and len(big_into) < 3 and len(big_out) < 3:
+            title = f"take {listed(big_into)} instead of {listed(big_out)}"
+        elif come and gone and (big_into or not big_out):
+            put, to = ("put", "into") if _cost(data, come) > _cost(data, gone) else ("move", "to")
+            title = f"{put} {_points(data, come)} {to} {listed(big_into or small_into, 4)}"
+        elif come and gone:
+            title = f"give back {listed(big_out, 4)} for {listed(small_into)}"
+        else:
+            title = f"{'take' if come else 'give back'} {listed(big_into or big_out or small_into or small_out, 4)}"
         found.append(Change("ascendancy" if ascended else "tree", f"{what}: {title[0].lower()}{title[1:]}", tuple(out),
                             tuple(into), tuple(sentences), (*details, *(turns if gone or come else turns[1:]))))
     return found
 
 
 def _passive_names(data: GameData, some, choices) -> tuple[list[str], list[str]]:
-    """All of them, and only the ones worth a headline."""
+    """The ones worth a headline, and a count of the others."""
     known = [data.tree.nodes[n] for n in some if n in data.tree.nodes]
     names = [n.name + (f" ({choices[n.id]})" if choices.get(n.id) else "")
              for n in known if n.kind in ("notable", "keystone") or n.options and n.kind != "attribute"]
-    names += ["a jewel socket" for n in known if n.kind == "socket"]
-    small = len(some) - len(names)
-    rest = [f"{small} small passive{'s' * (small != 1)}"] if small else []
-    return names + rest, names or rest
+    sockets = sum(n.kind == "socket" for n in known)
+    small = len(some) - len(names) - sockets
+    return names, [f"{count} {what}{'s' * (count != 1)}" if count > 1 or what != "jewel socket" else "a jewel socket"
+                   for count, what in ((sockets, "jewel socket"), (small, "small passive")) if count]
 
 
-def _points(data: GameData, some, ascended: bool) -> str:
-    count = data.tree.cost(n for n in some if n in data.tree.nodes)
-    return f"{count} {'ascendancy ' if ascended else ''}point{'s' * (count != 1)}"
+def _cost(data: GameData, some) -> int:
+    return data.tree.cost(n for n in some if n in data.tree.nodes)
 
 
-def title(data: GameData, step) -> str:
-    """A whole step in one plain line."""
-    return "; ".join(c.title for c in step_changes(data, step)) or f"{step.kind} {step.where}".strip()
+def _points(data: GameData, some, kind: str = "") -> str:
+    count = _cost(data, some)
+    return f"{count} {kind}point{'s' * (count != 1)}"
 
 
-def step_changes(data: GameData, step) -> list[Change]:
-    """What the step is about comes first, then what had to change with it."""
-    return sorted(changes(data, step.before.build, step.after.build), key=lambda c: c.kind != step.kind)
+@dataclass(frozen=True)
+class Told:
+    """One step in words."""
+
+    title: str                      # one short line
+    lines: tuple[str, ...]          # everything else, for the guide
+    details: tuple[str, ...]        # the same without what the two lists already say, for the page
+    out: tuple[str, ...]
+    into: tuple[str, ...]
 
 
-def steps_json(data: GameData, result: Improvement) -> list[dict]:
-    """For the page. Resistances are in percent, null for chaos means immune."""
+LONG = 120                          # letters of a title
+TREE = ("tree", "ascendancy")
+
+
+def tell(data: GameData, step, more=()) -> Told:
+    """The title names what the step is about. Jewels that only come along with passives
+    and the like follow below, so that nothing is missing. ``more`` is added to that."""
+    found = changes(data, step.before.build, step.after.build)
+    found.sort(key=lambda c: (c.kind != step.kind, not c.title.startswith(f"{step.where}:")))
+    first, *others = found or [Change(step.kind, f"{step.kind} {step.where}".strip())]
+    if first.kind in TREE and not _named(data, step):       # a socket is taken for the jewel in it
+        jewel = next((c for c in others if c.kind == "jewel" and c.into), None)
+        if jewel:
+            others[others.index(jewel)], first = first, jewel
+    title, hidden = first.title, 0
+    lines, details = [*first.sentences, *first.details], list(first.details)
+    for change in others:
+        along = change.kind in ((*TREE, "jewel") if first.kind in (*TREE, "jewel") else ())
+        said = not along and len(title) + len(change.title) + 2 <= LONG
+        if said:
+            title += f"; {change.title}"
+        hidden += not said and not along
+        if change.sentences and change.kind in (*TREE, "supports"):     # they say all that the title says
+            lines += change.sentences
+        elif change.sentences or not said:
+            lines.append(". ".join([change.title, *change.sentences]))
+        if not said and not (change.sentences and change.kind in TREE):
+            details.append(change.title)
+        lines += change.details
+        details += change.details
+    if hidden:
+        title += f", with {hidden} more change{'s' * (hidden != 1)}"
+    every = (first, *others)
+    return Told(title, (*lines, *(f"{line}." for line in more)), (*details, *more),
+                tuple(line for c in every for line in c.out), tuple(line for c in every for line in c.into))
+
+
+def _named(data: GameData, step) -> bool:
+    """Does the step bring a passive with a name of its own?"""
+    new = [data.tree.nodes[n] for n in step.after.build.nodes - step.before.build.nodes if n in data.tree.nodes]
+    return bool(_passive_names(data, [n.id for n in new], {})[0])
+
+
+def unmeasured(data: GameData, evaluate: Evaluator, own: Build, result: Improvement) -> list[tuple[str, ...]]:
+    """For every step what it takes away although we cannot tell what that does. Path of Building does
+    not count everything: if the player's build measures exactly the same without a passive or
+    a unique, it either does nothing or nobody told us, and only the player knows which."""
+    kept = {bare(i) for _, i in result.best.build.all_items()}
+    places = [*own.items, *own.jewels]
+    ideas = []                                          # (step, sentence, the player's build without it)
+    for number, step in enumerate(result.steps):
+        old, new = step.before.build, step.after.build
+        for node in sorted((old.nodes - new.nodes) & own.nodes - result.best.build.nodes):
+            info = data.tree.nodes.get(node)
+            if info and info.kind in ("notable", "keystone"):
+                what = info.name + (f" ({'; '.join(info.stats)})" if info.stats else "")
+                ideas.append((number, what, own.with_nodes(own.nodes - {node})))
+        gone = {bare(i) for _, i in old.all_items()} - {bare(i) for _, i in new.all_items()} - kept
+        for where, item in places:
+            if item.own and item.unique and bare(item) in gone:
+                without = own.with_item(where, None) if isinstance(where, str) else own.with_jewel(where, None)
+                ideas.append((number, f"your {own_name(item)}", without))
+    facts, found = evaluate(own).facts, [[] for _ in result.steps]
+    for (number, what, _), verdict in zip(ideas, evaluate.many([b for *_, b in ideas])):
+        if verdict.facts == facts:
+            found[number].append(f"We could not measure {what}. Keep it if you rely on it")
+    return [tuple(lines) for lines in found]
+
+
+def steps_json(data: GameData, result: Improvement, unseen=()) -> list[dict]:
+    """For the page. ``unseen`` comes from unmeasured(). Resistances are in percent, null for chaos means immune."""
     def numbers(state):
         facts = state.verdict.facts
         return {"dps": state.verdict.dps, "ehp": state.verdict.ehp, "score": state.score,
@@ -431,11 +535,10 @@ def steps_json(data: GameData, result: Improvement) -> list[dict]:
                             "chaos": None if facts.chaos_immune else facts.chaos_resist}}
 
     found = []
-    for step in result.steps:
-        parts = step_changes(data, step)
-        found.append({"kind": step.kind, "where": str(step.where), "title": title(data, step),
-                      "out": [line for c in parts for line in c.out], "in": [line for c in parts for line in c.into],
-                      "details": [line for c in parts for line in c.details],
+    for step, more in zip_longest(result.steps, unseen, fillvalue=()):
+        told = tell(data, step, more)
+        found.append({"kind": step.kind, "where": str(step.where), "title": told.title, "out": list(told.out),
+                      "in": list(told.into), "details": list(told.details),
                       "before": numbers(step.before), "after": numbers(step.after)})
     return found
 
@@ -447,17 +550,39 @@ def percent(new: float, old: float) -> str:
     return "the same" if abs(share) < 5e-4 else f"{share:+.1%}" if abs(share) < 0.0995 else f"{share:+.0%}"
 
 
-def _gain(before, after, goal: Goal) -> str:
-    """What a step brings. Some only repair resistances or attributes, that has to be said too."""
+def _gain(before, after, goal: Goal) -> list[str]:
+    """What a step brings, and what it is for if that is not plain from the numbers. The page says the same."""
     a, b = before.verdict, after.verdict
-    parts = [f"DPS {percent(b.dps, a.dps)}", f"effective HP {percent(b.ehp, a.ehp)}"]
-    kinds = zip(("fire", "cold", "lightning", "chaos"), (*a.facts.resists, a.facts.chaos_resist),
-                (*b.facts.resists, b.facts.chaos_resist), (goal.min_resist,) * 3 + (goal.min_chaos_resist,))
-    parts += [f"{name} resistance {y:.0f}% instead of {x:.0f}%" for name, x, y, wanted in kinds
-              if min(x, y) < wanted and abs(x - y) >= 0.5]
-    if abs(a.facts.missing_attributes - b.facts.missing_attributes) >= 0.5:
-        parts.append(f"missing attributes {b.facts.missing_attributes:.0f} instead of {a.facts.missing_attributes:.0f}")
-    return ", ".join(parts)
+    lines = [f"DPS {percent(b.dps, a.dps)}, effective HP {percent(b.ehp, a.ehp)}"]
+    won, worse = [], []
+    for name, x, y, wanted in zip(("fire", "cold", "lightning", "chaos"), _resists(a.facts), _resists(b.facts),
+                                  (goal.min_resist,) * 3 + (goal.min_chaos_resist,)):
+        change = f"{name} immunity" if y == math.inf else f"{name} resistance from {x:.0f}% to {y:.0f}%"
+        if x < wanted and y >= x + 0.5:
+            won.append(change)
+        elif y < wanted and y <= x - 0.5:
+            worse.append(f"no more {name} immunity" if x == math.inf else change)
+    x, y = a.facts.missing_attributes, b.facts.missing_attributes
+    if abs(x - y) >= 0.5:
+        (won if y < x else worse).append(f"missing attributes from {x:.0f} to {y:.0f}")
+    lost = [what for what, x, y in (("damage", a.dps, b.dps), ("effective HP", a.ehp, b.ehp)) if y < 0.95 * x]
+    same = all(abs(y - x) <= 5e-4 * x for x, y in ((a.dps, b.dps), (a.ehp, b.ehp)))
+    solved = [p for p in a.problems if p not in b.problems]
+    if lost:
+        won += [f"{what} from {short(x)} to {short(y)}"
+                for what, x, y in (("effective HP", a.ehp, b.ehp), ("damage", a.dps, b.dps)) if y > 1.05 * x]
+        lines.append(f"Costs {listed(lost)}" + (f", but brings {listed(won)}." if won else "."))
+    elif won:
+        lines.append(f"{'Brings' if same else 'Also brings'} {listed(won)}.")
+    if worse:
+        lines.append(f"Gets worse: {listed(worse)}.")
+    if solved:
+        lines.append(f"Repairs this: {'; '.join(solved)}.")
+    return lines
+
+
+def _resists(facts) -> tuple[float, ...]:
+    return (*facts.resists, math.inf if facts.chaos_immune else facts.chaos_resist)
 
 
 def _new_parts(data: GameData, start: Build, build: Build, goal: Goal) -> list[str]:
@@ -468,7 +593,7 @@ def _new_parts(data: GameData, start: Build, build: Build, goal: Goal) -> list[s
     rare = sum(1 for _, i in build.all_items() if not i.own and not i.unique and bare(i) not in had)
     out = ["", "## What the new parts cost", ""]
     known = [p for _, p in parts if p is not None]
-    line = f"Without what you have already: about {divines(sum(known))}." if known else \
+    line = f"Without what you have already: {about(sum(known))}." if known else \
         "None of the new parts has a price of its own."
     if rare:
         line += f" {rare} new rare item{'s are' if rare > 1 else ' is'} not included, nobody knows the price."
@@ -486,7 +611,7 @@ def match(drift, allowed: float = 0.01) -> str:
 
 
 def write_improvement(data: GameData, goal: Goal, result: Improvement, *, notes=(), shown=None,
-                      drift=(1.0, 1.0), code: str = "", problems=()) -> str:
+                      drift=(1.0, 1.0), code: str = "", problems=(), unseen=()) -> str:
     start, best = result.start, result.best
     build, a, b = best.build, start.verdict, best.verdict
     better = bool(result.steps)
@@ -513,9 +638,10 @@ def write_improvement(data: GameData, goal: Goal, result: Improvement, *, notes=
                 f"{resistances(a.facts)} | {resistances(b.facts)} | |",
                 "", "## What to change", "",
                 "Best first. Each gain comes on top of the steps before it."]
-        for number, step in enumerate(result.steps, 1):
-            out += ["", f"**{number}. {title(data, step)}**", "", f"- {_gain(step.before, step.after, goal)}"]
-            out += [f"- {line}" for c in step_changes(data, step) for line in (*c.sentences, *c.details)]
+        for number, (step, more) in enumerate(zip_longest(result.steps, unseen, fillvalue=()), 1):
+            told = tell(data, step, more)
+            out += ["", f"**{number}. {told.title}**", ""]
+            out += [f"- {line}" for line in (*_gain(step.before, step.after, goal), *told.lines)]
     else:
         out += ["| | |", "|---|---|", f"| DPS | {short(a.dps)} |", f"| Effective HP | {short(a.ehp)} |",
                 f"| Resistances (fire / cold / lightning / chaos) | {resistances(a.facts)} |",

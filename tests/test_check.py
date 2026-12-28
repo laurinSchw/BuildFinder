@@ -289,6 +289,15 @@ class Guide(unittest.TestCase):
         self.assertEqual(guide.costs(data, player.better(data, own)[-1][-1], own),
                          [("Anoint Honed", 3.0), ("Iron", 0.0), ("Mind", 0.0)])
 
+    def test_what_costs_next_to_nothing(self):
+        self.assertEqual([guide.about(p) for p in (0.0, 0.05, 3, 250)],
+                         ["under 0.1 divine", "under 0.1 divine", "about 3.0 divine", "about 250 divine"])
+        data = player.data()
+        evaluate = Evaluator([player.Engine(data)], Goal())
+        build = world.fit_by_hand().with_item("Belt", None)
+        self.assertIn("Together they cost under 0.1 divine.",
+                      guide.write(data, evaluate, Result(State(build, evaluate(build)))))
+
     def test_short_numbers(self):
         self.assertEqual([guide.short(v) for v in (950, 31_600, 3_430_000)], ["950", "31.6k", "3.43M"])
 

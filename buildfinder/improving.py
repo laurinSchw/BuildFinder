@@ -104,6 +104,7 @@ def run(folder: Path) -> str:
                                         stopped=(folder / "stop").exists)
                 best = result.best
                 say("writing the guide")
+                unseen = guide.unmeasured(backend.data, evaluate, own, result)
                 code = backend.export(best.build, evaluate.goal)
                 problems = [*check(backend.data, best.build, evaluate.goal, own),
                             *(best.verdict.problems if result.steps else ()),
@@ -112,10 +113,11 @@ def run(folder: Path) -> str:
             finally:
                 evaluate.release()
             text = guide.write_improvement(backend.data, evaluate.goal, result, notes=imported.notes,
-                                           shown=imported.shown, drift=imported.drift, code=code, problems=problems)
+                                           shown=imported.shown, drift=imported.drift, code=code, problems=problems,
+                                           unseen=unseen)
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
             jobs.write_json(folder / "build.json", best.build.to_json())
-            jobs.write_json(folder / "steps.json", guide.steps_json(backend.data, result))
+            jobs.write_json(folder / "steps.json", guide.steps_json(backend.data, result, unseen))
             jobs.draw(folder, backend, say)
         state = "done" if result.complete else "stopped"
         start = result.start.verdict

@@ -11,6 +11,7 @@ from unittest import mock
 
 from buildfinder import __main__ as program
 from buildfinder import guide, improving, jobs, pobcode
+from buildfinder.evaluator import Evaluator
 from buildfinder.model import Affix, Build, Goal, Group, Item
 from buildfinder.realism import judge
 from buildfinder.search.core import State
@@ -247,6 +248,14 @@ class Written(unittest.TestCase):
         self.assertEqual(change.details, ("Choose Strength instead of nothing on 1 attribute passive",))
         step, = guide.steps_json(self.data, self.result(("tree", "", new)))
         self.assertEqual(step["details"], list(change.details))
+        self.assertEqual(step["title"], change.title)
+        # as many points as before are moved, and small passives alone have no names
+        swap = self.own.with_nodes(self.own.nodes - {203, 204, 205, 209, 210, 211} | free | {212, 213, 214})
+        self.assertRegex(guide.changes(self.data, self.own, swap)[0].title,
+                         r"^Passives: take Notable \d and Notable \d instead of Notable \d and Notable \d$")
+        small = self.own.with_nodes(self.own.nodes - {203, 204, 205} | {206})
+        self.assertEqual(guide.changes(self.data, self.own, small)[0].title,
+                         f"Passives: give back {nodes[205].name} for 1 small passive")
         self.assertIn(f"- {change.details[0]}\n", self.text(("tree", "", new)))
 
     def test_no_difference_is_left_out(self):
@@ -276,10 +285,77 @@ class Written(unittest.TestCase):
 
     def test_what_changed_on_the_side_is_named(self):
         new = self.own.with_item("Weapon 1", Item("Ash Wand", affixes=(Affix("Inc3"),))).with_item("Belt", None)
-        text = self.text(("item", "Weapon 1", new.with_main(self.own.main.with_supports(("Plain A",)))))
-        self.assertIn("**1. Belt: take off your Rich Belt, nothing takes its place; "
-                      "Weapon 1: wear a rare Ash Wand instead of your Storm Song; "
-                      "Bolt: take out Strong I, Strong II, Plain E and Plain F**", text)
+        step = "item", "Weapon 1", new.with_main(self.own.main.with_supports(("Plain A",)))
+        text = self.text(step)
+        for line in ("**1. Weapon 1: wear a rare Ash Wand instead of your Storm Song; "
+                     "Belt: take off your Rich Belt, nothing takes its place, with 1 more change**",
+                     "- Look for Inc 50", "- Bolt: take out Strong I, Strong II, Plain E and Plain F"):
+            self.assertIn(line, text.split("\n"))
+        self.assertEqual(guide.steps_json(self.data, self.result(step))[0]["details"],
+                         ["Bolt: take out Strong I, Strong II, Plain E and Plain F"])
+
+    def test_a_big_step_has_a_short_title(self):
+        nodes, gem = self.data.tree.nodes, player.own("Odd Gem", "Gem")
+        self.own = self.own.with_nodes(self.own.nodes - {131} | self.data.tree.connect(1, [302])).with_jewel(302, gem)
+        nodes[139] = replace(nodes[139], kind="socket")
+        ring = {n for n in range(100, 140)}
+        gone = {n for n in self.own.nodes if 200 <= n < 300}
+        come = {n for n in nodes if 200 <= n < 300} - gone
+        new = self.own.with_nodes(self.own.nodes - gone - {302} | come | ring).with_jewel(139, gem)
+        step, = guide.steps_json(self.data, self.result(("tree", "", new)))
+        self.assertRegex(step["title"], r"^Passives: put \d+ points into (Notable \d+, ){2}Notable \d+ and \d+ more$")
+        self.assertIn("Move your Odd Gem from the jewel socket near Notable 5 to the one near Notable 0",
+                      step["details"])
+        self.assertTrue(set(step["in"]) > {nodes[n].name for n in come if nodes[n].kind == "notable"})
+        # without the move the jewel is new, and a socket alone is there for its jewel
+        socket = self.data.tree.connect(1, [302])
+        self.own = self.own.with_nodes(self.own.nodes - {302})
+        new = self.own.with_nodes(self.own.nodes | socket).with_jewel(302, gem)
+        step, = guide.steps_json(self.data, self.result(("tree", "", new)))
+        self.assertEqual(step["title"], "Jewel socket near Notable 5: put in your Odd Gem")
+        self.assertEqual((step["details"], step["in"]), ([], ["Odd Gem (your own)", "a jewel socket"]))
+
+    def test_titles_of_supports_stay_short_too(self):
+        new = self.own.with_main(self.own.main.with_supports(("Plain B", "Plain C", "Plain D", "Spark", "Tinder")))
+        text = self.text(("supports", "Bolt", new))
+        self.assertIn("by Plain B, Plain C, Plain D and 2 more**", text)
+        self.assertIn("by Plain B, Plain C, Plain D, Spark and Tinder\n", text)
+
+    def test_what_a_costly_step_is_for(self):
+        wand = Item("Ash Wand", affixes=(Affix("Life3"),))
+        for new, expected in (
+            (self.own.with_item("Helmet", None).with_item("Weapon 1", wand), "- Costs damage and effective HP."),
+            (self.own.with_main(self.own.main.with_supports(())).with_item("Helmet", Item("Cap", affixes=(
+                Affix("Life3"), Affix("Mana3")))), "- Costs damage, but brings effective HP from 12.7k to 13.5k."),
+        ):
+            self.assertIn(expected, self.text(("item", "", new)))
+        self.assertNotIn("Costs", self.text(*player.better(self.data, self.own)))
+
+    def test_a_build_that_was_not_allowed(self):
+        a, b = self.state(self.own), self.state(self.own)
+        a = State(a.build, replace(a.verdict, problems=("two curses",)))
+        self.assertIn("Repairs this: two curses.", guide._gain(a, b, self.goal))
+
+    def test_what_we_could_not_measure(self):
+        nodes, ring = self.data.tree.nodes, self.own.item("Ring 1")
+        dull = player.own("Odd Sash", "Sash", rarity="UNIQUE", unique="Odd Sash")
+        nodes[205] = replace(nodes[205], stats=("Does nothing", "Really"))
+        world.EFFECTS[205] = {}
+        self.own = self.own.with_item("Belt", dull)
+        without = self.own.with_nodes(self.own.nodes - {205, 211})
+        steps = [("tree", "", without), ("item", "Belt", without.with_item("Belt", None)),
+                 ("item", "Ring 1", without.with_item("Belt", None).with_item("Ring 1", None))]
+        result = self.result(*steps)
+        evaluate = Evaluator([self.engine], self.goal)
+        found = guide.unmeasured(self.data, evaluate, self.own, result)
+        self.assertEqual(found, [
+            (f"We could not measure {nodes[205].name} (Does nothing; Really). Keep it if you rely on it",),
+            ("We could not measure your Odd Sash. Keep it if you rely on it",), ()], (nodes[211].name, ring.title))
+        self.assertEqual(guide.steps_json(self.data, result, found)[1]["details"], list(found[1]))
+        self.assertIn(f"- {found[0][0]}.\n", self.text(*steps, unseen=found))
+        # what comes back in the end is not lost
+        result = self.result(*steps, ("tree", "", self.own))
+        self.assertEqual(guide.unmeasured(self.data, evaluate, self.own, result), [()] * 4)
 
     def test_warnings(self):
         text = self.text(notes=("Two\nlines.",), drift=(0.93, 1.02))
@@ -295,7 +371,9 @@ class Written(unittest.TestCase):
     def test_repaired_resistances_are_the_reason_for_a_step(self):
         self.own = self.own.with_item("Body Armour", None).with_item("Gloves", None)
         better = self.own.with_item("Belt", Item("Sash", affixes=tuple(Affix(m) for m in ("Fire2", "Cold2"))))
-        self.assertIn("fire resistance", self.text(("item", "Belt", better)))
+        self.assertIn("brings fire resistance from", self.text(("item", "Belt", better)))
+        worse, self.own = self.own, better
+        self.assertIn("Gets worse: fire resistance from", self.text(("item", "Belt", worse)))
 
     def test_names_of_strangers_are_only_names(self):
         for name, expected in (("Grim|Shell**`x`<b>", "GrimShellxb"), ("Größe O'Neill", "Größe O'Neill"),
