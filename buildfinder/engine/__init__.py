@@ -22,6 +22,7 @@ from ..gamedata import GameData
 from ..model import Build, Goal
 from ..realism import Facts, Source
 from .game import CAMPAIGN, game_data
+from . import view
 from .text import build_table
 
 HOME = Path(__file__).resolve().parent.parent.parent
@@ -202,4 +203,5 @@ def backend(count: int) -> Backend:
     data = prices.apply(load_data(folder), prices.load(HOME / "cache" / "prices.json"))
     engines = [Engine(folder, data) for _ in range(count)]
     return Backend(data, engines, lambda build, goal: pobcode.encode(engines[0].save(build, goal)),
-                   lambda code, goal, skill: engines[0].measure_xml(pobcode.decode(code), goal, skill))
+                   reimport=lambda code, goal, skill: engines[0].measure_xml(pobcode.decode(code), goal, skill),
+                   picture=lambda code: view.picture(folder, code))

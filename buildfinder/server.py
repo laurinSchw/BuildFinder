@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import jobs
-from .backend import load, workers
+from .backend import Backend, load, workers
 from .search.finder import Effort
 
 PAGE = Path(__file__).with_name("page.html")
@@ -90,12 +90,9 @@ class Queue:
         self.thread.join(10)
 
 
-def choices() -> dict:
+def choices(backend: Backend) -> dict:
     """What can be picked on the page."""
-    backend = load(1)
     data = backend.data
-    for engine in backend.engines:
-        engine.close()
     classes: dict[str, list[str]] = {}
     for ascendancy, character in sorted(data.classes.items()):
         classes.setdefault(character, []).append(ascendancy)
@@ -109,10 +106,34 @@ def choices() -> dict:
     }
 
 
+class Pictures:
+    """What the page draws. Each one is made only once."""
+
+    def __init__(self, picture):
+        self.picture = picture
+        self.lock = threading.Lock()
+        self.drawn = ""
+
+    def _need(self):
+        if self.picture is None:
+            raise RuntimeError("there is nothing that could draw a build")
+        return self.picture
+
+    def tree(self) -> str:
+        with self.lock:
+            self.drawn = self.drawn or self._need()(None)
+            return self.drawn
+
+    def build(self, folder: Path) -> str:
+        with self.lock:
+            return jobs.view(folder, self._need())
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "BuildFinder"
     queue: Queue
     options: dict
+    pictures: Pictures
 
     def _local(self) -> bool:
         """Only this PC's own page may talk to us, no other website can."""
@@ -143,6 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, PAGE.read_bytes(), "text/html")
         if path == "/api/options":
             return self._send(200, self.options)
+        if path == "/api/tree":
+            return self._picture(self.pictures.tree)
         if path == "/api/jobs":
             infos = [jobs.read(self.queue.root, j) for j in self.queue.ids()]
             for info in infos:
@@ -155,7 +178,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, info)
             if info and parts[3] == "guide" and info["guide"]:
                 return self._send(200, (self.queue.root / parts[2] / "guide.md").read_bytes(), "text/plain")
+            if info and parts[3] == "view" and info["guide"]:
+                return self._picture(lambda: self.pictures.build(self.queue.root / parts[2]))
         self._send(404, {"error": "not found"})
+
+    def _picture(self, make):
+        try:
+            return self._send(200, make().encode())
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            return self._send(500, {"error": str(error)})
 
     def do_POST(self):
         if not self._local() or self.headers.get("X-Build-Finder") != "1":
@@ -171,6 +202,11 @@ class Handler(BaseHTTPRequestHandler):
                     {a for names in self.options["classes"].values() for a in names})
                 return self._send(201, {"id": self.queue.add(request)})
             parts = self.path.strip("/").split("/")
+            if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "save":
+                if not isinstance(raw, dict) or not isinstance(raw.get("saved"), bool):
+                    raise ValueError("saved has to be true or false")
+                done = jobs.save(self.queue.root, parts[2], raw["saved"])
+                return self._send(200 if done else 404, {"saved": done and raw["saved"]})
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "stop":
                 done = self.queue.stop(parts[2])
                 return self._send(200 if done else 409, {"stopped": done})
@@ -183,8 +219,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make(root: Path, port: int):
+    backend = load(1)
+    for engine in backend.engines:
+        engine.close()
     queue = Queue(root)
-    handler = type("BoundHandler", (Handler,), {"queue": queue, "options": choices()})
+    handler = type("BoundHandler", (Handler,), {
+        "queue": queue, "options": choices(backend), "pictures": Pictures(backend.picture)})
     return ThreadingHTTPServer(("127.0.0.1", port), handler), queue
 
 

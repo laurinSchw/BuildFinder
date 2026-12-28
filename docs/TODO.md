@@ -14,6 +14,7 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 - [x] Die vier alten Guides ergeben dasselbe effektive Leben wie damals
 - [x] Runen, Salbungen, Juwelen, Uniques mit wählbaren Eigenschaften
 - [x] Budget in drei Stufen mit Preisen von poe.ninja, günstige Alternativen im Guide
+- [x] Fertiger Build auf der Seite wie in Path of Building, gute Builds speichern
 - [x] Mindestwerte für Resistenzen und effektives Leben
 - [x] Feste Grenzen für seltene Items, seltene Uniques und Salbungen
 - [x] Fremde Builds nach denselben Regeln messen

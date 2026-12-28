@@ -1,6 +1,6 @@
 # Build Finder für Path of Exile 2
 
-Du nennst einen Skill, der Build Finder sucht dafür die stärkste Klasse, Supports, Passives und Ausrüstung und schreibt einen Guide mit Import-Code für Path of Building 2.
+Du wählst einen Skill, der Build Finder sucht dafür die stärkste Klasse, Supports, Passives und Ausrüstung. Den fertigen Build siehst du direkt auf der Seite wie in Path of Building 2, mit Passivbaum, Items, Skills und allen Werten.
 
 Das ist die Neufassung vom 28.12.2026. Vom alten Programm wurde kein Code übernommen, nur das Wissen darüber, was schiefgegangen ist.
 
@@ -16,7 +16,9 @@ git clone --depth 1 --branch v0.28.0 https://github.com/PathOfBuildingCommunity/
 
 ## Starten
 
-`Build finder.cmd` doppelklicken. Oder in PowerShell:
+`Build finder.cmd` doppelklicken. Auf der Seite einen Skill wählen und „Find a build“ drücken. Der Build öffnet sich, sobald die Suche fertig ist. „Save“ legt ihn links unter „Saved builds“ ab, „Copy import code“ kopiert ihn für Path of Building.
+
+Ohne Seite geht es auch, in PowerShell:
 
 ```powershell
 python -m buildfinder search "Comet" --level 90 --effort quick
@@ -72,7 +74,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `check.py` | Unabhängige Regelprüfung, teilt absichtlich keinen Code mit der Suche |
 | `guide.py` | Schreibt den Guide |
 | `jobs.py`, `server.py`, `page.html` | Suchaufträge und die Seite im Browser |
-| `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf |
+| `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf, `view.lua` holt die Ansicht für die Seite |
 | `docs/guides/` | Fertige Guides der neuen Version |
 | `reference/` | Vier Guides der alten Version samt Builds, als Vergleich |
 

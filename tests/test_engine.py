@@ -5,6 +5,7 @@ Skipped when Path of Building is not there.
 import glob
 import json
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,34 @@ class Engine(unittest.TestCase):
 
     def raw(self, build):
         return self.engine.measure(build, self.goal).extra
+
+
+class Picture(Engine):
+    def test_the_page_shows_what_path_of_building_shows(self):
+        jewel = Item("Emerald", affixes=(self.data.affix(next(iter(self.data.rollable("Emerald", 90).values()))),))
+        socket = next(n.id for n in self.data.tree.nodes.values() if n.kind == "socket")
+        build = tree.force(self.search, self.comet(), [socket]).with_jewel(socket, jewel)
+        build = build.with_main(Group("Comet", ("Elemental Focus",))).with_item("Weapon 1", Item("Acrid Wand"))
+        facts = self.engine.measure(build, self.goal)
+        code = BACKEND.export(build, self.goal)
+        with ThreadPoolExecutor(2) as pool:
+            shown, whole = (json.loads(t) for t in pool.map(BACKEND.picture, (code, None)))
+        plain = {re.sub(r"\^(x\w{6}|\d)", "", s["label"]): re.sub(r"\^(x\w{6}|\d)", "", s["value"]) for s in shown["stats"]}
+        self.assertAlmostEqual(float(plain["Hit DPS:"].replace(",", "")), sum(s.dps for s in facts.sources), delta=0.1)
+        self.assertEqual(plain["Fire Resistance:"].split("%")[0], f"{facts.resists[0]:.0f}")
+        self.assertEqual((shown["class"], shown["ascendancy"], shown["level"]), ("Sorceress", "Stormweaver", 90))
+        nodes = {n["id"]: n for n in whole["nodes"]}
+        self.assertLessEqual(build.nodes, set(shown["nodes"]))
+        self.assertLessEqual(set(shown["nodes"]), set(nodes))
+        self.assertTrue(all(link["a"] in nodes and link["b"] in nodes for link in whole["links"]))
+        self.assertGreater(len(whole["links"]), 4000)
+        items = {i["slot"]: i for i in shown["items"]}
+        self.assertEqual(items["Weapon 1"]["base"], "Acrid Wand")
+        self.assertAlmostEqual(shown["dps"], sum(s.dps for s in facts.sources), delta=0.1)
+        self.assertEqual(items["Jewel"]["node"], socket)
+        self.assertFalse(any("Tip:" in line for i in shown["items"] for line in i["lines"]))
+        gems = next(g for g in shown["groups"] if g["main"])["gems"]
+        self.assertEqual([(g["name"], g["support"]) for g in gems], [("Comet", False), ("Elemental Focus", True)])
 
 
 class SameName(Engine):
