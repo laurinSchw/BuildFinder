@@ -147,6 +147,15 @@ class Repair(Case):
         self.assertEqual({kind for kind, _ in ((first.kind, first.where), *first.also)}, {"buffs"})
         self.assertEqual({g.skill for g in first.after.build.buffs}, {"Mana Song", "Doom"})
 
+    def test_a_way_out_of_several_steps(self):
+        """Dropping one buff is not enough, so without a hint no idea looks better than another."""
+        build = self.broken("Mana Song", "War Song", "Hex", "Doom")
+        search = self.search(build)
+        self.assertEqual(buffs.optimise(search, search.state(build)).build, build)
+        search.home.mending = True
+        self.assertEqual({g.skill for g in buffs.optimise(search, search.state(build)).build.buffs}, {"Mana Song", "Doom"})
+        self.assertGreater(self.improve(build, 100).best.score, 0, "it is the first thing to do")
+
     def test_what_cannot_be_repaired_is_left_alone(self):
         self.data.skills["Totem"] = Skill("Totem", spirit=130, shown=False)
         build = self.broken("Doom", kept=(KEPT,))
@@ -214,6 +223,16 @@ class OwnItems(Case):
         search = self.search(world.fit_by_hand().with_item("Helmet", cap))
         self.assertEqual(gear.runes(search, search.state(search.home.build), "Helmet").build.item("Helmet").runes, ("Iron", "Mind"))
 
+    def test_starting_over_from_an_own_item(self):
+        """Its base may be one that nobody can make. A new amulet gets the anoint again, if it can be bought."""
+        own = player.build()
+        for budget, name, anoint in (("medium", "Honed", "Honed"), ("medium", "Dull", ""), ("any", "Dull", "Dull")):
+            self.goal = Goal(budget=budget)
+            build = own.with_item("Amulet", replace(own.item("Amulet"), anoint=name))
+            search = self.search(build)
+            self.assertEqual(gear.stripped(search, build, "Amulet").item("Amulet"), Item("Pendant", anoint=anoint))
+            self.assertEqual(gear.stripped(search, build, "Helmet").item("Helmet"), Item("Cap"))
+
     def test_only_a_corrupted_amulet_keeps_its_anoint(self):
         class Engine(player.Engine):
             def measure(self, build, goal):
@@ -277,6 +296,8 @@ class Untouched(Case):
         self.assertGreater(spent, self.data.points(60)[0])
         search = self.search(everything)
         self.assertEqual((search.points(everything, False), search.points(everything, True)), (spent, 8 - 2))
+        forced = tree.force(search, everything, [302])
+        self.assertEqual(self.data.tree.cost(self.data.split(forced)[0]), spent)
         after = tree.rebuild(search, search.state(everything), 0.3).build
         self.assertGreater(self.data.tree.cost(self.data.split(after)[0]), self.data.points(60)[0])
         self.assertEqual(check(self.data, after, self.goal, everything), [])
@@ -391,17 +412,28 @@ class Steps(Case):
         self.assertEqual([len(s.after.build.nodes - s.before.build.nodes) for s in steps], [5])
 
     def test_nothing_impossible_on_the_way(self):
-        """Wand and focus to staff and back, a ring that may be worn once, a rune with a limit."""
+        """Wand and focus to staff, and a rune that may be worn once moves to another item."""
         start = world.fit_by_hand()
         wand = start.with_item("Weapon 1", Item("Ash Wand")).with_item("Weapon 2", Item("Orb", affixes=(Affix("Life2"),)))
         first = self.route(wand, start)[0]
         self.assertEqual((first.kind, first.where, first.also), ("item", "Weapon 1", (("item", "Weapon 2"),)))
-        self.data.rune_limits["Iron"] = ("one", 2)
-        bare = start.with_item("Weapon 1", replace(start.item("Weapon 1"), runes=()))
-        moved = bare.with_item("Helmet", replace(bare.item("Helmet"), runes=("Iron",) * 1))
-        weapon = replace(start.item("Weapon 1"), runes=("Iron", "Iron"))
-        full = moved.with_item("Weapon 1", replace(weapon, affixes=weapon.affixes[:1]))
-        self.assertNotEqual(self.route(full.with_item("Helmet", bare.item("Helmet")), start), [])
+        self.data.rune_limits["Iron"] = ("one", 1)
+        aim = start.with_item("Weapon 1", replace(start.item("Weapon 1"), runes=("Iron",)))
+        start = start.with_item("Weapon 1", replace(start.item("Weapon 1"), runes=())) \
+            .with_item("Helmet", replace(start.item("Helmet"), runes=("Iron",)))
+        self.assertEqual([(s.kind, s.where, s.also) for s in self.route(start, aim)],
+                         [("runes", "Weapon 1", (("runes", "Helmet"),))])
+
+    def test_three_changes_that_need_each_other(self):
+        """Too much Spirit and a curse too many, only all three together make it a legal build."""
+        self.data.skills["Loud Song"] = replace(self.data.skills["War Song"], name="Loud Song")
+        aim = world.fit_by_hand()
+        start = aim.with_buffs((*aim.buffs, *(Group(s, role="buff") for s in ("War Song", "Loud Song", "Hex"))))
+        # and one that has nothing to do with it
+        start = start.with_item("Boots", Item("Shoes"))
+        steps = self.route(start, aim)
+        self.assertEqual([s.kind for s in steps], ["buffs", "item"])
+        self.assertEqual(steps[0].also, (("buffs", "Loud Song"), ("buffs", "Hex")))
 
     def test_no_step_leaves_attributes_missing(self):
         """The wand needs what only the new ring gives. Alone it would be the best step."""

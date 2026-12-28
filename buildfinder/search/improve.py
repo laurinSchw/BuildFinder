@@ -19,7 +19,6 @@ from .home import WORTH, Home
 EFFORTS = {"quick": 60_000, "normal": 200_000, "deep": 600_000}      # measured builds
 WALK = 100_000      # of them for one walk
 PART = 0.03         # a part of the passives that brings less is no step of its own, all of them together are
-PAIRS = 10          # pairs of changes that get a closer look, the best first
 
 
 @dataclass(frozen=True)
@@ -135,16 +134,11 @@ class _Route:
         for state, way in rated:
             if way.kind not in split or way.whole != (way.kind in strong):
                 return state
-        if rated:
-            return rated[0][0]
-        pairs = [w for first in ways for w in self._ways(first.build)]
-        for pair, _ in self._rated(now, pairs)[:PAIRS]:
-            if needed := self._needed(now, pair):
-                return needed
-        return self._many(now)
+        return rated[0][0] if rated else self._together(now)
 
-    def _many(self, now: State) -> State | None:
-        """Change after change, even if it gets worse on the way, until all of it pays off."""
+    def _together(self, now: State) -> State | None:
+        """No single change pays off. One after the other, even if it gets worse on the
+        way, until they do. Those that turn out to have no part in it are left out again."""
         build = now.build
         while ways := self._ways(build):
             after = max(self._measure(w.build for w in ways), key=lambda s: self.home.hope(s.verdict))
