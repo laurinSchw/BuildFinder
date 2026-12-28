@@ -17,6 +17,8 @@ def numbers(values) -> str:
 
 def item_text(data: GameData, item: Item) -> str:
     """The item as Path of Building's own item text."""
+    if item.own:
+        return item.raw
     if item.rarity == "UNIQUE":
         return resolved(data.uniques[item.unique], item.choices)
     base = data.bases[item.base]
@@ -35,9 +37,17 @@ def item_table(data: GameData, item: Item) -> str:
     if known is None:
         raw = item_text(data, item)
         runes = "{" + ",".join(quote(r) for r in item.runes) + "}"
-        known = f"{{key={quote(f'{raw}|{item.runes}')},raw={quote(raw)},runes={runes}}}"
+        own = f",own=true,anoint={quote(item.anoint)}" if item.anoint else ",own=true"
+        known = (f"{{key={quote(f'{raw}|{item.runes}|{item.anoint}|{item.own}')},raw={quote(raw)},runes={runes}"
+                 f"{own if item.own else ''}}}")
         data.texts[item] = known
     return known
+
+
+def sockets(item: Item) -> int:
+    """How many runes fit into an own item. Players have more sockets than the base alone."""
+    return max([len(item.runes), *(line.count("S") - 1 for line in item.raw.split("\n")
+                                   if line.startswith("Sockets: S"))])
 
 
 def goal_table(goal: Goal) -> str:
@@ -49,7 +59,8 @@ def build_table(data: GameData, build: Build, goal: Goal, campaign=()) -> str:
     for g in build.groups:
         supports = ",".join(quote(s) for s in g.supports)
         groups.append(f"{{skill={quote(g.skill)},level={g.level},quality={g.quality},count={g.count},"
-                      f"part={g.part},supports={{{supports}}}}}")
+                      f"monster={quote(g.monster)},part={g.part},supports={{{supports}}}"
+                      f"{',exact=true' if g.exact else ''}{f',raw={quote(g.raw)}' if g.raw else ''}}}")
     choices = ",".join(f"[{n}]={quote(v)}" for n, v in (*build.attributes, *build.options))
     items = [f"[{quote(slot)}]={item_table(data, item)}" for slot, item in build.items]
     items += [f"[{quote(f'Jewel {node}')}]={item_table(data, item)}" for node, item in build.jewels]

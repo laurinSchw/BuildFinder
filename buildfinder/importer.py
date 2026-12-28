@@ -1,0 +1,276 @@
+"""Turns a build that somebody saved in Path of Building 2 into our own ``Build``.
+
+Path of Building itself reads the file (``Engine.read_xml``). This module only
+decides what the search may change later and what stays exactly as it is, and
+says in plain words what it left out. Afterwards both versions are measured:
+``Imported.drift`` shows whether anything got lost on the way.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+
+from . import pobcode
+from .backend import Backend
+from .engine import EngineError
+from .engine.game import ARMOUR, CAMPAIGN, JEWELLERY, OFFHANDS, TWO_HANDED, WEAPONS
+from .gamedata import Base, GameData, Skill, Support, Unique
+from .model import Build, Goal, Group, Item
+from .realism import judge
+from .treegraph import Node, TreeGraph
+
+
+@dataclass(frozen=True)
+class Imported:
+    build: Build
+    notes: tuple[str, ...]          # what was left out or is kept fixed, and why
+    shown: dict[str, float]         # the numbers the file itself carries
+    drift: tuple[float, float]      # dps and ehp of our build divided by those of the untouched file
+
+
+def read(backend: Backend, text: str) -> Imported:
+    """``text`` is an import code or the XML of a saved build. ValueError if it is neither."""
+    xml, root = _open(text)
+    engine, data, goal = backend.engines[0], backend.data, Goal()
+    try:
+        found = engine.read_xml(xml)
+    except EngineError as error:
+        raise ValueError(f"This build cannot be read. {_short(error)}") from None
+    build, notes = convert(data, found)
+    main = next(g["key"] for g in found["groups"] if g["main"])
+    try:
+        ours = judge(engine.measure(build, goal), goal)
+        file = judge(engine.measure_xml(xml, goal, build.main.skill, main), goal)
+    except EngineError as error:
+        raise ValueError(f"This build cannot be calculated. {_short(error)}") from None
+    if ours.dps == file.dps == 0:                 # say something about damage that no boss would suffer, too
+        dps = _ratio(ours.raw_dps, file.raw_dps)
+    else:
+        dps = _ratio(ours.dps, file.dps)
+    return Imported(build, tuple(notes), pobcode.stats(root), (dps, _ratio(ours.ehp, file.ehp)))
+
+
+def _open(text: str):
+    text = text.strip().lstrip("\ufeff").strip()
+    if not text:
+        raise ValueError("There is nothing to read. Copy the import code from Path of Building and paste it here.")
+    if re.match(r"(https?://|www\.)", text):
+        raise ValueError("This is a link. Open it and copy the import code itself.")
+    try:
+        xml = text if text.startswith("<") else pobcode.decode(text)
+        if len(xml) > pobcode.MAX_XML:
+            raise pobcode.BadCode("far too large")
+        root = pobcode.parse(xml)
+    except pobcode.BadCode as error:
+        raise ValueError(f"This is no import code and no saved build of Path of Building 2 ({error}).") from None
+    if root.tag == "PathOfBuilding":
+        raise ValueError("This build is for the first Path of Exile, not for Path of Exile 2.")
+    return xml, root
+
+
+def _short(error) -> str:
+    """Lua says where in which file, a player only needs what."""
+    first = str(error).strip().split("\n")[0]
+    return re.sub(r"^\S*\.lua:\d+: ", "", first)[:200]
+
+
+def _ratio(ours: float, file: float) -> float:
+    return 1.0 if ours == file else ours / file if file else math.inf
+
+
+def convert(data: GameData, found: dict) -> tuple[Build, list[str]]:
+    """The description of ``Engine.read_xml`` as a build, and notes for the player.
+
+    What the game data lacks is added to it, in a way that it is never offered."""
+    character, ascendancy = found["class"], found["ascendancy"]
+    if data.classes.get(ascendancy) != character:
+        if ascendancy in ("", "None"):
+            raise ValueError("This character has no ascendancy yet. Choose one in Path of Building first.")
+        raise ValueError(f"{character} with the ascendancy {ascendancy} is unknown here.")
+    notes: list[str] = []
+    groups = _groups(data, found, notes)
+    nodes, attributes, options = _passives(data, found, notes)
+    items, jewels = _items(data, found, nodes, notes)
+    if found["sets"] > 1:
+        notes.append("The file has several sets of items, gems or passives. Only the selected ones were read.")
+    if found["ignored"]:
+        notes.append(f"Left out: {', '.join(found['ignored'])}.")
+    return Build(character, ascendancy, found["level"], groups, nodes, attributes, options, items, jewels), notes
+
+
+# -- gems ---------------------------------------------------------------------
+def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
+    main = next((g for g in found["groups"] if g["main"] and g["skill"]["name"]), None)
+    if main is None:
+        raise ValueError("There is no skill gem in this build.")
+    name = main["skill"]["name"]
+    selected = next((g for g in found["groups"] if g["key"] == found["selected"]), main)
+    if main["dps"] <= 0:
+        notes.append("None of the skills deals damage that can be calculated.")
+    elif selected is not main:
+        notes.append(f"{selected['skill']['name'] or 'The selected skill'} is selected in the file but deals no damage. "
+                     f"{name} counts as the main skill instead.")
+    if found["weaponSet"] != 1:
+        notes.append(f"{name} uses weapon set {found['weaponSet']}. It is the first set here, and the first one takes its place.")
+
+    result, off, empty, unsure = [_group(data, main, "main")], 0, 0, set()
+    if main["granted"]:
+        notes.append(f"{name} comes with an item or a passive. The skill and its supports stay as they are.")
+    buffs = set(data.buffs(found["level"]))
+    for g in found["groups"]:
+        if g is main or (g["granted"] and not g["changed"]):
+            continue                          # Path of Building adds what items and passives grant by itself
+        if not g["granted"] and not g["enabled"]:
+            off += 1
+        elif not g["skill"]["name"]:
+            empty += 1
+        else:
+            plain = not g["odd"] and not g["granted"]
+            result.append(_group(data, g, "buff" if plain and g["skill"]["name"] in buffs else "kept"))
+    for g in found["groups"]:
+        if g["odd"] and not g["granted"] and g["enabled"] and g["skill"]["name"]:
+            notes.append(f"{g['skill']['name']} stays exactly as it is, with its supports: {', '.join(g['odd'])}.")
+    for group in result:
+        unsure |= {s for s in group.supports if data.supports[s].needs}
+    if off:
+        notes.append(f"{off} switched off gem group{'s' * (off > 1)} left out.")
+    if empty:
+        notes.append(f"{empty} gem group{'s' * (empty > 1)} without a skill left out.")
+    if unsure:
+        notes.append(f"{', '.join(sorted(unsure))}: can stay, but would not be suggested to anyone, "
+                     "because Path of Building does not know everything this gem does.")
+    return tuple(result)
+
+
+def _group(data: GameData, g: dict, role: str) -> Group:
+    skill = g["skill"]
+    if skill["name"] not in data.skills:
+        info = skill["info"]
+        data.skills[skill["name"]] = Skill(
+            skill["name"], frozenset(info["tags"]), frozenset(info["weapons"]), info["spirit"], shown=False,
+            parts=tuple(info["parts"]) or ("",), text=info["text"], minion=info["minion"])
+    for s in g["supports"]:
+        if s["name"] not in data.supports:    # and it is in no list of what fits, so nobody else gets it
+            data.supports[s["name"]] = Support(s["name"], s["family"], s["lineage"], ("unsure",), s["level"], s["tier"])
+    return Group(skill["name"], tuple(s["name"] for s in g["supports"]), role, skill["level"], skill["quality"],
+                 skill["count"], skill["monster"], skill["part"], exact=True,
+                 raw=g["raw"] if g["odd"] or g["granted"] else "")
+
+
+# -- passives -------------------------------------------------------------------
+def _passives(data: GameData, found: dict, notes: list[str]):
+    owned, other_set, rewards, choices = {}, 0, set(), {"attribute": {}, "option": {}}
+    for n in found["nodes"]:
+        campaign = n["id"] in CAMPAIGN
+        if n["granted"]:
+            continue                          # a socket that an item brings along
+        if campaign:
+            rewards.add(n["id"])              # everybody has these, only the choice differs
+        elif n["set"] > 1:
+            other_set += 1
+            continue
+        else:
+            owned[n["id"]] = n
+        if n["choice"]:
+            choices["attribute" if n["kind"] == "attribute" else "option"][n["id"]] = n["choice"]
+    if other_set:
+        notes.append(f"{other_set} passives count only for the other weapon set and were left out.")
+    if found["unknownPassives"]:
+        notes.append(f"{found['unknownPassives']} passives do not exist in this version of the game and were left out.")
+    missing = set(CAMPAIGN) - rewards
+    if missing:
+        notes.append(f"{len(missing)} rewards of the campaign are missing in the file. They are counted, every character gets them.")
+    _complete_tree(data, found, owned, notes)
+    return (frozenset(owned), tuple(sorted(choices["attribute"].items())), tuple(sorted(choices["option"].items())))
+
+
+def _complete_tree(data: GameData, found: dict, owned: dict[int, dict], notes: list[str]) -> None:
+    """Makes the game data know the passives of this build that the search never offers.
+
+    That are those with a condition, like the paths of the Oracle, and those that
+    hang together with the start only because of a jewel. The graph gets just the
+    links that hold this build together, so no path leads on from there."""
+    new = {i: Node(i, n["name"], n["kind"] if n["links"] else "notable", tuple(n["links"]), n["ascendancy"],
+                   tuple(n["stats"]), tuple(n["options"]), n["parent"], n["free"])
+           for i, n in owned.items() if i not in data.tree.nodes}
+    tree = TreeGraph({**data.tree.nodes, **new}) if new else data.tree
+    loose = 0
+    for start in (data.starts[found["class"]], data.starts[found["ascendancy"]]):
+        world = tree.nodes[start].ascendancy
+        mine = frozenset(i for i in owned if tree.nodes[i].ascendancy == world)
+        there = tree.connected(mine, start)
+        lost = mine - there - {start}
+        if not lost:
+            continue
+        if tree is data.tree:
+            tree = TreeGraph(dict(tree.nodes))
+        links = {n: set(tree.links[n]) for n in tree.links}
+        for node in lost:
+            hub = owned[node]["hub"] if owned[node]["hub"] in there else start
+            for other in links[node] - lost:
+                links[other].discard(node)
+            links[node] = links[node] & lost | {hub}
+            links[hub].add(node)
+        tree.links = {n: tuple(sorted(near)) for n, near in links.items()}
+        loose += sum(1 for n in lost if owned[n]["links"])
+    data.tree = tree
+    if new:
+        notes.append(f"{len(new)} passives have a condition ({', '.join(sorted({n.name for n in new.values()})[:3])}"
+                     f"{', ...' if len({n.name for n in new.values()}) > 3 else ''}). They stay, but more of them are not looked for.")
+    if loose:
+        notes.append(f"{loose} passives are not connected with the start, a jewel or another passive makes that possible. "
+                     "They stay as long as nothing better is found, but no path leads on from them.")
+
+
+# -- items ------------------------------------------------------------------------
+def _items(data: GameData, found: dict, nodes: frozenset[int], notes: list[str]):
+    items, jewels, idle_kinds = {}, {}, set()
+    for i in found["items"]:
+        base, unique = _base(data, i["base"]), i["rarity"] in ("UNIQUE", "RELIC")
+        if unique and i["title"] not in data.uniques:
+            data.uniques[i["title"]] = Unique(i["title"], base, i["base"]["level"], limit=99, choices=())
+        item = Item(base, "UNIQUE" if unique else i["rarity"], i["title"] if unique else "",
+                    runes=tuple(i["runes"]), anoint=i["anoint"], raw=i["raw"])
+        if i["node"] in nodes:
+            jewels[i["node"]] = item
+        else:                                  # also jewels in sockets that an item brings along
+            items[i["slot"]] = item
+        if i["base"]["type"] in ("Flask", "Charm"):
+            idle_kinds.add(i["base"]["type"].lower() + "s")
+    for tattoo in found["tattoos"]:            # runes in the body of the character
+        name = tattoo["rune"]
+        data.bases.setdefault(name, Base(name, "Rune", craftable=False))
+        items[tattoo["slot"]] = Item(name, "NORMAL", raw=name)
+    if idle_kinds:
+        notes.append(f"The {' and '.join(sorted(idle_kinds))} stay in the build. Their effect does not count, it is not there all the time.")
+    if found["idleJewels"]:
+        notes.append(f"{found['idleJewels']} jewel{'s' * (found['idleJewels'] > 1)} in a socket that is not allocated left out.")
+    return tuple(sorted(items.items())), tuple(sorted(jewels.items()))
+
+
+def _base(data: GameData, b: dict) -> str:
+    """Our name of a base. Some have the same name in the game."""
+    same = [k for k in data.bases.values() if (k.called or k.name) == b["name"]]
+    for known in same:
+        if known.type_id and known.type_id == b["id"]:
+            return known.name
+    if same:
+        return min(same, key=lambda k: (bool(k.type_id), k.name != b["name"], k.name)).name
+    kind = b["type"]
+    if kind in WEAPONS:
+        slot, weapon, holes = "Weapon", kind, 2 if kind in TWO_HANDED else 1
+    elif kind in OFFHANDS:
+        slot, weapon, holes = "Offhand", kind, 0 if kind == "Quiver" else 1
+    elif kind in ARMOUR:
+        slot, weapon, holes = kind, "", 2 if kind == "Body Armour" else 1
+    else:
+        slot, weapon, holes = kind, "", 0
+    data.bases[b["name"]] = Base(b["name"], slot, weapon, kind in TWO_HANDED, b["level"], holes, frozenset(b["tags"]),
+                                 implicit=b["implicit"], craftable=False)
+    data.base_mods.setdefault(b["name"], ())
+    # The same runes fit as into any other base of this kind.
+    kin = next((k.name for k in data.bases.values() if (k.slot, k.weapon) == (slot, weapon) and k.name in data.runes), None)
+    if kin and slot not in JEWELLERY:
+        data.runes.setdefault(b["name"], data.runes[kin])
+    return b["name"]
