@@ -95,6 +95,7 @@ class Facts:
     charges: tuple[tuple[str, int], ...] = ()      # (Power, 3): what the character has on average
     minions: float = 0.0                   # how many are out, if they are the main skill
     infused: float = 0.0                   # share of the casts that find an infusion
+    charged: float = 0.0                   # share of the uses that find a charge to spend
     busy: float = 0.0                      # share of the time that goes into warcries and the like
     extra: dict = field(default_factory=dict)
 
@@ -281,11 +282,13 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
     # Already part of the numbers, but a player should know it.
     if facts.infused:
         corrections.append(Correction("infused", "the infused version", facts.infused, "casts that find an infusion"))
+    if facts.charged:
+        corrections.append(Correction("charged", "the version that spends charges", facts.charged, "uses that find a charge"))
     corrections += [Correction("helper", name, share, "works that share of the time")
                     for name, share in facts.helpers if share < 0.995]
 
     if facts.busy:
-        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into the warcry or Frost Bomb"))
+        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into the warcry or the bombs"))
         total *= 1 - facts.busy
 
     share, why = sustain(facts)

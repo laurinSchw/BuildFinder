@@ -97,7 +97,7 @@ NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
 # Skills somebody uses beside the main skill to make it stronger. What they bring counts
 # only for the time they really work, see PARTIAL in bridge.lua.
 # Damage skills that are also cast beside another one, see "beside" in bridge.lua.
-BESIDE = {"Frost Bomb"}                     # Exposure, and an infusion
+BESIDE = {"Frost Bomb", "Living Bomb"}      # Exposure and a cold infusion, a fire infusion
 # The explosions of heralds need kills. But the herald is there, and so are its supports.
 HELPERS = {"Barrage", "Pain Offering", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",
            "Herald of Ice", "Herald of Plague", "Herald of Thunder"}

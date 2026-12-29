@@ -271,6 +271,51 @@ class Charges(Mechanics):
         free = self.engine.measure(self.user("Double Strike" if "Double Strike" in self.data.skills else "Cyclone"), self.goal)
         self.assertIsNone(next(s for s in free.sources if s.kind == "hit").max_uses_per_second)
 
+    def spender(self, skill, *items):
+        build = self.user(skill, ascendancy="Deadeye")
+        for slot, name in items:
+            build = build.with_item(slot, Item(self.data.uniques[name].base, "UNIQUE", name))
+        return self.engine.measure(build, self.goal)
+
+    VOLL, EGG = ("Body Armour", "Voll's Protector"), ("Amulet", "Serpent's Egg")
+
+    def test_a_charge_is_only_spent_if_there_is_one(self):
+        """Falling Thunder fires projectiles with a Power Charge. 25 % per critical hit bring one."""
+        self.assertEqual(self.spender("Falling Thunder").charged, 0)
+        facts = self.spender("Falling Thunder", self.VOLL)
+        self.assertGreater(facts.charged, 0)
+        self.assertAlmostEqual(facts.charged, facts.extra["chargeRates"]["Power"] / facts.extra["speed"], places=5)
+        self.assertIn("Projectile: hit", [s.name for s in facts.sources])
+        self.assertIn("charged", [c.rule for c in judge(facts, self.goal).corrections])
+
+    def test_another_part_comes_in_place_of_the_first(self):
+        plain, strong = self.spender("Oil Barrage"), self.spender("Oil Barrage", self.VOLL, self.EGG)
+        self.assertEqual([s.name for s in plain.sources], ["hit"])
+        self.assertEqual({s.name for s in strong.sources}, {"Base: hit", "Empowered: hit"})
+
+    def test_spent_charges_do_not_pile_up(self):
+        """Enough for one that lasts 15 seconds, but the skill spends it."""
+        facts = self.spender("Oil Barrage", self.VOLL, self.EGG)
+        self.assertGreater(15 * facts.extra["chargeRates"]["Power"], 1)
+        self.assertEqual(facts.charges, ())
+
+    def test_serpents_egg_doubles_charges(self):
+        one, two = (self.spender("Falling Thunder", *worn).extra for worn in ((self.VOLL,), (self.VOLL, self.EGG)))
+        rate = lambda raw: raw["chargeRates"]["Power"] / raw["speed"] / raw["crit"] / raw["hitChance"]
+        self.assertAlmostEqual(rate(two) / rate(one), 2, places=5)
+
+    def test_skills_that_are_off_stay_off(self):
+        """Also when a skill is calculated several times for its damage parts."""
+        build = self.user("Ice Strike", "Elemental Weakness", ascendancy="Invoker")
+        xml = self.engine.save(build, self.goal)
+        off = xml.replace('<Skill enabled="true"', '<Skill enabled="false"').replace('<Skill enabled="false"', '<Skill enabled="true"', 1)
+        self.assertNotEqual(off, xml)
+        alone = self.engine.save(self.user("Ice Strike", ascendancy="Invoker"), self.goal)
+        off, alone = (judge(self.engine.measure_xml(x, self.goal, "Ice Strike"), self.goal) for x in (off, alone))
+        self.assertGreater(self.judge(build).dps, 1.05 * alone.dps)
+        self.assertAlmostEqual(off.dps, alone.dps, places=3)
+        self.assertEqual(off.facts.spirit_used, alone.facts.spirit_used)
+
     def test_a_shout_costs_time(self):
         plain, shouting = self.user("Perfect Strike"), self.user("Perfect Strike", "Infernal Cry")
         before, after = self.engine.measure(plain, self.goal), self.engine.measure(shouting, self.goal)
@@ -404,7 +449,7 @@ class Infusions(Mechanics):
     def test_only_some_casts_are_infused(self):
         facts = self.engine.measure(self.caster("Spark", "Frost Bomb"), self.goal)
         casts = facts.extra["speed"] * (1 - facts.busy)
-        self.assertAlmostEqual(facts.infused, 1 / facts.extra["beside"]["every"] / casts)
+        self.assertAlmostEqual(facts.infused, 1 / facts.extra["beside"][0]["every"] / casts)
         self.assertLess(facts.infused, 0.3)
         self.assertEqual(self.engine.measure(self.caster("Spark"), self.goal).infused, 0)
 
@@ -414,6 +459,20 @@ class Infusions(Mechanics):
         keystone = next(n.id for n in self.data.tree.nodes.values() if n.name == "Elemental Equilibrium")
         search = Search(self.data, Evaluator([self.engine], self.goal), random.Random(1))
         self.assertGreater(self.engine.measure(tree.force(search, build, [keystone]), self.goal).infused, 0.1)
+
+    def test_living_bomb_has_to_be_shot_open(self):
+        """Fire infusions without a keystone, but a weak character waits long for each."""
+        build = self.caster("Comet", "Living Bomb")
+        facts = self.engine.measure(build, self.goal)
+        bomb, = facts.extra["beside"]
+        hit = next(s.dps for s in self.engine.measure(self.caster("Comet"), self.goal).sources if s.kind == "hit")
+        self.assertEqual(bomb["makes"], "fire")
+        self.assertGreater(bomb["every"] * hit, 50_000, "a boss takes that much before the bomb goes off")
+        self.assertAlmostEqual(facts.infused, 1 / bomb["every"] / facts.extra["speed"] / (1 - facts.busy), places=5)
+        self.assertEqual(self.engine.measure(self.caster("Spark", "Living Bomb"), self.goal).infused, 0, "Spark needs a cold one")
+        keystone = next(n.id for n in self.data.tree.nodes.values() if n.name == "Elemental Equilibrium")
+        search = Search(self.data, Evaluator([self.engine], self.goal), random.Random(1))
+        self.assertEqual(self.engine.measure(tree.force(search, build, [keystone]), self.goal).infused, 0)
 
     def test_frost_bomb_is_a_main_skill_too(self):
         self.assertTrue(self.data.skills["Frost Bomb"].shown)

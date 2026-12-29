@@ -1014,16 +1014,24 @@ local function facts(env)
 			speed = tonumber(paid.Speed) or 0, energy = tonumber(o.EnergyPerSecond) or 0, most = tonumber(o.MaxEnergy) or 0 }
 	end
 	-- Skills cast beside the main one whenever they are ready: they cost time and mana.
-	local beside, busy, besideMana = nil, o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0, 0
+	-- Frost Bomb leaves a cold infusion behind every time. Living Bomb a fire infusion as soon as
+	-- the enemy has taken twice its ailment threshold, and only one bomb sticks to it at a time.
+	local beside, busy, besideMana = list(), o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0, 0
 	for _, other in ipairs(env.player.activeSkillList) do
 		local effect = other.activeEffect.grantedEffect
-		if effect.id == "FrostBombPlayer" and other ~= skill and other.socketGroup and other.socketGroup.enabled then
+		local makes = effect.id == "FrostBombPlayer" and "cold" or effect.id == "LivingBombPlayer" and "fire"
+		if makes and other ~= skill and other.socketGroup and other.socketGroup.enabled then
 			local level = effect.levels[other.activeEffect.level] or {}
 			local cast = effect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
-			local every = m_max((level.cooldown or 6) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery"), cast)
+			local every
+			if makes == "cold" then
+				every = m_max((level.cooldown or 6) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery"), cast)
+			else
+				every = m_max(cast + 1 / m_max(n("Speed"), 0.01), 2 * n("EnemyAilmentThreshold") / m_max(n("TotalDPS"), 1))
+			end
 			busy = busy + cast / every
 			besideMana = besideMana + (level.cost and level.cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / every
-			beside = { name = "Frost Bomb", every = every }
+			t_insert(beside, { name = effect.name, makes = makes, every = every })
 		end
 	end
 	local curses, marks = 0, 0
@@ -1207,6 +1215,7 @@ local function chargeWays(line, found)
 		or line:match("consumes? an? (%a+) charges if able")
 	if kind then t_insert(found, { event = "spend", kind = kind }) end
 	if line == "gain power charges instead of frenzy charges" then t_insert(found, { event = "resonance" }) end
+	if line == "gain an additional charge when you gain a charge" then t_insert(found, { event = "double" }) end
 end
 
 local nodeWays, itemWays = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
@@ -1255,12 +1264,13 @@ local function spends(kind)
 end
 
 local function averageCharges(env, f)
-	local o, rates, more, spent, resonance = env.player.output, {}, {}, {}, false
+	local o, rates, more, spent, resonance, double = env.player.output, {}, {}, {}, false, 0
 	local hits = hitsPerSecond(o)
 	local events = { hit = hits, crit = hits * f.crit / 100, stun = f.stuns }
 	local function gain(kind, rate) rates[kind] = (rates[kind] or 0) + rate end
 	for _, way in ipairs(allChargeWays(env)) do
 		if way.event == "resonance" then resonance = true
+		elseif way.event == "double" then double = double + 1
 		elseif way.event == "spend" then spent[way.kind] = true
 		elseif way.event == "more" then more[way.kind] = (more[way.kind] or 0) + way.chance
 		else gain(way.kind, events[way.event] * way.chance) end
@@ -1279,7 +1289,7 @@ local function averageCharges(env, f)
 	local found
 	f.chargeRates = {}
 	for _, kind in ipairs(CHARGES) do
-		local rate = (rates[kind:lower()] or 0) * (1 + (more[kind:lower()] or 0))
+		local rate = (rates[kind:lower()] or 0) * (1 + double + (more[kind:lower()] or 0))
 		f.chargeRates[kind] = rate
 		local lasts = tonumber(o[kind .. "ChargesDuration"]) or 15
 		local spender = rate > 0 and (spent[kind:lower()] and "a passive or item" or spends(kind))
@@ -1290,9 +1300,14 @@ local function averageCharges(env, f)
 	return found
 end
 
+local certain		-- charges that are given, see chargedFacts
 local function withCharges()
-	charges = {}
+	charges = certain or {}
 	local result = cautiousFacts()
+	if certain then
+		charges, result.charges, result.chargeRates = {}, certain, {}
+		return result
+	end
 	local found = averageCharges(lastEnv, result)
 	if found then
 		local rates = result.chargeRates
@@ -1307,7 +1322,7 @@ end
 local function realFacts()
 	local groups, partial = build.skillsTab.socketGroupList, {}
 	for i, group in ipairs(groups) do
-		local gem = i > 1 and group.enabled and leader(group)
+		local gem = i > 1 and group.enabled and leader(group) or nil
 		local rule = gem and PARTIAL[gem.name]
 		if rule == false then group.enabled = false; t_insert(partial, { group = group })
 		elseif rule then t_insert(partial, { group = group, rule = rule, name = gem.name }) end
@@ -1336,18 +1351,21 @@ local INFUSED = { Comet = { "Fire-Infused", "fire" }, Spark = { "Cold-Infused", 
 local function infusedFacts()
 	local first = realFacts()
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
-	local infused = first.beside and gem and gem.gemData and INFUSED[gem.gemData.name]
+	local infused = first.beside[1] and gem and gem.gemData and INFUSED[gem.gemData.name]
 	if not infused or (first.speed or 0) <= 0 then return first end
-	local kind, env = "cold", lastEnv
-	for _, node in pairs(env.allocNodes) do if node.dn == "Elemental Equilibrium" then kind = "fire" end end
-	if infused[2] ~= kind then return first end
+	local env, turned, found = lastEnv, { cold = "cold", fire = "fire" }, nil
+	for _, node in pairs(env.allocNodes) do
+		if node.dn == "Elemental Equilibrium" then turned = { cold = "fire", fire = "lightning" } end
+	end
+	for _, one in ipairs(first.beside) do if turned[one.makes] == infused[2] then found = one end end
+	if not found then return first end
 	local id, old, part = gem.gemData.grantedEffectId, gem.statSet, nil
 	for i, set in ipairs(gem.gemData.grantedEffect.statSets) do if set.label == infused[1] then part = i end end
 	if not part or old and old[id] == part then return first end
 	gem.statSet = { [id] = part }
 	local strong = realFacts()
 	gem.statSet, lastEnv = old, env
-	local share = m_min(1, 1 / first.beside.every / (first.speed * (1 - first.busy)))
+	local share = m_min(1, 1 / found.every / (first.speed * (1 - first.busy)))
 	local result = mix(strong, first, share)
 	for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "beside", "busy", "ehp", "problems" }) do result[key] = first[key] end
 	result.infused = share
@@ -1409,10 +1427,72 @@ local function blendedFacts(blend)
 	return first
 end
 
+-- Skills that spend a charge for something stronger, if there is one. PoB knows what it
+-- does, but not how often there is a charge: only as often as the build makes them.
+-- also: these parts come on top. instead: this one comes in place of the chosen one.
+-- holds: seconds one charge lasts while the skill is channelled.
+local CHARGED = {
+	["Rain of Arrows"] = { "Frenzy" }, ["Spiral Volley"] = { "Frenzy" },
+	["Explosive Spear"] = { "Frenzy", instead = "Frenzy-Charged" },
+	["Glacial Lance"] = { "Frenzy", also = { "Explosion" } },
+	["Bloodied Blade"] = { "Frenzy", also = { "Explosion" } },
+	["Gladiator's Prowess"] = { "Frenzy", also = { "Explosion", "Sand Disks" } },
+	["Sand Scour"] = { "Frenzy", also = { "Sand Disks" } },
+	["Flicker Strike"] = { "Power" },
+	["Falling Thunder"] = { "Power", also = { "Projectile" } },
+	["Oil Barrage"] = { "Power", instead = "Empowered", holds = 1.5 },
+}
+local function chargedFacts(blend)
+	local first = blendedFacts(blend)
+	local gem = leadingGem(build.skillsTab.socketGroupList[1])
+	local rule = gem and gem.gemData and CHARGED[gem.gemData.name]
+	local rate = rule and first.chargeRates and first.chargeRates[rule[1]] or 0
+	local uses = (first.speed or 0) * (1 - (first.busy or 0))
+	if rate <= 0 or uses <= 0 or #first.problems > 0 then return first end
+	local id, env, old = gem.gemData.grantedEffectId, lastEnv, gem.statSet
+	local sets, chosen = gem.gemData.grantedEffect.statSets, old and old[id] or 1
+	local number, parts = {}, {}
+	for i, set in ipairs(sets) do number[set.label] = i end
+	if rule.instead then
+		if chosen == number[rule.instead] then return first end
+		gem.statSet = { [id] = number[rule.instead] }
+	elseif rule.also then
+		for part, times in pairs(blend and blend.parts or { [chosen] = 1 }) do parts[part] = times end
+		for _, label in ipairs(rule.also) do parts[number[label]] = 1 end
+	end
+	local need = rule.holds and 1 / rule.holds or uses
+	local most = tonumber(env.player.output[rule[1] .. "ChargesMax"]) or 0
+	certain = {}
+	for kind, count in pairs(first.charges) do certain[kind] = count end
+	certain[rule[1]] = m_max(1, m_min(math.floor(rate / need), most))
+	local strong = blendedFacts(rule.also and { parts = parts } or nil)
+	certain, gem.statSet, lastEnv = nil, old, env
+	if #strong.problems > 0 then return first end
+	for _, one in ipairs({ { first, chosen }, { strong, rule.instead and number[rule.instead] or chosen } }) do
+		for _, source in ipairs(one[1].sources) do		-- so that the same names mean the same
+			source.part = source.part or one[2]
+			if #sets > 1 and source.kind ~= "ailment" and not source.name:find(": ", 1, true) then
+				source.name = sets[one[2]].label .. ": " .. source.name
+			end
+		end
+	end
+	local share, known = m_min(1, rate / need), {}
+	for _, source in ipairs(first.sources) do known[source.name] = true end
+	for _, source in ipairs(strong.sources) do
+		if source.lasting and not known[source.name] then		-- comes less often, but stays as strong
+			source.dps, source.interval = source.dps / share, (source.interval or 1 / uses) / share
+		end
+	end
+	local result = mix(strong, first, share)
+	for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy", "problems" }) do result[key] = first[key] end
+	result.charged = share
+	return result
+end
+
 -- The main skill is used by totems. PoB calculates what one of them does and never asks
 -- how long it stands, so count those that a player can keep up, and what raising them costs.
 local function totemFacts(blend)
-	local result = blendedFacts(blend)
+	local result = chargedFacts(blend)
 	local group = build.skillsTab.socketGroupList[1]
 	local totem
 	for _, gem in ipairs(group.gemList) do

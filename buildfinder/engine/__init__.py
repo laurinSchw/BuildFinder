@@ -249,7 +249,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         curse_limit=raw["curseLimit"], resists=tuple(raw["resists"]), chaos_resist=raw["chaosResist"],
         chaos_immune=raw["chaosImmune"], missing_attributes=raw["missingAttributes"],
         problems=tuple(problems), helpers=helpers,
-        minions=(raw.get("minions") or {}).get("count", 0), infused=raw.get("infused", 0.0), busy=raw["busy"], charges=tuple(sorted((raw["charges"] or {}).items())), extra=raw)
+        minions=(raw.get("minions") or {}).get("count", 0), infused=raw.get("infused", 0.0),
+        charged=raw.get("charged", 0.0), busy=raw["busy"], charges=tuple(sorted((raw["charges"] or {}).items())), extra=raw)
 
 
 class Engine:
