@@ -39,8 +39,11 @@ def read(backend: Backend, text: str) -> Imported:
         raise ValueError(f"This build cannot be read. {_short(error)}") from error
     build, notes = convert(data, found)
     main = next(g["key"] for g in found["groups"] if g["main"])
+    # Rewards that the file lacks count in every measurement but this one: they are
+    # no mistake of the copy, and a note tells about them.
+    rewards = tuple(sorted(set(CAMPAIGN) & {n["id"] for n in found["nodes"]}))
     try:
-        ours = judge(engine.measure(build, goal), goal)
+        ours = judge(engine.measure(build, goal, rewards), goal)
         file = judge(engine.measure_xml(xml, goal, build.main.skill, main), goal)
     except EngineError as error:
         raise ValueError(f"This build cannot be calculated. {_short(error)}") from error

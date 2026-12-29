@@ -54,7 +54,7 @@ class Engine:
             raise self.found
         return self.found
 
-    def measure(self, build, goal):
+    def measure(self, build, goal, campaign=()):
         return Facts((Source("hit", self.ours[0]),), ehp=self.ours[1], max_hits=(1e9,), mana=1)
 
     def measure_xml(self, xml, goal, skill, main=""):

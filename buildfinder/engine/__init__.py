@@ -214,8 +214,9 @@ class Engine:
         self.worker = Worker(folder)
         self.data = data
 
-    def measure(self, build: Build, goal: Goal) -> Facts:
-        text = build_table(self.data, build, goal, CAMPAIGN)
+    def measure(self, build: Build, goal: Goal, campaign=CAMPAIGN) -> Facts:
+        """``campaign`` are the rewards the character has, normally all of them."""
+        text = build_table(self.data, build, goal, campaign)
         return to_facts(json.loads(self.worker.ask("measure", text)), build, self.data)
 
     def _foreign(self, command: str, text: str) -> dict:

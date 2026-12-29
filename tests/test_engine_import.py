@@ -540,7 +540,7 @@ class Trees(Import):
         self.assertEqual(done.build.options, ((7855, "28411"), (61963, "28333")))
         self.assertIn(57906, done.build.nodes)
         self.assertTrue(any("lacks 2 rewards" in note for note in done.notes), done.notes)
-        self.assertGreater(done.drift[0], 1, "with two rewards more it has more mana")
+        self.assertEqual(done.drift, (1.0, 1.0), "rewards that the file lacks are no mistake of the copy")
         self.assertGreater(self.raw(done.build)["mana"], self.raw(done.build.with_nodes(()))["mana"])
 
     def test_an_older_tree_is_read_as_it_is_today(self):
