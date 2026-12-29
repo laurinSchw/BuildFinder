@@ -194,7 +194,7 @@ class Finder:
         return result
 
     def _first_look(self, arms: list[Arm]) -> None:
-        for plan in self.data.plans:
+        for plan in self.data.plans_for(self.skill):
             for ascendancy in self.ascendancies:
                 self.template(ascendancy, plan)
                 if plan.name in self.templates:
@@ -202,7 +202,7 @@ class Finder:
         if not self.templates:
             raise ValueError(f"{self.skill} deals no damage that counts, with any weapon")
         for ascendancy in self.ascendancies:
-            for plan in self.data.plans:
+            for plan in self.data.plans_for(self.skill):
                 arm = self.first(ascendancy, plan)
                 if arm:
                     arms.append(arm)
@@ -483,7 +483,7 @@ class Moves:
                             skills=frozenset({name}))
 
     def force_plan(self, search: Search, state: State) -> State:
-        plan = self._next("plan", [p for p in search.data.plans if p.keystones or p.buffs])
+        plan = self._next("plan", [p for p in search.data.plans_for(state.build.main.skill) if p.keystones or p.buffs])
         if plan is None:
             return state
         nodes = [n.id for n in search.data.tree.nodes.values()

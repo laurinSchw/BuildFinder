@@ -84,7 +84,7 @@ Class, ascendancy, level and main skill stay the same. Your own items count with
 
 A change can cost damage. That happens if your build is below one of the [minimum values](#how-it-searches), for example 20,000 effective HP at level 90. The list says what such a change is for.
 
-The numbers differ from those in your own Path of Building, because the Build Finder always calculates against a boss, without flasks, charms and buffs that are only there for a while.
+The numbers differ from those in your own Path of Building, because the Build Finder always calculates against a boss, with a plain mana flask but no other flasks, without charms and buffs that are only there for a while.
 
 ### Options
 

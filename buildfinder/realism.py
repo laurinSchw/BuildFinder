@@ -27,6 +27,10 @@ NEVER_ON_BOSS = {
 }
 MELEE_MINIONS_AROUND_BOSS = 12
 MIN_SUSTAIN = 0.05
+# Everybody carries a mana flask: 20 % quality and an ordinary affix with 40 % more
+# recovery. With an affix for more charges it works nine times for 3 seconds, which
+# is as long as one keeps firing at a boss without a pause.
+FLASK_BOOST = 1.2 * 1.4
 ENOUGH_EHP = 40_000
 
 
@@ -69,6 +73,7 @@ class Facts:
     energy_shield: float = 0.0
     mana_cost: float = 0.0                 # per second
     mana_gain: float = 0.0
+    flask_mana: float = 0.0                # per second while a plain mana flask works
     life_cost: float = 0.0
     life_gain: float = 0.0
     spirit: float = 0.0
@@ -166,9 +171,9 @@ SOURCE_RULES = (rule_side_effect, rule_needs, rule_uptime, rule_rain, rule_luck,
 
 # -- rules for the whole build ------------------------------------------------
 def sustain(facts: Facts) -> tuple[float, str]:
-    """Share of the casts that costs can really be paid for, in the long run."""
+    """Share of the casts that costs can really be paid for while a boss fight lasts."""
     share, why = 1.0, ""
-    for name, cost, gain in (("mana", facts.mana_cost, facts.mana_gain),
+    for name, cost, gain in (("mana", facts.mana_cost, facts.mana_gain + FLASK_BOOST * facts.flask_mana),
                              ("life", facts.life_cost, facts.life_gain)):
         if cost > 0 and gain < cost:
             part = max(MIN_SUSTAIN / 10, gain / cost)

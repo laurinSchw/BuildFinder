@@ -88,6 +88,52 @@ class Picture(Engine):
         self.assertEqual([(g["name"], g["support"]) for g in gems], [("Comet", False), ("Elemental Focus", True)])
 
 
+class Hands(Engine):
+    def fighter(self, right, left=None, nodes=frozenset(), skill="Eviscerate", ascendancy="Titan"):
+        build = Build(self.data.classes[ascendancy], ascendancy, 90, (Group(skill),))
+        build = build.with_item("Weapon 1", Item(right)).with_item("Weapon 2", left and Item(left))
+        return tree.force(self.search, build, sorted(nodes)) if nodes else build
+
+    def base(self, kind):
+        return next(b.name for b in self.data.bases.values() if b.weapon == kind and b.craftable and 60 < b.level_req <= 90)
+
+    def test_search_rule_check_and_path_of_building_agree(self):
+        """Every pair of weapons, with and without Giant's Blood."""
+        kinds = ("Two Hand Sword", "Two Hand Mace", "One Hand Sword", "Dagger", "Wand", "Sceptre", "Spear", "Staff",
+                 "Quarterstaff", "Bow", "Crossbow", "Tower Shield", "Focus", "Quiver")
+        self.assertEqual(len(self.data.grip), 1)
+        together = 0
+        for nodes in (frozenset(), self.data.grip):
+            for right in kinds[:11]:
+                for left in kinds:
+                    build = self.fighter(self.base(right), self.base(left), nodes)
+                    fits = self.data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2"), build.nodes)
+                    with self.subTest(right=right, left=left, giant=bool(nodes)):
+                        problems = self.engine.measure(build, self.goal).problems
+                        said = not any("hold both" in p for p in problems)
+                        if right in ("Wand", "Sceptre") and nodes and not fits and said:
+                            continue        # beside a wand Path of Building then allows any sword, we do not
+                        self.assertEqual(fits, said)
+                        self.assertEqual(fits, not any("cannot be held" in p for p in check(self.data, build)))
+                    together += fits
+        self.assertGreater(together, 40)
+
+    def test_two_big_swords_are_offered_and_hit_harder(self):
+        big = self.base("Two Hand Sword")
+        with_grip = self.fighter(big, nodes=self.data.grip)
+        offered = {b.weapon for b in self.data.bases_for("Weapon 2", with_grip)}
+        self.assertLessEqual({"Two Hand Sword", "One Hand Sword", "Sceptre", "Tower Shield"}, offered)
+        self.assertNotIn("Two Hand Mace", offered, "Eviscerate needs a sword")
+        self.assertEqual(self.data.bases_for("Weapon 2", self.fighter(big)), [])
+        both = with_grip.with_item("Weapon 2", Item(big))
+        self.assertGreater(self.raw(both)["combined"], 1.3 * self.raw(with_grip)["combined"])
+
+    def test_plan_only_for_skills_that_can_use_it(self):
+        self.assertIn("two big weapons", [p.name for p in self.data.plans_for("Eviscerate")])
+        for skill in ("Comet", "Lightning Arrow", "Viper Strike"):
+            self.assertNotIn("two big weapons", [p.name for p in self.data.plans_for(skill)])
+
+
 class SameName(Engine):
     """Two-Stone Rings come in three kinds that the game does not name differently."""
 

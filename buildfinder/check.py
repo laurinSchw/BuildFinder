@@ -328,6 +328,18 @@ def _settled(data: GameData, build: Build, own: Build) -> bool:
         for hand in ("Weapon 1", "Weapon 2"))
 
 
+def _hold(right, left, giant: bool) -> bool:
+    """What two hands can hold, written down once more on its own."""
+    big = ("Two Hand Axe", "Two Hand Mace", "Two Hand Sword")
+    if right.weapon == "Bow" or left.weapon == "Quiver":
+        return right.weapon == "Bow" and left.weapon == "Quiver"
+    if any(b.two_handed and not (giant and b.weapon in big) for b in (right, left)):
+        return False
+    if left.slot == "Offhand" or left.weapon == "Sceptre":
+        return True
+    return right.weapon not in ("Wand", "Sceptre") and left.weapon not in ("Spear", "Wand")
+
+
 def _weapons(data: GameData, build: Build):
     main, other = build.item("Weapon 1"), build.item("Weapon 2")
     if main and main.base in data.bases:
@@ -336,8 +348,9 @@ def _weapons(data: GameData, build: Build):
         if wanted and weapon.weapon not in wanted:
             yield f"{build.main.skill} does not work with a {weapon.weapon}"
         if other and other.base in data.bases:
-            quiver = data.bases[other.base].weapon == "Quiver"
-            if quiver != (weapon.weapon == "Bow") or (weapon.two_handed and not quiver):
+            if not _hold(weapon, data.bases[other.base], any(
+                    "Two-Handed Axes, Maces and Swords in one hand" in line
+                    for n in build.nodes if n in data.tree.nodes for line in data.tree.nodes[n].stats)):
                 yield f"{other.base} cannot be held beside {main.base}"
     elif data.skills.get(build.main.skill) and data.skills[build.main.skill].weapons:
         yield f"{build.main.skill} needs a weapon"

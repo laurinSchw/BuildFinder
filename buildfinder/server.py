@@ -102,7 +102,7 @@ def choices(backend: Backend) -> dict:
                           if s.shown and not s.buff), key=lambda s: s["name"]),
         "classes": classes,
         # minutes for 1, 2, 3 ... classes
-        "minutes": {name: [round(Effort.named(name).measures(n, len(data.plans)) / (SPEED * workers()) / 60, 1)
+        "minutes": {name: [round(Effort.named(name).measures(n, sum(not p.weapons for p in data.plans)) / (SPEED * workers()) / 60, 1)
                            for n in range(1, len(data.classes) + 1)] for name in ("quick", "normal", "deep")},
     }
 

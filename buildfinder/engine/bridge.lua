@@ -783,6 +783,22 @@ local function apply(want, everything)
 end
 
 -- measuring ------------------------------------------------------------------------
+-- What the best mana flask of a level gives back per second while it works.
+local manaFlasks
+local function flaskMana(level)
+	if not manaFlasks then
+		manaFlasks = {}
+		for id, base in pairs(d.itemBases) do
+			if base.type == "Flask" and base.subType == "Mana" and base.flask and base.flask.mana and not id:find("Unique") then
+				t_insert(manaFlasks, { level = base.req and base.req.level or 0, rate = base.flask.mana / base.flask.duration })
+			end
+		end
+	end
+	local best = 0
+	for _, flask in ipairs(manaFlasks) do if flask.level <= level then best = m_max(best, flask.rate) end end
+	return best
+end
+
 local damageTypes = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 
 -- PoB does not read how many of these there are.
@@ -901,6 +917,7 @@ local function facts(env)
 		sources = sources, ehp = n("TotalEHP"), maxHits = hits, life = n("Life"), mana = n("Mana"), energyShield = n("EnergyShield"),
 		manaCost = n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana"),
 		manaGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
+		flaskMana = flaskMana(build.characterLevel),
 		lifeCost = n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life"),
 		lifeGain = n("LifeRegenRecovery") + n("LifeLeechGainRate") + n("LifeOnHitRate"),
 		spirit = n("Spirit"), spiritUsed = n("Spirit") - (tonumber(o.SpiritUnreserved) or n("Spirit")),
@@ -972,8 +989,10 @@ local function wantsCalm(modList)
 	return known
 end
 
+local lastEnv
 local function cautiousFacts()
 	local env = calculate()
+	lastEnv = env
 	local result = facts(env)
 	result.hopefulHit = tonumber(env.player.output.TotalDPS) or 0
 	local calm = false
@@ -993,10 +1012,26 @@ local function cautiousFacts()
 	return weaker
 end
 
+-- A big weapon in the other hand stays there when the passive that allowed it is
+-- gone. PoB only looks at that when somebody clicks.
+local function handsFit()
+	local items = build.itemsTab
+	local right, left = items.slots["Weapon 1"], items.slots["Weapon 2"]
+	local second = items.items[left.selItemId]
+	if not second or not items.items[right.selItemId] then return true end
+	local flags = {}
+	for name, flag in pairs({ giantsBlood = "GiantsBlood", instrumentsOfPower = "InstrumentsOfPower",
+			lordOfTheWilds = "LordOfTheWilds", arcaneArchery = "ArcaneArchery" }) do
+		flags[name] = lastEnv.modDB:Flag(nil, flag) or false
+	end
+	return items:IsItemValidForSlot(second, "Weapon 2", { ["Weapon 1"] = { selItemId = right.selItemId } }, flags)
+end
+
 function bf_measure(text)
 	local want = assert(loadstring(text))()
 	apply(want)
 	local result = cautiousFacts()
+	if not handsFit() then t_insert(result.problems, "nobody can hold both of these weapons") end
 	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
 	return toJson(result)
 end

@@ -23,7 +23,7 @@
 | Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |
 | Effektives Leben über 40.000 | bringt kaum noch Punkte | Sonst sammelt die Suche Ausweichen statt Schaden |
 | Effektives Leben | höchstens 6-mal der mittlere überlebte Treffer | Fängt den alten Fehler mit 372.000 EHP ab |
-| Mana | muss auf Dauer reichen, Flaschen zählen nicht | Vorsichtig gerechnet |
+| Mana | muss mit einer gewöhnlichen Manaflasche für etwa 30 Sekunden Dauerfeuer reichen | Alle bekommen dieselbe Flasche. Die Dauer ist geschätzt |
 | Skills von Items und Passives | zählen nur, wenn sie dauerhaft an sind | Sigil of Power eines Stabs zählt zum Beispiel nicht |
 | Flaschen und Charms in einem eingelesenen Build | bleiben im Build, ihre Wirkung zählt nicht | Path of Building zeigt mehr, wenn sie dort eingeschaltet sind |
 | Von Hand eingetippte Modifikatoren und Buffs von Mitspielern in einem eingelesenen Build | zählen nicht | Der Guide sagt es dazu |

@@ -23,7 +23,7 @@ def place(search: Search, build, where, item: Item | None):
     if isinstance(where, int):
         return build.with_jewel(where, item)
     build = build.with_item(where, item)
-    if where == "Weapon 1" and not search.data.hands_fit(item, build.item("Weapon 2")):
+    if where == "Weapon 1" and not search.data.hands_fit(item, build.item("Weapon 2"), build.nodes):
         build = build.with_item("Weapon 2", None)
     return build
 

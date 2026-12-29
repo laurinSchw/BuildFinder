@@ -24,6 +24,7 @@ class Budget:
 # only for tests and for measuring builds of others.
 BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(100.0, 3),
            "none": Budget(10.0, 2)}         # none = no uniques
+GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
 
@@ -153,6 +154,7 @@ class Plan:
     keystones: tuple[str, ...] = ()
     buffs: tuple[str, ...] = ()
     mods: tuple[str, ...] = ()              # mod groups every fitting item starts with
+    weapons: frozenset[str] = frozenset()   # only for skills that work with one of these, empty = all
 
 
 @dataclass
@@ -169,6 +171,7 @@ class GameData:
     classes: dict[str, str]                 # ascendancy -> class
     starts: dict[str, int]                  # class or ascendancy -> start node
     plans: tuple[Plan, ...] = (Plan("free"),)
+    grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
     rules: GearRules = field(default_factory=GearRules)
     anoints: tuple[str, ...] = ()
     recipes: dict[str, tuple[str, ...]] = field(default_factory=dict)      # anoint -> what it takes
@@ -183,6 +186,10 @@ class GameData:
     _rollable: dict = field(default_factory=dict, repr=False)
     _good: dict = field(default_factory=dict, repr=False)
     _ordinary: dict = field(default_factory=dict, repr=False)
+
+    def plans_for(self, skill: str) -> list[Plan]:
+        weapons = self.skills[skill].weapons if skill in self.skills else frozenset()
+        return [p for p in self.plans if not p.weapons or p.weapons & weapons]
 
     def world(self, ascendancy: str) -> str:
         return self.worlds.get(ascendancy, ascendancy)
@@ -247,14 +254,16 @@ class GameData:
     def bases_for(self, slot: str, build: Build, *, every: bool = False) -> list[Base]:
         kind = self.slot_type(slot)
         wanted = self.skills[build.main.skill].weapons if build.main.skill in self.skills else frozenset()
-        main_hand = build.item("Weapon 1")
+        main_hand, grip = build.item("Weapon 1"), not self.grip.isdisjoint(build.nodes)
         result = []
         for base in self.bases.values():
-            if base.slot != kind or base.level_req > build.level:
+            # the other hand also takes a second weapon that works with the skill, or a sceptre
+            second = kind == "Offhand" and base.slot == "Weapon" and (base.weapon in wanted or base.weapon == "Sceptre")
+            if (base.slot != kind and not second) or base.level_req > build.level:
                 continue
             if kind == "Weapon" and wanted and base.weapon not in wanted:
                 continue
-            if kind == "Offhand" and not self._offhand_ok(main_hand, base):
+            if kind == "Offhand" and not self._offhand_ok(main_hand, base, grip):
                 continue
             result.append(base)
         return result if every else self._strongest([b for b in result if b.craftable])
@@ -269,25 +278,23 @@ class GameData:
                   for b in sorted(group, key=lambda b: (-b.level_req, b.name))[:keep]}
         return [b for b in bases if b.name in chosen]
 
-    def hands_fit(self, main: Item | None, other: Item | None) -> bool:
-        """Can both be held at once? Also knows two weapons, which only players bring along."""
-        if other is None:
-            return True
-        base = self.bases[other.base]
-        if base.slot != "Weapon":
-            return self._offhand_ok(main, base)
-        weapon = self.bases[main.base] if main else None
-        if weapon is None or weapon.two_handed or base.two_handed:
-            return False
-        return base.weapon == "Sceptre" or (weapon.weapon not in ("Wand", "Sceptre") and base.weapon != "Spear")
+    def hands_fit(self, main: Item | None, other: Item | None, nodes=frozenset()) -> bool:
+        """Can both be held at once? ``nodes`` are the passives, one of them allows big weapons in one hand."""
+        return other is None or self._offhand_ok(main, self.bases[other.base], not self.grip.isdisjoint(nodes))
 
-    def _offhand_ok(self, main_hand: Item | None, base: Base) -> bool:
+    def _offhand_ok(self, main_hand: Item | None, base: Base, grip: bool) -> bool:
         weapon = self.bases.get(main_hand.base) if main_hand else None
         if weapon is None:
-            return base.weapon != "Quiver"
+            return base.slot == "Offhand" and base.weapon != "Quiver"
         if weapon.weapon == "Bow":
             return base.weapon == "Quiver"
-        return not weapon.two_handed and base.weapon != "Quiver"
+        if weapon.two_handed and not (grip and weapon.weapon in GRIPPED):
+            return False
+        if base.slot == "Offhand" or base.weapon == "Sceptre":
+            return base.weapon != "Quiver"
+        if weapon.weapon in ("Wand", "Sceptre") or base.weapon in ("Spear", "Wand"):
+            return False
+        return not base.two_handed or (grip and base.weapon in GRIPPED)
 
     def rollable(self, base: str, level: int) -> dict[str, Mod]:
         """The strongest allowed tier of every affix on a base."""

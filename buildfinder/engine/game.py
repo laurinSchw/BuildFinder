@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from ..gamedata import Base, GameData, Mod, Plan, Skill, Support, Unique
+from ..gamedata import GRIPPED, Base, GameData, Mod, Plan, Skill, Support, Unique
 from ..treegraph import Node, TreeGraph
 
 WEAPONS = {"Bow", "Claw", "Crossbow", "Dagger", "Flail", "One Hand Axe", "One Hand Mace", "One Hand Sword",
@@ -58,7 +58,9 @@ PLANS = (
     Plan("free"),
     Plan("mana", ("Mind Over Matter", "Eldritch Battery"), ("Archmage",)),
     Plan("chaos inoculation", ("Chaos Inoculation",)),
+    Plan("two big weapons", ("Giant's Blood",), weapons=GRIPPED),
 )
+GRIP = re.compile(r"wield Two-Handed Axes, Maces and Swords in one hand", re.I)
 
 
 def _in_order(raw: dict) -> dict:
@@ -94,7 +96,8 @@ def game_data(raw: dict) -> GameData:
         tree=TreeGraph(nodes), skills=skills, supports=supports, fits=fits,
         bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
         uniques=_uniques(raw, bases), runes=_runes(raw, bases), classes=classes, starts=starts,
-        worlds=worlds, plans=PLANS, rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
+        worlds=worlds, plans=PLANS,
+        grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))), rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
         rune_levels={r["name"]: r["level"] for r in raw["runes"]},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
                               and not n["ascendancy"]})),

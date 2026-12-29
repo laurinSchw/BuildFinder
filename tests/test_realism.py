@@ -155,6 +155,16 @@ class Costs(unittest.TestCase):
     def test_covered_costs_are_free(self):
         self.assertEqual(dps(Source("x", 1000), mana_cost=10, mana_gain=10), 1000)
 
+    def test_a_mana_flask_helps_everybody_the_same(self):
+        """Real Lightning Arrow players pay for a fifth of their arrows without one."""
+        without = dps(Source("x", 1000), mana_cost=392, mana_gain=65)
+        with_one = dps(Source("x", 1000), mana_cost=392, mana_gain=65, flask_mana=310 / 3)
+        self.assertAlmostEqual(without, 1000 * 65 / 392)
+        self.assertAlmostEqual(with_one, 1000 * (65 + 310 / 3 * 1.2 * 1.4) / 392)
+        self.assertEqual(dps(Source("x", 1000), mana_cost=170, flask_mana=310 / 3), 1000)
+        life = dps(Source("x", 1000), life_cost=10, life_gain=5, flask_mana=310 / 3)
+        self.assertAlmostEqual(life, 500, msg="a mana flask gives no life")
+
 
 class Defence(unittest.TestCase):
     def test_grasping_wounds_cannot_fake_372k(self):
