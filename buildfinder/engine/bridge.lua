@@ -1013,6 +1013,19 @@ local function facts(env)
 			life = (tonumber(paid.LifePerSecondCost) or 0) + (tonumber(paid.LifePercentPerSecondCost) or 0) / 100 * n("Life"),
 			speed = tonumber(paid.Speed) or 0, energy = tonumber(o.EnergyPerSecond) or 0, most = tonumber(o.MaxEnergy) or 0 }
 	end
+	-- Skills cast beside the main one whenever they are ready: they cost time and mana.
+	local beside, busy, besideMana = nil, o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0, 0
+	for _, other in ipairs(env.player.activeSkillList) do
+		local effect = other.activeEffect.grantedEffect
+		if effect.id == "FrostBombPlayer" and other ~= skill and other.socketGroup and other.socketGroup.enabled then
+			local level = effect.levels[other.activeEffect.level] or {}
+			local cast = effect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
+			local every = m_max((level.cooldown or 6) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery"), cast)
+			busy = busy + cast / every
+			besideMana = besideMana + (level.cost and level.cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / every
+			beside = { name = "Frost Bomb", every = every }
+		end
+	end
 	local curses, marks = 0, 0
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
 		local gem = group.gemList[1] and group.gemList[1].gemData
@@ -1024,7 +1037,7 @@ local function facts(env)
 	end
 	return {
 		sources = sources, ehp = n("TotalEHP"), maxHits = hits, life = n("Life"), mana = n("Mana"), energyShield = n("EnergyShield"),
-		manaCost = n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana"),
+		manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) * (1 - busy) + besideMana,
 		manaGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
 		flaskMana = flaskRate("mana", build.characterLevel),
 		lifeCost = n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life"),
@@ -1043,8 +1056,7 @@ local function facts(env)
 		freezes = eventRate(o, "Freeze", hitsPerSecond(o)), electrocutes = eventRate(o, "Electrocute", hitsPerSecond(o)),
 		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower,
 		trigger = trigger,
-		-- a warcry takes time in which nobody hits
-		busy = o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0,
+		busy = m_min(busy, 0.9), beside = beside,
 	}
 end
 
@@ -1314,11 +1326,36 @@ local function realFacts()
 	return result
 end
 
+-- Some spells are much stronger with an elemental infusion. Frost Bomb leaves one behind each
+-- time, Elemental Equilibrium turns its element. PoB knows the stronger version as a part.
+local INFUSED = { Comet = { "Fire-Infused", "fire" }, Spark = { "Cold-Infused", "cold" }, ["Ice Nova"] = { "Cold-Infused", "cold" },
+	["Ball Lightning"] = { "Fire-Infused", "fire" } }
+local function infusedFacts()
+	local first = realFacts()
+	local gem = leadingGem(build.skillsTab.socketGroupList[1])
+	local infused = first.beside and gem and gem.gemData and INFUSED[gem.gemData.name]
+	if not infused or (first.speed or 0) <= 0 then return first end
+	local kind, env = "cold", lastEnv
+	for _, node in pairs(env.allocNodes) do if node.dn == "Elemental Equilibrium" then kind = "fire" end end
+	if infused[2] ~= kind then return first end
+	local id, old, part = gem.gemData.grantedEffectId, gem.statSet, nil
+	for i, set in ipairs(gem.gemData.grantedEffect.statSets) do if set.label == infused[1] then part = i end end
+	if not part or old and old[id] == part then return first end
+	gem.statSet = { [id] = part }
+	local strong = realFacts()
+	gem.statSet, lastEnv = old, env
+	local share = m_min(1, 1 / first.beside.every / (first.speed * (1 - first.busy)))
+	local result = mix(strong, first, share)
+	for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "beside", "busy", "ehp", "problems" }) do result[key] = first[key] end
+	result.infused = share
+	return result
+end
+
 -- A skill can hit the same enemy with several of its parts. PoB calculates one at a time.
 -- blend.parts: number of the part -> how often it comes per use, or in a row of uses
 -- (blend.turn), like the third strike of three.
 local function blendedFacts(blend)
-	local first = realFacts()
+	local first = infusedFacts()
 	local main = build.skillsTab.socketGroupList[1]
 	local gem = blend and leadingGem(main)
 	if not (gem and gem.gemData) then return first end

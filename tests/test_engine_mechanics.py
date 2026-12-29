@@ -380,5 +380,38 @@ class Rewards(Mechanics):
         self.assertAlmostEqual(again.ehp, after.verdict.facts.ehp, places=3)
 
 
+class Infusions(Mechanics):
+    def caster(self, skill, *helpers):
+        return self.user(skill, *helpers, ascendancy="Stormweaver").with_item("Weapon 1", Item(self.base("Staff")))
+
+    def test_frost_bomb_costs_time_and_brings_exposure(self):
+        plain, helped = (self.engine.measure(self.caster("Arc", *h), self.goal) for h in ((), ("Frost Bomb",)))
+        self.assertEqual((plain.busy, plain.infused), (0, 0))
+        self.assertAlmostEqual(helped.busy, 0.8 / 6, delta=0.05)
+        self.assertGreater(helped.mana_cost, 0)
+        self.assertGreater(judge(helped, self.goal).raw_dps, 1.1 * judge(plain, self.goal).raw_dps)
+        self.assertEqual(helped.infused, 0, "Arc has no part for a cold infusion")
+        self.assertIn("busy", [c.rule for c in judge(helped, self.goal).corrections])
+
+    def test_only_some_casts_are_infused(self):
+        facts = self.engine.measure(self.caster("Spark", "Frost Bomb"), self.goal)
+        casts = facts.extra["speed"] * (1 - facts.busy)
+        self.assertAlmostEqual(facts.infused, 1 / facts.extra["beside"]["every"] / casts)
+        self.assertLess(facts.infused, 0.3)
+        self.assertEqual(self.engine.measure(self.caster("Spark"), self.goal).infused, 0)
+
+    def test_comet_needs_fire_and_a_keystone_makes_it(self):
+        build = self.caster("Comet", "Frost Bomb")
+        self.assertEqual(self.engine.measure(build, self.goal).infused, 0)
+        keystone = next(n.id for n in self.data.tree.nodes.values() if n.name == "Elemental Equilibrium")
+        search = Search(self.data, Evaluator([self.engine], self.goal), random.Random(1))
+        self.assertGreater(self.engine.measure(tree.force(search, build, [keystone]), self.goal).infused, 0.1)
+
+    def test_frost_bomb_is_a_main_skill_too(self):
+        self.assertTrue(self.data.skills["Frost Bomb"].shown)
+        self.assertIn("Frost Bomb", self.data.buffs(90, {"Comet"}))
+        self.assertNotIn("Frost Bomb", self.data.buffs(90, {"Frost Bomb"}))
+
+
 if __name__ == "__main__":
     unittest.main()

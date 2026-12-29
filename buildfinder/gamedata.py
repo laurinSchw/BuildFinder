@@ -51,6 +51,7 @@ class Skill:
     in_turn: bool = False                   # ... or how often in a row of uses, like every third strike
     triggers: tuple[str, ...] = ()          # gems like Cast on Critical that can use it, or totems
     charges: bool = False                   # good enough to fill such a gem with energy
+    beside: bool = False                    # a damage skill that also helps others when it is cast beside them
     helper: bool = False                    # a buff that somebody has to use, or that does more than its numbers say
 
 
@@ -265,7 +266,7 @@ class GameData:
 
     def buffs(self, level: int, taken=()) -> list[str]:
         return sorted(n for n, s in self.skills.items()
-                      if s.buff and s.level_req <= level and n not in taken and not s.granted_by)
+                      if (s.buff or s.beside) and s.level_req <= level and n not in taken and not s.granted_by)
 
     def sources(self, build: Build) -> list[str]:
         """Skills a player can use to trigger the main skill of the build."""

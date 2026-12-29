@@ -96,6 +96,8 @@ MONSTERS = {"Summon Spectre": "spectre", "Tamed Companion": "beast"}
 NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
 # Skills somebody uses beside the main skill to make it stronger. What they bring counts
 # only for the time they really work, see PARTIAL in bridge.lua.
+# Damage skills that are also cast beside another one, see "beside" in bridge.lua.
+BESIDE = {"Frost Bomb"}                     # Exposure, and an infusion
 # The explosions of heralds need kills. But the herald is there, and so are its supports.
 HELPERS = {"Barrage", "Pain Offering", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",
            "Herald of Ice", "Herald of Plague", "Herald of Thunder"}
@@ -203,7 +205,7 @@ def _skills(raw) -> dict[str, Skill]:
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
             s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
-            helper=s["name"] in HELPERS,
+            helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
                            for part in range(1, len(m["parts"]) + 1)),
             triggers=TRIGGERS if shown and types.get("Spell") and types.get("Triggerable") and not types.get("Channel")
