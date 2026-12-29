@@ -90,6 +90,7 @@ class Facts:
     problems: tuple[str, ...] = ()         # hard errors seen by the engine
     helpers: tuple[tuple[str, float], ...] = ()    # skills that only work for this share of the time
     charges: tuple[tuple[str, int], ...] = ()      # (Power, 3): what the character has on average
+    minions: float = 0.0                   # how many are out, if they are the main skill
     busy: float = 0.0                      # share of the time that goes into warcries
     extra: dict = field(default_factory=dict)
 

@@ -249,14 +249,16 @@ class WhatTheyDo(Minions):
 
 
 class Data(Minions):
-    def test_minion_skills_are_known_but_not_offered(self):
+    def test_only_minions_that_can_be_counted_are_offered(self):
         skills = self.data.skills
         minions = {n for n, s in skills.items() if s.minion}
         self.assertLessEqual({"Summon Spectre", "Tamed Companion", "Skeletal Sniper", "Raging Spirits", "Wolf Pack"}, minions)
         self.assertFalse(minions & {"Comet", "Pain Offering", "Archmage"})
-        self.assertFalse(any(skills[n].shown for n in minions))
+        shown = {n for n in minions if skills[n].shown}
+        self.assertLessEqual({"Summon Spectre", "Tamed Companion", "Skeletal Sniper", "Wolf Pack"}, shown)
+        self.assertFalse({"Raise Zombie", "Raging Spirits", "Wardbound Minions", "Skeletal Cleric"} & shown)
         self.assertFalse(minions & set(self.data.buffs(90)), "a minion is no aura")
-        self.assertEqual({skills[n].usable for n in minions}, {(1,)})
+        self.assertEqual({skills[n].usable for n in minions - shown}, {(1,)})
 
     def test_supports_for_minions(self):
         fits = self.data.fits

@@ -308,13 +308,28 @@ local function supportConflicts(supports)
 	end
 end
 
+-- What can be a spectre or a companion. Only those that PoB recommends, somebody has
+-- looked at them. Of the 600 others many do things a player cannot use.
+local function monsterData()
+	local monsters = list()
+	for id, monster in pairs(d.spectres) do
+		local flags, parts = monster.extraFlags or {}, list()
+		if flags.recommendedSpectre or flags.recommendedBeast then
+			for _, skill in ipairs(minionSkills(id)) do t_insert(parts, d.skills[skill].name) end
+			t_insert(monsters, { id = id, name = monster.name, parts = parts, spectre = flags.recommendedSpectre and true or false,
+				beast = flags.recommendedBeast and true or false })
+		end
+	end
+	return monsters
+end
+
 function bf_extract()
 	local nodes, classes = treeData()
 	local skills, supports = gemData()
 	local bases, mods, runes, uniques = itemData()
 	supportConflicts(supports)
 	return toJson({ nodes = nodes, classes = classes, skills = skills, supports = supports, bases = bases,
-		mods = mods, runes = runes, uniques = uniques, fits = supportFits(skills), version = launch.versionNumber })
+		mods = mods, runes = runes, uniques = uniques, monsters = monsterData(), fits = supportFits(skills), version = launch.versionNumber })
 end
 
 -- building ------------------------------------------------------------------------
@@ -1115,8 +1130,13 @@ end
 
 -- Some helpers only work for a part of the time, PoB counts them always. PARTIAL gives
 -- the share of the time. false: so little that it is not worth asking.
+local OFFERING = 0.7		-- the boss sometimes destroys the spike, estimated
 local MARK_BUFF = 10		-- seconds, starts when the mark is activated
 local PARTIAL = {
+	["Pain Offering"] = function()		-- needs a skeleton to stand on
+		local gem = leader(build.skillsTab.socketGroupList[1])
+		return gem and gem.name:match("^Skeletal") and OFFERING or 0
+	end,
 	["Sniper's Mark"] = false,			-- helps one critical hit, then somebody has to mark again
 	["Freezing Mark"] = function(f) return m_min(1, MARK_BUFF * f.freezes) end,
 	["Voltaic Mark"] = function(f) return m_min(1, MARK_BUFF * f.electrocutes) end,
@@ -1373,6 +1393,18 @@ local function totemFacts(blend)
 	return result
 end
 
+-- As many minions as the Spirit that is left pays for, if the build does not say how many.
+local function fillSpirit(want)
+	if not want.groups[1] or want.groups[1].count ~= 0 then return end
+	local gem = leadingGem(build.skillsTab.socketGroupList[1])
+	gem.count = 1
+	local env = calculate()
+	local skill = env.player.mainSkill
+	if not skill.skillTypes[SkillType.MultipleReservation] then return end
+	local each, free = tonumber(skill.skillData.SpiritReservedBase) or 0, tonumber(env.player.output.SpiritUnreserved) or 0
+	if each > 0 and free > 0 then gem.count = 1 + math.floor(free / each + 1e-6) end
+end
+
 -- A big weapon in the other hand stays there when the passive that allowed it is
 -- gone. PoB only looks at that when somebody clicks.
 local function handsFit()
@@ -1391,6 +1423,7 @@ end
 function bf_measure(text)
 	local want = assert(loadstring(text))()
 	apply(want)
+	fillSpirit(want)
 	local result = totemFacts(want.blend)
 	if not handsFit() then t_insert(result.problems, "nobody can hold both of these weapons") end
 	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
@@ -1400,6 +1433,7 @@ end
 function bf_save(text)
 	local want = assert(loadstring(text))()
 	local entry = apply(want, true)
+	fillSpirit(want)
 	local spec = entry.spec
 	-- a complete spec, so that PoB shows the same tree after import
 	for id in pairs(want.choices) do spec.hashOverrides[id] = spec.allocNodes[id] end

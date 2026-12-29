@@ -83,12 +83,21 @@ IN_TURN = {
     "Primal Strikes": {"Normal Strikes": 2, "Final Strike": 1},
     "Tempest Flurry": {"Normal Strikes": 2, "Third Strike": 1, "Fourth Strike": 1},
 }
+# Minions whose number is known, see minionCount in bridge.lua, and their parts that work on a boss.
+MINIONS = {
+    "Skeletal Sniper": ("Basic Attack", "Gas Arrow"), "Skeletal Reaver": ("Basic Attack",),
+    "Skeletal Brute": ("Basic Attack", "Bonebreaker"), "Skeletal Frost Mage": ("Ice Shard",),
+    "Skeletal Storm Mage": ("Arc",), "Skeletal Arsonist": ("Fire Bomb",), "Wolf Pack": ("Basic Attack",),
+    "Ravenous Swarm": ("Attack",), "Rhoa Mount": ("Basic Attack",),
+}
+# These take a monster that the player has met. Name of the skill -> kind of monster.
+MONSTERS = {"Summon Spectre": "spectre", "Tamed Companion": "beast"}
 # Does nothing without another skill that prepares it, or Path of Building knows no damage of it.
 NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
 # Skills somebody uses beside the main skill to make it stronger. What they bring counts
 # only for the time they really work, see PARTIAL in bridge.lua.
 # The explosions of heralds need kills. But the herald is there, and so are its supports.
-HELPERS = {"Barrage", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",
+HELPERS = {"Barrage", "Pain Offering", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",
            "Herald of Ice", "Herald of Plague", "Herald of Thunder"}
 
 # Gems that use a spell when the player does something else. Path of Building calculates how
@@ -118,7 +127,7 @@ GRIP = re.compile(r"wield Two-Handed Axes, Maces and Swords in one hand", re.I)
 def _in_order(raw: dict) -> dict:
     """Path of Building's tables come out in a different order every time."""
     keys = {"bases": lambda b: (b["level"], b["id"]), "skills": lambda s: s["id"], "nodes": lambda n: n["id"],
-            "uniques": lambda u: (u["name"], u["base"]), "supports": lambda s: s["name"],
+            "uniques": lambda u: (u["name"], u["base"]), "monsters": lambda m: m["id"], "supports": lambda s: s["name"],
             "runes": lambda r: (r["name"], r["slot"]), "classes": lambda c: c["ascendancy"]}
     return {**raw, "mods": dict(sorted(raw["mods"].items())), "fits": dict(sorted(raw["fits"].items())),
             **{name: sorted(raw[name], key=key) for name, key in keys.items()}}
@@ -149,6 +158,7 @@ def game_data(raw: dict) -> GameData:
         bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
         uniques=_uniques(raw, bases), runes=_runes(raw, bases), classes=classes, starts=starts,
         worlds=worlds, plans=PLANS,
+        monsters={m["id"]: m["name"] for m in raw["monsters"]},
         grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))), rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
         rune_levels={r["name"]: r["level"] for r in raw["runes"]},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
@@ -186,12 +196,15 @@ def _skills(raw) -> dict[str, Skill]:
         aura = bool(s["spirit"] and (types.get("Buff") or types.get("Persistent")) and not s["minion"]
                     and not types.get("Meta") and not types.get("Herald") and not types.get("Triggered"))
         buff = (aura or curse) and not mark or s["name"] in HELPERS
-        shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE) or s["name"] in TOTEMS
+        shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE) \
+            or s["name"] in TOTEMS or s["name"] in MINIONS or s["name"] in MONSTERS
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
             s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS,
+            monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
+                           for part in range(1, len(m["parts"]) + 1)),
             triggers=TRIGGERS if shown and types.get("Spell") and types.get("Triggerable") and not types.get("Channel")
             else BY_TOTEM if shown and types.get("Grenade") else (),
             charges=s["name"] in ALSO_SOURCE or shown and not needs and not any(types.get(t) for t in NO_SOURCE)
@@ -202,6 +215,8 @@ def _skills(raw) -> dict[str, Skill]:
 def _parts(s: dict) -> dict:
     """Which damage parts of a skill count, as fields of ``Skill``."""
     number = {label: i for i, label in reversed([*enumerate(s["parts"], 1)])}
+    if s["name"] in MINIONS:
+        return {"usable": tuple(number[label] for label in MINIONS[s["name"]])}
     blend = TOGETHER.get(s["name"]) or IN_TURN.get(s["name"])
     if blend:
         parts = tuple((number[label], times) for label, times in blend.items())

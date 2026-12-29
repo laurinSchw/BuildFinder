@@ -46,6 +46,7 @@ class Skill:
     text: str = ""
     usable: tuple[int, ...] = (1,)          # parts that really hit in normal use
     minion: bool = False                    # its damage is dealt by minions
+    monsters: tuple[tuple[str, int], ...] = ()  # (monster, part of its damage) for spectres and companions
     blend: tuple[tuple[int, float], ...] = ()   # parts that hit the same enemy, and how often per use
     in_turn: bool = False                   # ... or how often in a row of uses, like every third strike
     triggers: tuple[str, ...] = ()          # gems like Cast on Critical that can use it, or totems
@@ -183,6 +184,7 @@ class GameData:
     classes: dict[str, str]                 # ascendancy -> class
     starts: dict[str, int]                  # class or ascendancy -> start node
     plans: tuple[Plan, ...] = (Plan("free"),)
+    monsters: dict[str, str] = field(default_factory=dict)  # id -> name in the game
     grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
     rules: GearRules = field(default_factory=GearRules)
     anoints: tuple[str, ...] = ()
@@ -202,6 +204,7 @@ class GameData:
     def plans_for(self, skill: str) -> list[Plan]:
         info = self.skills.get(skill) or Skill(skill)
         return [p for p in self.plans if (not p.weapons or p.weapons & info.weapons)
+                and not (info.minion and p.buffs)
                 and (not p.trigger or p.trigger in info.triggers)]
 
     def weapons_for(self, build: Build) -> frozenset[str]:

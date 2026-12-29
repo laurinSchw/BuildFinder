@@ -210,7 +210,9 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     elif build.main.trigger:
         out += [f"A totem uses {build.main.skill} for you. Put {build.main.skill} and its supports into the "
                 f"{build.main.trigger} gem.", ""]
-    out.append(f"- **{build.main.skill}:** {', '.join(build.main.supports) or 'no supports'}")
+    kind = data.monsters.get(build.main.monster, "")
+    many = f" ({facts.minions:.0f} of them)" if facts.minions > 1 else ""
+    out.append(f"- **{build.main.skill}{f' of {kind}' if kind else ''}{many}:** {', '.join(build.main.supports) or 'no supports'}")
     for group in build.buffs:
         extra = f" with {', '.join(group.supports)}" if group.supports else ""
         out.append(f"- {group.skill}{extra}")

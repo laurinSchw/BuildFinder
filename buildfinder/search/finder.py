@@ -103,7 +103,7 @@ class Finder:
         """The bare build of a plan, or None if this class cannot have it."""
         data = self.data
         build = Build(data.classes[ascendancy], ascendancy, self.level,
-                      (Group(self.skill, trigger=plan.trigger),) + tuple(Group(b, role="buff") for b in plan.buffs))
+                      (Group(self.skill, trigger=plan.trigger, count=0 if data.skills[self.skill].minion else 1),) + tuple(Group(b, role="buff") for b in plan.buffs))
         keystones = [n.id for n in data.tree.nodes.values()
                      if n.kind == "keystone" and n.name in plan.keystones]
         if len(keystones) < len(plan.keystones):
@@ -146,10 +146,10 @@ class Finder:
         state = search.state(build)
         skill = self.data.skills[self.skill]
         ideas = []
-        for part in skill.usable:
-            main = build.with_main(replace(build.main, part=part))
+        for kind, part in skill.monsters or [("", part) for part in skill.usable]:
+            main = build.with_main(replace(build.main, part=part, monster=kind))
             for used in [with_source(main, s) for s in self.data.sources(build)] if plan.needs_source else [main]:
-                ideas += [used] + [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
+                ideas += [used] + [] if skill.monsters else [used] + [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
                                    for b in self.data.bases_for("Weapon 1", used)]
         state = search.best(state, ideas)
         if state.score > 0:
@@ -308,7 +308,7 @@ class Finder:
         """Large neighbourhood search. The walk may continue from a slightly weaker
         build, less and less so towards the end; the best one is always kept."""
         search = self._for(arm, effort)
-        moves = Moves(self.data, search, arm.state.build.source is not None)
+        moves = Moves(self.data, search, self.skill, arm.state.build.source is not None)
         begin, current, idle = self.evaluate.measured, arm.state, 0
         while self.evaluate.measured < search.budget and idle < 12 * len(moves.all):
             left = 1 - (self.evaluate.measured - begin) / max(1, effort)
@@ -354,8 +354,9 @@ class _Watched(Search):
 class Moves:
     """The moves of the neighbourhood search and how well each one has paid."""
 
-    def __init__(self, data: GameData, search: Search, triggered: bool = False):
+    def __init__(self, data: GameData, search: Search, skill: str = "", triggered: bool = False):
         self.data, self.rng = data, search.rng
+        self.kinds = data.skills[skill].monsters if skill in data.skills else ()
         self.all = {
             "supports": lambda s, st: supports.optimise(s, st),
             "gear": self.gear,
@@ -377,6 +378,8 @@ class Moves:
         else:
             self.all["supports of buffs"] = supports.for_buffs
             self.all["buff for its support"] = self.buff_for_support
+        if self.kinds:
+            self.all["other monster"] = self.other_monster
         if triggered:
             self.all["supports of the source"] = lambda s, st: supports.for_source(s, st, quick=False)
             self.all["other source"] = self.other_source
@@ -514,6 +517,17 @@ class Moves:
         forced = max(search.states(ideas), key=lambda s: s.score)
         return self._forced(search, forced.build, state, search.data.skills[name].text,
                             skills=frozenset({name}))
+
+    def other_monster(self, search: Search, state: State) -> State:
+        main = state.build.main
+        kinds = search.shortlist("monster", [k for k in self.kinds if k != (main.monster, main.part)], 12, 6)
+        ideas = [state.build.with_main(replace(main, monster=kind, part=part)) for kind, part in kinds]
+        rated = sorted(zip(search.states(ideas), kinds), key=lambda r: -r[0].score)
+        search.remember("monster", [kind for _, kind in rated])
+        best = rated[0][0]
+        if best.score <= 0:
+            return state
+        return best if better(best, state) else self.repair(search, best)
 
     def other_source(self, search: Search, state: State) -> State:
         """Trigger the main skill with something else, and fit the rest to it."""

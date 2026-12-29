@@ -66,7 +66,7 @@ class Parts(Mechanics):
         """Sandblast once stopped the search because its first part deals no damage."""
         silent = []
         for skill in self.data.skills.values():
-            if not skill.shown:
+            if not skill.shown or skill.monsters:
                 continue
             weapons = [Item(self.base(kind)) for kind in sorted(skill.weapons - {"None"})] or [None]
             best = 0
@@ -305,6 +305,60 @@ class Totems(Mechanics):
         code = pobcode.encode(self.engine.save(shot, self.goal))
         again = self.engine.measure_xml(pobcode.decode(code), self.goal, "Explosive Grenade")
         self.assertAlmostEqual(sum(s.dps for s in again.sources), verdict.raw_dps, places=3)
+
+
+class Minions(Mechanics):
+    def summoner(self, skill, *helpers, monster="", part=1, count=0):
+        build = Build("Witch", "Infernalist", 90, (Group(skill, count=count, monster=monster, part=part),
+                                                    *(Group(h, role="buff") for h in helpers)))
+        return build.with_item("Weapon 1", Item(self.base("Sceptre")))
+
+    def test_as_many_as_the_spirit_pays_for(self):
+        alone = self.engine.measure(self.summoner("Skeletal Sniper"), self.goal)
+        self.assertEqual(alone.problems, ())
+        self.assertGreater(alone.minions, 3)
+        self.assertLess(alone.spirit - alone.spirit_used, 30, "one more would fit")
+        beside = self.engine.measure(self.summoner("Skeletal Sniper", "Grim Feast"), self.goal)
+        self.assertLess(beside.minions, alone.minions)
+        self.assertLessEqual(beside.spirit_used, beside.spirit)
+        fixed = self.engine.measure(self.summoner("Skeletal Sniper", count=int(alone.minions)), self.goal)
+        self.assertEqual([round(s.dps, 6) for s in fixed.sources], [round(s.dps, 6) for s in alone.sources])
+
+    def test_the_import_code_says_how_many(self):
+        build = self.summoner("Skeletal Sniper")
+        facts = self.engine.measure(build, self.goal)
+        code = pobcode.encode(self.engine.save(build, self.goal))
+        again = self.engine.measure_xml(pobcode.decode(code), self.goal, "Skeletal Sniper")
+        self.assertEqual(again.minions, facts.minions)
+        self.assertAlmostEqual(sum(s.dps for s in again.sources), sum(s.dps for s in facts.sources), places=3)
+
+    def test_every_offered_minion_deals_damage(self):
+        for name, skill in self.data.skills.items():
+            if skill.minion and skill.shown and name != "Unearth" and not skill.monsters:
+                for part in skill.usable:
+                    with self.subTest(name, part=part):
+                        self.assertGreater(self.judge(self.summoner(name, part=part)).dps, 0)
+
+    def test_spectres_and_companions_have_a_monster(self):
+        for name in ("Summon Spectre", "Tamed Companion"):
+            kinds = self.data.skills[name].monsters
+            self.assertGreater(len({kind for kind, _ in kinds}), 25, name)
+            best = max(self.judge(self.summoner(name, monster=kind, part=part)).dps for kind, part in kinds[::6])
+            self.assertGreater(best, 0, name)
+            self.assertTrue(all(self.data.monsters[kind] for kind, _ in kinds))
+
+    def test_an_offering_needs_a_skeleton(self):
+        share = lambda skill, **more: self.engine.measure(self.summoner(skill, "Pain Offering", **more), self.goal).helpers
+        self.assertEqual(share("Skeletal Sniper"), (("Pain Offering", 0.7),))
+        self.assertEqual(share("Wolf Pack"), (("Pain Offering", 0),))
+
+    def test_the_search_starts_with_a_monster(self):
+        finder = Finder(self.data, Evaluator([self.engine], self.goal), "Tamed Companion", 90, ascendancies=["Infernalist"])
+        build, _ = finder.start("Infernalist", self.data.plans_for("Tamed Companion")[0])
+        armed = finder._armed(finder.search, build)
+        self.assertGreater(armed.score, 0)
+        self.assertIn(armed.build.main.monster, self.data.monsters)
+        self.assertEqual([p for p in check(self.data, armed.build, self.goal) if "choice" not in p], [])
 
 
 if __name__ == "__main__":

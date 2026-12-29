@@ -33,7 +33,7 @@ class Group:
                                 # | kept (the player's own, never changed or dropped)
     level: int = 20
     quality: int = 20
-    count: int = 1              # how many of a reserved minion are out
+    count: int = 1              # how many of a reserved minion are out, 0 = as many as the Spirit pays for
     monster: str = ""           # spectre or companion type
     part: int = 1               # damage part of the skill that is counted
     exact: bool = False         # level and quality are what the player has, even above the usual limit
