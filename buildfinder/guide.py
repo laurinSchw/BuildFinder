@@ -207,6 +207,9 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     if build.source:
         out += [f"You use {build.source.skill} all the time. That fills {build.main.trigger} with energy, which then "
                 f"uses {build.main.skill}. Put {build.main.skill} and its supports into the {build.main.trigger} gem.", ""]
+    elif build.main.trigger:
+        out += [f"A totem uses {build.main.skill} for you. Put {build.main.skill} and its supports into the "
+                f"{build.main.trigger} gem.", ""]
     out.append(f"- **{build.main.skill}:** {', '.join(build.main.supports) or 'no supports'}")
     for group in build.buffs:
         extra = f" with {', '.join(group.supports)}" if group.supports else ""

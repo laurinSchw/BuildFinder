@@ -264,16 +264,23 @@ local function supportFits(skills)
 	for _, skill in ipairs(skills) do
 		local gem = skillByName[skill.name]
 		local names = list()
+		local function fitsTo(support, effect)
+			local instance = { level = 20, quality = 0, enabled = true, gemData = gem, skillId = effect.id }
+			local active = { activeEffect = { grantedEffect = effect, gemData = gem, srcInstance = instance },
+				skillTypes = copyTable(effect.skillTypes), minionSkillTypes = effect.minionSkillTypes }
+			active.actor = { enemy = { player = false } }
+			active.actor.enemy.player = active.actor
+			local ok, fit = pcall(calcLib.canGrantedEffectSupportActiveSkill, support, active)
+			return ok and fit
+		end
+		-- the gem of a totem also has the skill that the totem uses
+		local more = gem.grantedEffect.skillTypes[SkillType.SummonsTotem] and gem.additionalGrantedEffects or {}
 		for id, other in pairs(d.gems) do
 			local support = other.grantedEffect
 			if support.support and not support.hidden then
-				local instance = { level = 20, quality = 0, enabled = true, gemData = gem, skillId = gem.grantedEffectId }
-				local active = { activeEffect = { grantedEffect = gem.grantedEffect, gemData = gem, srcInstance = instance },
-					skillTypes = copyTable(gem.grantedEffect.skillTypes), minionSkillTypes = gem.grantedEffect.minionSkillTypes }
-				active.actor = { enemy = { player = false } }
-				active.actor.enemy.player = active.actor
-				local ok, fit = pcall(calcLib.canGrantedEffectSupportActiveSkill, support, active)
-				if ok and fit then t_insert(names, other.name) end
+				local fit = fitsTo(support, gem.grantedEffect)
+				for _, effect in ipairs(more) do fit = fit or not effect.support and fitsTo(support, effect) end
+				if fit then t_insert(names, other.name) end
 			end
 		end
 		table.sort(names)
@@ -755,6 +762,10 @@ local function apply(want, everything)
 				enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0, statSet = {}, statSetCalcs = {} })
 		end
 		local made = { label = "", enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
+		local types = gem.grantedEffect.skillTypes
+		if types[SkillType.SummonsTotem] and not types[SkillType.Meta] then
+			made.mainActiveSkill, made.mainActiveSkillCalcs = 2, 2		-- what the totem does, not raising it
+		end
 		if group.trigger then
 			-- the gem that triggers the skill comes first and is a skill of its own
 			local meta = skillByName[group.trigger]
@@ -1334,6 +1345,34 @@ local function blendedFacts(blend)
 	return first
 end
 
+-- The main skill is used by totems. PoB calculates what one of them does and never asks
+-- how long it stands, so count those that a player can keep up, and what raising them costs.
+local function totemFacts(blend)
+	local result = blendedFacts(blend)
+	local group = build.skillsTab.socketGroupList[1]
+	local totem
+	for _, gem in ipairs(group.gemList) do
+		local effect = gem.gemData and gem.gemData.grantedEffect
+		if effect and not effect.support and gem.enabled and effect.skillTypes[SkillType.SummonsTotem] then totem = effect end
+	end
+	if not totem or (group.mainActiveSkill or 1) == 1 then return result end
+	local env, chosen = lastEnv, group.mainActiveSkill
+	group.mainActiveSkill = 1
+	local raising = calculate().player.output
+	group.mainActiveSkill, lastEnv = chosen, env
+	local limit, place = tonumber(raising.ActiveTotemLimit) or 0, tonumber(raising.TotemPlacementTime) or 1
+	local lasts = tonumber(raising.TotemDuration) or tonumber(raising.Duration) or 0
+	local count = m_min(limit, lasts / place)
+	result.totems = { count = count, limit = limit, lasts = lasts, place = place, name = totem.name }
+	for _, source in ipairs(result.sources) do
+		if source.hits then source.hits = source.hits * count
+		elseif source.kind ~= "dot" then source.dps = source.dps * count end
+	end
+	result.manaCost = lasts > 0 and (tonumber(raising.ManaCost) or 0) * count / lasts or 0
+	result.lifeCost = lasts > 0 and (tonumber(raising.LifeCost) or 0) * count / lasts or 0
+	return result
+end
+
 -- A big weapon in the other hand stays there when the passive that allowed it is
 -- gone. PoB only looks at that when somebody clicks.
 local function handsFit()
@@ -1352,7 +1391,7 @@ end
 function bf_measure(text)
 	local want = assert(loadstring(text))()
 	apply(want)
-	local result = blendedFacts(want.blend)
+	local result = totemFacts(want.blend)
 	if not handsFit() then t_insert(result.problems, "nobody can hold both of these weapons") end
 	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
 	return toJson(result)
@@ -1489,7 +1528,7 @@ function bf_measure_xml(text, how)
 			if key == "" and entry.main or entry.key == key then main = main or entry end
 		end
 		if main then useAsMain(groups, main, enemy) else setGoal({ enemy = enemy }, build.characterLevel, false) end
-		return toJson(blendedFacts(blend))
+		return toJson(totemFacts(blend))
 	end)
 	forget()
 	if not ok then error(result, 0) end

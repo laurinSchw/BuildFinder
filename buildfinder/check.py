@@ -137,7 +137,7 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
             old = next((g for g in theirs if g.skill == group.skill), None)
             yield from _group(data, build.level, goal, group, old, bought)
     sources = [g.skill for g in build.groups if g.role == "source"]
-    if len(sources) != bool(build.main.trigger) or any(not data.skills[s].charges for s in sources):
+    if len(sources) != build.main.trigger.startswith(("Cast on", "Elemental Invocation")) or any(not data.skills[s].charges for s in sources):
         yield "nobody knows what triggers the main skill"
     lineage, twice = (Counter(s for g in groups for s in g.supports if s in data.supports and data.supports[s].lineage)
                       for groups in (build.groups, theirs))

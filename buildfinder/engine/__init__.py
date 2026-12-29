@@ -23,7 +23,7 @@ from ..files import patient, swap_in
 from ..gamedata import GameData
 from ..model import Build, Goal
 from ..realism import Facts, Source
-from .game import CAMPAIGN, game_data
+from .game import BY_TOTEM, CAMPAIGN, game_data
 from . import view
 from .text import blend_table, build_table
 
@@ -220,7 +220,10 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     mana, life, trigger = raw["manaCost"], raw["lifeCost"], raw.get("trigger")
     if trigger:                                 # somebody uses another skill all the time and pays for it
         mana, life = mana + trigger["mana"], life + trigger["life"]
-    if build.main.trigger and not (trigger and trigger["works"] and trigger["used"] == build.main.skill):
+    if build.main.trigger in BY_TOTEM:
+        if not (raw.get("totems") or {}).get("count"):
+            problems.append(f"{build.main.trigger} does not use {build.main.skill}")
+    elif build.main.trigger and not (trigger and trigger["works"] and trigger["used"] == build.main.skill):
         problems.append(f"{build.main.trigger} does not trigger {build.main.skill}")
     if trigger and not trigger["works"]:
         sources = [replace(s, needs=(*s.needs, "no_trigger")) for s in sources]

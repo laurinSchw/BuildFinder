@@ -233,7 +233,7 @@ class Triggers(Mechanics):
         finder = Finder(self.data, Evaluator([self.engine], self.goal), "Comet", 90, ascendancies=["Stormweaver"])
         plan = next(p for p in self.data.plans_for("Comet") if p.trigger == "Cast on Critical")
         build, _ = finder.start("Stormweaver", plan)
-        armed = finder._armed(finder.search, build)
+        armed = finder._armed(finder.search, build, plan)
         self.assertGreater(armed.score, 0)
         self.assertTrue(self.data.skills[armed.build.source.skill].charges)
         self.assertFalse([p for p in check(self.data, armed.build, self.goal) if "choice" not in p])
@@ -274,6 +274,37 @@ class Charges(Mechanics):
     def test_heralds_are_offered(self):
         self.assertIn("Herald of Thunder", self.data.buffs(90))
         self.assertIn("Infernal Cry", self.data.buffs(90))
+
+
+class Totems(Mechanics):
+    def test_the_damage_is_that_of_the_totem(self):
+        for skill in ("Shockwave Totem", "Siege Ballista", "Artillery Ballista", "Dark Effigy"):
+            self.assertTrue(self.data.skills[skill].shown, skill)
+            facts = self.engine.measure(self.user(skill), self.goal)
+            totems = facts.extra["totems"]
+            self.assertEqual((totems["name"], totems["count"]), (skill, 1))
+            self.assertGreater(sum(s.dps for s in facts.sources), 0, skill)
+            self.assertLess(facts.mana_cost, 15, "somebody raises it every few seconds, not all the time")
+            self.assertEqual(facts.problems, ())
+
+    def test_supports_reach_what_the_totem_does(self):
+        self.assertIn("Elemental Focus", self.data.fits["Siege Ballista"] + self.data.fits["Fireball"])
+        self.assertIn("Concentrated Area", self.data.fits["Shockwave Totem"])
+        plain, wide = self.user("Shockwave Totem"), self.user("Shockwave Totem", supports=["Concentrated Area"])
+        self.assertGreater(self.judge(wide).dps, 1.1 * self.judge(plain).dps)
+
+    def test_a_cannon_uses_grenades(self):
+        build = self.user("Explosive Grenade")
+        shot = replace(build, groups=(replace(build.main, trigger="Mortar Cannon"),))
+        self.assertIn("used by Mortar Cannon", [p.name for p in self.data.plans_for("Explosive Grenade")])
+        self.assertNotIn("used by Mortar Cannon", [p.name for p in self.data.plans_for("Rapid Shot")])
+        verdict = self.judge(shot)
+        self.assertEqual(verdict.problems, ())
+        self.assertGreater(verdict.dps, 1.05 * self.judge(build).dps, "a cannon has a shorter cooldown")
+        self.assertEqual([p for p in check(self.data, shot) if "trigger" in p], [])
+        code = pobcode.encode(self.engine.save(shot, self.goal))
+        again = self.engine.measure_xml(pobcode.decode(code), self.goal, "Explosive Grenade")
+        self.assertAlmostEqual(sum(s.dps for s in again.sources), verdict.raw_dps, places=3)
 
 
 if __name__ == "__main__":

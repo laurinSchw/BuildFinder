@@ -131,7 +131,7 @@ class Finder:
             return
         build, locks = made
         search = self.search.with_locks(locks)
-        state = self._armed(search, build)
+        state = self._armed(search, build, plan)
         if state.score <= 0:
             return
         state = supports.for_source(search, supports.optimise(search, state, quick=bool(plan.trigger)))
@@ -141,14 +141,14 @@ class Finder:
         self.templates[plan.name] = state.build
         self.promise[plan.name] = state.score
 
-    def _armed(self, search: Search, build: Build) -> State:
+    def _armed(self, search: Search, build: Build, plan: Plan = Plan("free")) -> State:
         """A weapon the skill can be used with, or the skill does nothing at all."""
         state = search.state(build)
         skill = self.data.skills[self.skill]
         ideas = []
         for part in skill.usable:
             main = build.with_main(replace(build.main, part=part))
-            for used in [with_source(main, s) for s in self.data.sources(build)] if main.main.trigger else [main]:
+            for used in [with_source(main, s) for s in self.data.sources(build)] if plan.needs_source else [main]:
                 ideas += [used] + [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
                                    for b in self.data.bases_for("Weapon 1", used)]
         state = search.best(state, ideas)

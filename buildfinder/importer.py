@@ -112,7 +112,8 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
     result, off, empty, unsure = [_group(data, main, "main")], 0, 0, set()
     if main["granted"]:
         notes.append(f"{main_name} comes with an item or a passive. The skill and its supports stay as they are.")
-    buffs = set(data.buffs(found["level"]))
+    # Heralds, marks and the like also help outside of a boss fight. Nobody shall lose them.
+    buffs = {n for n in data.buffs(found["level"]) if not data.skills[n].helper}
     for g in found["groups"]:
         if g is main or (g["granted"] and not g["changed"]):
             continue                          # Path of Building adds what items and passives grant by itself

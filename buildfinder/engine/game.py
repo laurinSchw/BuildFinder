@@ -94,6 +94,10 @@ HELPERS = {"Barrage", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald o
 # Gems that use a spell when the player does something else. Path of Building calculates how
 # often. Cast on Dodge is not here, it would count as if somebody rolled all the time.
 TRIGGERS = ("Cast on Critical", "Cast on Elemental Ailment", "Elemental Invocation")
+# The same with a totem that uses the skill. Spell Totem and Ancestral Warrior Totem need three
+# charges for every totem, and the search cannot build something yet that makes so many.
+BY_TOTEM = ("Mortar Cannon",)
+TOTEMS = {"Shockwave Totem", "Siege Ballista", "Artillery Ballista", "Dark Effigy"}
 # What the player uses meanwhile. Path of Building has to know how often it really hits, so
 # nothing that rains, waits, has to be earned or needs an enemy in a special state.
 NO_SOURCE = {"Duration", "Trapped", "Grenade", "Channel", "Triggered", "Cooldown"}
@@ -106,6 +110,7 @@ PLANS = (
     Plan("chaos inoculation", ("Chaos Inoculation",)),
     Plan("two big weapons", ("Giant's Blood",), weapons=GRIPPED),
     *(Plan(f"triggered by {gem}", trigger=gem) for gem in TRIGGERS),
+    *(Plan(f"used by {gem}", trigger=gem) for gem in BY_TOTEM),
 )
 GRIP = re.compile(r"wield Two-Handed Axes, Maces and Swords in one hand", re.I)
 
@@ -181,12 +186,14 @@ def _skills(raw) -> dict[str, Skill]:
         aura = bool(s["spirit"] and (types.get("Buff") or types.get("Persistent")) and not s["minion"]
                     and not types.get("Meta") and not types.get("Herald") and not types.get("Triggered"))
         buff = (aura or curse) and not mark or s["name"] in HELPERS
-        shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE)
+        shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE) or s["name"] in TOTEMS
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
             s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
-            triggers=TRIGGERS if shown and types.get("Spell") and types.get("Triggerable") and not types.get("Channel") else (),
+            helper=s["name"] in HELPERS,
+            triggers=TRIGGERS if shown and types.get("Spell") and types.get("Triggerable") and not types.get("Channel")
+            else BY_TOTEM if shown and types.get("Grenade") else (),
             charges=s["name"] in ALSO_SOURCE or shown and not needs and not any(types.get(t) for t in NO_SOURCE)
             and s["name"] not in NEVER_SOURCE and s["name"] not in OTHER_PARTS | TOGETHER | IN_TURN)
     return result

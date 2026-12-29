@@ -25,6 +25,7 @@ class Budget:
 BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(100.0, 3),
            "none": Budget(10.0, 2)}         # none = no uniques
 GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
+NEED_A_SOURCE = ("Cast on", "Elemental Invocation")     # gems that do something when another skill does something
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
 
@@ -47,8 +48,9 @@ class Skill:
     minion: bool = False                    # its damage is dealt by minions
     blend: tuple[tuple[int, float], ...] = ()   # parts that hit the same enemy, and how often per use
     in_turn: bool = False                   # ... or how often in a row of uses, like every third strike
-    triggers: tuple[str, ...] = ()          # gems like Cast on Critical that can use it
+    triggers: tuple[str, ...] = ()          # gems like Cast on Critical that can use it, or totems
     charges: bool = False                   # good enough to fill such a gem with energy
+    helper: bool = False                    # a buff that somebody has to use, or that does more than its numbers say
 
 
 @dataclass(frozen=True)
@@ -159,7 +161,12 @@ class Plan:
     buffs: tuple[str, ...] = ()
     mods: tuple[str, ...] = ()              # mod groups every fitting item starts with
     weapons: frozenset[str] = frozenset()   # only for skills that work with one of these, empty = all
-    trigger: str = ""                       # gem that uses the skill, the player uses another one
+    trigger: str = ""                       # gem that uses the skill, see needs_source
+
+    @property
+    def needs_source(self) -> bool:
+        """The player has to use another skill all the time to make it work."""
+        return self.trigger.startswith(NEED_A_SOURCE)
 
 
 @dataclass
