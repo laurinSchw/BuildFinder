@@ -89,6 +89,8 @@ class Facts:
     missing_attributes: float = 0.0
     problems: tuple[str, ...] = ()         # hard errors seen by the engine
     helpers: tuple[tuple[str, float], ...] = ()    # skills that only work for this share of the time
+    charges: tuple[tuple[str, int], ...] = ()      # (Power, 3): what the character has on average
+    busy: float = 0.0                      # share of the time that goes into warcries
     extra: dict = field(default_factory=dict)
 
 
@@ -273,6 +275,10 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
     # Already part of the numbers, but a player should know it.
     corrections += [Correction("helper", name, share, "works that share of the time")
                     for name, share in facts.helpers if share < 0.995]
+
+    if facts.busy:
+        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into the warcry"))
+        total *= 1 - facts.busy
 
     share, why = sustain(facts)
     if share < 1:

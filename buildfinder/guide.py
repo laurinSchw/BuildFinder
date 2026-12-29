@@ -194,7 +194,8 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     out += [f"| Effective HP | {short(verdict.ehp)} |",
             f"| Life / energy shield / mana | {facts.life:.0f} / {facts.energy_shield:.0f} / {facts.mana:.0f} |",
             f"| Resistances (fire / cold / lightning / chaos) | {resistances(facts)} |",
-            f"| Spirit used | {facts.spirit_used:.0f} of {facts.spirit:.0f} |", ""]
+            f"| Spirit used | {facts.spirit_used:.0f} of {facts.spirit:.0f} |",
+            *([f"| Charges on average | {', '.join(f'{count} {kind}' for kind, count in facts.charges)} |"] if facts.charges else []), ""]
     corrections = [c for c in verdict.corrections if c.factor < 0.995]
     if corrections:
         out += ["## What we corrected", "",

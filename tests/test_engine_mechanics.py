@@ -239,5 +239,42 @@ class Triggers(Mechanics):
         self.assertFalse([p for p in check(self.data, armed.build, self.goal) if "choice" not in p])
 
 
+class Charges(Mechanics):
+    def critic(self, *items, skill="Lightning Arrow", helpers=()):
+        build = self.user(skill, *helpers, ascendancy="Deadeye").with_item("Weapon 1", Item(self.base("Bow")))
+        for slot, name in items:
+            build = build.with_item(slot, Item(self.data.uniques[name].base, "UNIQUE", name))
+        return build
+
+    def test_nobody_has_charges_for_nothing(self):
+        self.assertEqual(self.engine.measure(self.critic(), self.goal).charges, ())
+        self.assertEqual(self.engine.measure(self.critic(helpers=["Combat Frenzy"]), self.goal).charges, (),
+                         "a weak character never freezes a boss")
+
+    def test_charges_come_as_often_as_critical_hits(self):
+        """25 % per critical hit, each lasts for 15 seconds."""
+        build = replace(self.critic().with_item("Weapon 1", Item(self.base("Crossbow"))), groups=(Group("Rapid Shot"),))
+        worn = replace(build, items=(*build.items, *self.critic(("Body Armour", "Voll's Protector")).items[:1]))
+        facts = self.engine.measure(worn, self.goal)
+        crits = facts.extra["speed"] * facts.extra["hitChance"] / 100 * facts.extra["crit"] / 100
+        self.assertEqual(self.engine.measure(build, self.goal).charges, ())
+        self.assertGreater(crits, 0)
+        self.assertEqual(dict(facts.charges).get("Power", 0), min(3, int(crits * 0.25 * 15)))
+        self.assertEqual(self.engine.measure(worn, self.goal).charges, facts.charges)
+
+    def test_a_shout_costs_time(self):
+        plain, shouting = self.user("Perfect Strike"), self.user("Perfect Strike", "Infernal Cry")
+        before, after = self.engine.measure(plain, self.goal), self.engine.measure(shouting, self.goal)
+        self.assertEqual(before.busy, 0)
+        self.assertGreater(after.busy, 0.03)
+        verdict = judge(after, self.goal)
+        self.assertGreater(verdict.raw_dps, judge(before, self.goal).raw_dps)
+        self.assertIn("busy", [c.rule for c in verdict.corrections])
+
+    def test_heralds_are_offered(self):
+        self.assertIn("Herald of Thunder", self.data.buffs(90))
+        self.assertIn("Infernal Cry", self.data.buffs(90))
+
+
 if __name__ == "__main__":
     unittest.main()

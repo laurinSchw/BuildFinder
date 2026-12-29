@@ -1013,6 +1013,8 @@ local function facts(env)
 		freezes = eventRate(o, "Freeze", hitsPerSecond(o)), electrocutes = eventRate(o, "Electrocute", hitsPerSecond(o)),
 		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower,
 		trigger = trigger,
+		-- a warcry takes time in which nobody hits
+		busy = o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0,
 	}
 end
 
@@ -1038,10 +1040,15 @@ local function prepareMinions(env)
 	end
 end
 
+local charges = {}		-- kind -> how many the character has on average
 local function calculate(conditions)
 	wipeGlobalCache()
 	build.outputRevision = (build.outputRevision or 0) + 1
 	local env = calcs.initEnv(build, "CALCULATOR", conditions and { conditions = conditions } or nil)
+	for kind, count in pairs(charges) do
+		env.modDB:NewMod("Condition:Use" .. kind .. "Charges", "FLAG", true, "Finder")
+		env.modDB:NewMod(kind .. "Charges", "OVERRIDE", count, "Finder")
+	end
 	if env.player.mainSkill.minion then prepareMinions(env) end
 	calcs.perform(env)
 	return env
@@ -1131,6 +1138,122 @@ local function mix(one, other, share)
 	return mixed
 end
 
+-- Charges. PoB only knows "yes" or "no". What gives them is written in words, and only
+-- what works against a boss who stays alive counts.
+local CHARGES = { "Power", "Frenzy", "Endurance" }
+local WAYS = {		-- pattern, what has to happen
+	{ "^(%d+)%% chance to gain an? (%a+) charge on critical hit", "crit" },
+	{ "^(%d+)%% chance to gain an? (%a+) charge on hit$", "hit" },
+	{ "^(%d+)%% chance to gain an? (%a+) charge when you stun", "stun" },
+	{ "^(%d+)%% chance when you gain an? (%a+) charge to gain an additional", "more" },
+}
+local function chargeWays(line, found)
+	line = line:lower()
+	if not line:find("charge", 1, true) then return end
+	for _, way in ipairs(WAYS) do
+		local chance, kind = line:match(way[1])
+		if chance then t_insert(found, { event = way[2], kind = kind, chance = tonumber(chance) / 100 }) end
+	end
+	local kind = line:match("^gain an? (%a+) charge when you heavy stun")
+	if kind then t_insert(found, { event = "stun", kind = kind, chance = 1 }) end
+	kind = line:match("consumes? an? (%a+) charges? if") or line:match("consumes? all y?o?u?r? ?(%a+) charges")
+		or line:match("consumes? an? (%a+) charges if able")
+	if kind then t_insert(found, { event = "spend", kind = kind }) end
+	if line == "gain power charges instead of frenzy charges" then t_insert(found, { event = "resonance" }) end
+end
+
+local nodeWays, itemWays = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local function allChargeWays(env)
+	local all = {}
+	local function add(cache, key, read)
+		local ways = cache[key]
+		if not ways then
+			ways = {}
+			read(ways)
+			cache[key] = ways
+		end
+		for _, way in ipairs(ways) do t_insert(all, way) end
+	end
+	for _, node in pairs(env.allocNodes) do
+		add(nodeWays, node, function(ways) for _, line in ipairs(node.sd or {}) do chargeWays(line, ways) end end)
+	end
+	for _, item in pairs(env.player.itemList) do
+		add(itemWays, item, function(ways)
+			for _, group in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
+				for _, line in ipairs(group or {}) do
+					if item:CheckModLineVariant(line) then
+						chargeWays(line.range and itemLib.applyRange(line.line, line.range) or line.line, ways)
+					end
+				end
+			end
+		end)
+	end
+	return all
+end
+
+-- Skills and supports in use that spend charges of a kind never let them pile up.
+local function spends(kind)
+	kind = kind:lower() .. " charge"
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(group.enabled and group.gemList or {}) do
+			local effect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+			local text = (effect and effect.description or ""):lower()
+			for sentence in text:gmatch("[^%.]+") do
+				if (sentence:find("consum") or sentence:find("expend")) and sentence:find(kind, 1, true) then
+					return effect.name
+				end
+			end
+		end
+	end
+end
+
+local function averageCharges(env, f)
+	local o, rates, more, spent, resonance = env.player.output, {}, {}, {}, false
+	local hits = hitsPerSecond(o)
+	local events = { hit = hits, crit = hits * f.crit / 100, stun = f.stuns }
+	local function gain(kind, rate) rates[kind] = (rates[kind] or 0) + rate end
+	for _, way in ipairs(allChargeWays(env)) do
+		if way.event == "resonance" then resonance = true
+		elseif way.event == "spend" then spent[way.kind] = true
+		elseif way.event == "more" then more[way.kind] = (more[way.kind] or 0) + way.chance
+		else gain(way.kind, events[way.event] * way.chance) end
+	end
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		local gem = group.enabled and leader(group)
+		if gem and gem.name == "Combat Frenzy" then
+			local wait = env.modDB:Sum("BASE", nil, "CombatFrenzyCooldown")
+			gain("frenzy", m_min(f.freezes + f.electrocutes, 1 / m_max(wait, 1)))
+		end
+	end
+	if env.player.mainSkill.activeEffect.grantedEffect.name == "Boneshatter" then gain("endurance", f.stuns) end
+	if resonance then
+		rates.power, rates.frenzy, rates.endurance = rates.frenzy, rates.endurance, rates.power
+	end
+	local found
+	for _, kind in ipairs(CHARGES) do
+		local rate = (rates[kind:lower()] or 0) * (1 + (more[kind:lower()] or 0))
+		local lasts = tonumber(o[kind .. "ChargesDuration"]) or 15
+		local spender = rate > 0 and (spent[kind:lower()] and "a passive or item" or spends(kind))
+		if spender == "Barrage" then lasts = 3 elseif spender then lasts = 0 end		-- each volley takes all of them
+		local count = m_min(math.floor(rate * lasts + 1e-6), tonumber(o[kind .. "ChargesMax"]) or 0)
+		if count > 0 then found = found or {}; found[kind] = count end
+	end
+	return found
+end
+
+local function withCharges()
+	charges = {}
+	local result = cautiousFacts()
+	local found = averageCharges(lastEnv, result)
+	if found then
+		charges = found
+		result = cautiousFacts()
+		charges = {}
+	end
+	result.charges = found or {}
+	return result
+end
+
 local function realFacts()
 	local groups, partial = build.skillsTab.socketGroupList, {}
 	for i, group in ipairs(groups) do
@@ -1139,13 +1262,13 @@ local function realFacts()
 		if rule == false then group.enabled = false; t_insert(partial, { group = group })
 		elseif rule then t_insert(partial, { group = group, rule = rule, name = gem.name }) end
 	end
-	local result = cautiousFacts()
+	local result = withCharges()
 	local env, used = lastEnv, list()
 	for _, helper in ipairs(partial) do
 		local share = helper.rule and helper.rule(result) or 0
 		if helper.rule and share < 1 then
 			helper.group.enabled = false
-			result = mix(result, cautiousFacts(), share)
+			result = mix(result, withCharges(), share)
 			helper.group.enabled = true
 		end
 		if helper.rule then t_insert(used, { name = helper.name, share = share }) end

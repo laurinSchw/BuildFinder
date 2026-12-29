@@ -232,7 +232,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         curses=max(raw["curses"], raw["marks"] - raw["markLimit"] + raw["curseLimit"]),
         curse_limit=raw["curseLimit"], resists=tuple(raw["resists"]), chaos_resist=raw["chaosResist"],
         chaos_immune=raw["chaosImmune"], missing_attributes=raw["missingAttributes"],
-        problems=tuple(problems), helpers=helpers, extra=raw)
+        problems=tuple(problems), helpers=helpers,
+        busy=raw["busy"], charges=tuple(sorted((raw["charges"] or {}).items())), extra=raw)
 
 
 class Engine:

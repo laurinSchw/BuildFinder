@@ -87,7 +87,9 @@ IN_TURN = {
 NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
 # Skills somebody uses beside the main skill to make it stronger. What they bring counts
 # only for the time they really work, see PARTIAL in bridge.lua.
-HELPERS = {"Barrage", "Freezing Mark", "Voltaic Mark"}
+# The explosions of heralds need kills. But the herald is there, and so are its supports.
+HELPERS = {"Barrage", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",
+           "Herald of Ice", "Herald of Plague", "Herald of Thunder"}
 
 # Gems that use a spell when the player does something else. Path of Building calculates how
 # often. Cast on Dodge is not here, it would count as if somebody rolled all the time.
