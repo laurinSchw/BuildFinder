@@ -86,9 +86,12 @@ local function nodeFacts(id, node)
 	elseif node.type == "Socket" then kind = "socket"
 	elseif node.type == "Notable" then kind = "notable"
 	elseif node.isAttribute then kind = "attribute" end
-	local options = list()
+	local options, labels = list(), list()
 	if node.isMultipleChoiceVariant then
-		for _, option in ipairs(node.options) do t_insert(options, tostring(option.effectId)) end
+		for _, option in ipairs(node.options) do
+			t_insert(options, tostring(option.effectId))
+			t_insert(labels, (option.dn or "") .. ": " .. table.concat(option.sd or {}, ", "))
+		end
 	end
 	local parent = 0
 	if node.isMultipleChoiceOption then
@@ -102,7 +105,7 @@ local function nodeFacts(id, node)
 	for _, line in ipairs(node.sd or {}) do t_insert(stats, line) end
 	return {
 		id = id, name = node.dn or node.name or "", kind = kind, links = links, stats = stats,
-		ascendancy = node.ascendancyName or "", options = options, parent = parent,
+		ascendancy = node.ascendancyName or "", options = options, labels = labels, parent = parent,
 		free = (node.isFreeAllocate or node.isMultipleChoiceOption) and true or false,
 		anoint = recipe(node),
 		-- passives that only open under conditions the search does not know
@@ -826,19 +829,19 @@ local function apply(want, everything)
 end
 
 -- measuring ------------------------------------------------------------------------
--- What the best mana flask of a level gives back per second while it works.
-local manaFlasks
-local function flaskMana(level)
-	if not manaFlasks then
-		manaFlasks = {}
+-- What the best flask of a level gives back per second while it works. kind: life or mana
+local flasks = {}
+local function flaskRate(kind, level)
+	if not flasks[kind] then
+		flasks[kind] = {}
 		for id, base in pairs(d.itemBases) do
-			if base.type == "Flask" and base.subType == "Mana" and base.flask and base.flask.mana and not id:find("Unique") then
-				t_insert(manaFlasks, { level = base.req and base.req.level or 0, rate = base.flask.mana / base.flask.duration })
+			if base.type == "Flask" and base.flask and base.flask[kind] and not id:find("Unique") then
+				t_insert(flasks[kind], { level = base.req and base.req.level or 0, rate = base.flask[kind] / base.flask.duration })
 			end
 		end
 	end
 	local best = 0
-	for _, flask in ipairs(manaFlasks) do if flask.level <= level then best = m_max(best, flask.rate) end end
+	for _, flask in ipairs(flasks[kind]) do if flask.level <= level then best = m_max(best, flask.rate) end end
 	return best
 end
 
@@ -1023,8 +1026,9 @@ local function facts(env)
 		sources = sources, ehp = n("TotalEHP"), maxHits = hits, life = n("Life"), mana = n("Mana"), energyShield = n("EnergyShield"),
 		manaCost = n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana"),
 		manaGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
-		flaskMana = flaskMana(build.characterLevel),
+		flaskMana = flaskRate("mana", build.characterLevel),
 		lifeCost = n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life"),
+		flaskLife = flaskRate("life", build.characterLevel),
 		lifeGain = n("LifeRegenRecovery") + n("LifeLeechGainRate") + n("LifeOnHitRate"),
 		spirit = n("Spirit"), spiritUsed = n("Spirit") - (tonumber(o.SpiritUnreserved) or n("Spirit")),
 		curses = curses, curseLimit = o.EnemyCurseLimit or 1, marks = marks, markLimit = o.EnemyMarkLimit or 1,

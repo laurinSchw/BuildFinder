@@ -23,6 +23,12 @@
 | Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |
 | Effektives Leben über 40.000 | bringt kaum noch Punkte | Sonst sammelt die Suche Ausweichen statt Schaden |
 | Effektives Leben | höchstens 6-mal der mittlere überlebte Treffer | Fängt den alten Fehler mit 372.000 EHP ab |
+| Barrage | wiederholt einen Schuss pro Abklingzeit | Path of Building verdoppelt jeden Schuss. Bei hohem Angriffstempo lohnt sich Barrage ohne Frenzy Charges nicht |
+| Freezing Mark und Voltaic Mark | 10 Sekunden nach jedem Einfrieren oder Lähmen durch den Hauptskill | Etwas zu streng, wenn ein zweiter Skill den Boss lähmt |
+| Perfektes Timing (Perfect Strike, Snipe, Gathering Storm) | gelingt in 75 % der Fälle | Geschätzt |
+| Pain Offering | 70 % der Zeit | Geschätzt, ein Boss zerstört den Knochenspieß manchmal |
+| Lebensflasche | die Hälfte zahlt für Skills, die Leben kosten | Geschätzt, die andere Hälfte muss heilen |
+| Sprüche von Triggern | so oft, wie Path of Building es für einen Boss mit Stärke 20 rechnet | Gegen viele Gegner lösen sie öfter aus |
 | Mana | muss mit einer gewöhnlichen Manaflasche für etwa 30 Sekunden Dauerfeuer reichen | Alle bekommen dieselbe Flasche. Die Dauer ist geschätzt |
 | Skills von Items und Passives | zählen nur, wenn sie dauerhaft an sind | Sigil of Power eines Stabs zählt zum Beispiel nicht |
 | Flaschen und Charms in einem eingelesenen Build | bleiben im Build, ihre Wirkung zählt nicht | Path of Building zeigt mehr, wenn sie dort eingeschaltet sind |
@@ -50,6 +56,11 @@
 | Arc zahlte nur 4 % seines Manas, Blood Mage sein Leben nicht | Regel `sustain` |
 | Seltene Blutung zählte als dauerhaft | Regel `luck` |
 | Hammer of the Gods ohne genug Glory | Regel `uses` |
+| Barrage verdoppelt jeden Schuss, obwohl es nur den nächsten verstärkt | Regel `empowered` |
+| Marks wirken immer, auch wenn der Boss nie eingefroren wird | Regel `helper`, Anteil der Zeit aus dem Aufbau |
+| Ohne Auslöser zählt ein getriggerter Skill, als würde man ihn selbst benutzen | Gilt als Fehler, Wertung 0 |
+| Thunderstorm trifft einmal in 500 Sekunden statt alle 0,5 Sekunden | Wird umgerechnet |
+| Totems zählen einzeln und ohne ihre Dauer | Anzahl und Kosten kommen aus dem Skill, der sie aufstellt |
 | Nachteile von Supports, die Path of Building nicht kennt | 68 Supports bleiben draußen |
 | „Full DPS“ von Dienern ist Schaden mal eingetippte Zahl, auch wenn der Spirit nicht reicht | Anzahl wird aus dem Build berechnet |
 | Ein Spectre kostet immer 50 Spirit und ein Begleiter nichts, solange sein Gem nicht angezeigt wurde | Kosten des Monsters werden gesetzt, Test dazu |
@@ -65,6 +76,8 @@
 
 | Fehler | Schutz |
 |---|---|
+| Zuerst gab es keine Manaflasche, keine zweite Waffe und nur den ersten Schadensteil jedes Skills. Aufgefallen ist das erst beim Vergleich mit starken Charakteren von poe.ninja | Liste der Mechaniken in MECHANICS.md, Test für jeden Skill, der angeboten wird |
+| Eine lange Suche brauchte 9 GB Speicher | Von jeder Messung bleibt nur das Nötige |
 | Probierte Buffs blieben im Build | Builds sind unveränderlich |
 | Ein Skill von einem Passiv zählte beim ersten Messen nicht mit | Test misst in anderer Reihenfolge und mit neuem Prozess |
 | Nach dem Messen eines fremden Builds trug der nächste dessen Ausrüstung | Danach wird alles geleert, Test dazu |

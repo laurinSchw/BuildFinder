@@ -172,6 +172,11 @@ class Costs(unittest.TestCase):
         life = dps(Source("x", 1000), life_cost=10, life_gain=5, flask_mana=310 / 3)
         self.assertAlmostEqual(life, 500, msg="a mana flask gives no life")
 
+    def test_half_of_a_life_flask_pays_for_skills(self):
+        """The other half has to heal."""
+        paid = dps(Source("x", 1000), life_cost=300, life_gain=66, flask_life=100)
+        self.assertAlmostEqual(paid, 1000 * (66 + 0.5 * 100 * 1.2 * 1.4) / 300)
+
 
 class Defence(unittest.TestCase):
     def test_grasping_wounds_cannot_fake_372k(self):

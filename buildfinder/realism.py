@@ -31,6 +31,8 @@ MIN_SUSTAIN = 0.05
 # recovery. With an affix for more charges it works nine times for 3 seconds, which
 # is as long as one keeps firing at a boss without a pause.
 FLASK_BOOST = 1.2 * 1.4
+# A life flask has to heal as well, so only a part of it pays for skills that cost life.
+LIFE_FLASK_FOR_SKILLS = 0.5
 ENOUGH_EHP = 40_000
 
 
@@ -77,6 +79,7 @@ class Facts:
     mana_cost: float = 0.0                 # per second
     mana_gain: float = 0.0
     flask_mana: float = 0.0                # per second while a plain mana flask works
+    flask_life: float = 0.0                # the same for a life flask
     life_cost: float = 0.0
     life_gain: float = 0.0
     spirit: float = 0.0
@@ -193,7 +196,8 @@ def sustain(facts: Facts) -> tuple[float, str]:
     """Share of the casts that costs can really be paid for while a boss fight lasts."""
     share, why = 1.0, ""
     for name, cost, gain in (("mana", facts.mana_cost, facts.mana_gain + FLASK_BOOST * facts.flask_mana),
-                             ("life", facts.life_cost, facts.life_gain)):
+                             ("life", facts.life_cost,
+                              facts.life_gain + LIFE_FLASK_FOR_SKILLS * FLASK_BOOST * facts.flask_life)):
         if cost > 0 and gain < cost:
             part = max(MIN_SUSTAIN / 10, gain / cost)
             if part < share:

@@ -159,6 +159,7 @@ def game_data(raw: dict) -> GameData:
         uniques=_uniques(raw, bases), runes=_runes(raw, bases), classes=classes, starts=starts,
         worlds=worlds, plans=PLANS,
         monsters={m["id"]: m["name"] for m in raw["monsters"]},
+        rewards={n["id"]: dict(zip(n["options"], n["labels"])) for n in raw["nodes"] if n["id"] in CAMPAIGN and n["options"]},
         grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))), rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
         rune_levels={r["name"]: r["level"] for r in raw["runes"]},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"

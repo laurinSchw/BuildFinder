@@ -184,6 +184,7 @@ class GameData:
     classes: dict[str, str]                 # ascendancy -> class
     starts: dict[str, int]                  # class or ascendancy -> start node
     plans: tuple[Plan, ...] = (Plan("free"),)
+    rewards: dict[int, dict[str, str]] = field(default_factory=dict)   # campaign reward -> choice -> what it says
     monsters: dict[str, str] = field(default_factory=dict)  # id -> name in the game
     grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
     rules: GearRules = field(default_factory=GearRules)

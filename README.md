@@ -6,7 +6,7 @@ Pick a skill, and the Build Finder searches for the strongest class, support gem
 
 ![The page with a finished build: search on the left, values and passive tree on the right](docs/screenshot.png)
 
-It searches 183 skills you use yourself, spells as well as attacks, across all 27 ascendancies. It can also [improve a build you already have](#improve-your-own-build), including minion builds. It cannot search for minions, triggers and totems yet.
+It searches 197 skills across all 27 ascendancies: spells, attacks, totems and minions. Spells can also be triggered by gems like Cast on Critical. It can also [improve a build you already have](#improve-your-own-build), including minion builds.
 
 **Please keep in mind:** no build has been tested in the game. All numbers come from Path of Building 2, minus deductions for things a player cannot keep up. "Best" means the best one the search found, not the best one possible.
 

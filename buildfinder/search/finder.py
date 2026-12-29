@@ -269,7 +269,7 @@ class Finder:
             state = tree.rebuild(search, state, 0.3) if better(state, before) else state
             state = max(before, state, key=lambda s: s.score)
             state = tree.grow(search, state, ascendancy=True)
-            state = gear.anoint(search, state)
+            state = tree.choose_rewards(search, gear.anoint(search, state))
             if gain(state, before) < 0.05:
                 break
         return state
@@ -377,6 +377,8 @@ class Moves:
             self.all["back to your own"] = changes.back
         else:
             self.all["supports of buffs"] = supports.for_buffs
+            if data.rewards:
+                self.all["campaign rewards"] = tree.choose_rewards
             self.all["buff for its support"] = self.buff_for_support
         if self.kinds:
             self.all["other monster"] = self.other_monster

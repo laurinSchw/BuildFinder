@@ -13,6 +13,7 @@ from buildfinder.engine import backend
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Build, Goal, Group, Item
 from buildfinder.realism import judge
+from buildfinder.search import tree
 from buildfinder.search.core import Search
 from buildfinder.search.finder import Finder, with_source
 
@@ -359,6 +360,24 @@ class Minions(Mechanics):
         self.assertGreater(armed.score, 0)
         self.assertIn(armed.build.main.monster, self.data.monsters)
         self.assertEqual([p for p in check(self.data, armed.build, self.goal) if "choice" not in p], [])
+
+
+class Rewards(Mechanics):
+    def test_the_choices_of_the_campaign_count(self):
+        search = Search(self.data, Evaluator([self.engine], self.goal), random.Random(1))
+        self.assertGreaterEqual(len(self.data.rewards), 6)
+        before = search.state(self.user("Comet", ascendancy="Stormweaver").with_item("Weapon 1", Item(self.base("Staff"))))
+        after = tree.choose_rewards(search, before)
+        self.assertGreater(after.score, before.score)
+        chosen = dict(after.build.options)
+        self.assertTrue(set(chosen) <= set(self.data.rewards))
+        self.assertEqual([p for p in check(self.data, after.build) if "choice" in p], [])
+        node = next(iter(chosen))
+        self.assertTrue(any("choice" in p for p in check(self.data, after.build.with_choice("options", node, "nonsense"))))
+        code = pobcode.encode(self.engine.save(after.build, self.goal))
+        again = self.engine.measure_xml(pobcode.decode(code), self.goal, "Comet")
+        self.assertEqual(again.resists, after.verdict.facts.resists)
+        self.assertAlmostEqual(again.ehp, after.verdict.facts.ehp, places=3)
 
 
 if __name__ == "__main__":

@@ -230,7 +230,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     return Facts(
         sources=tuple(sources), ehp=raw["ehp"], max_hits=tuple(raw["maxHits"]), life=raw["life"],
         mana=raw["mana"], energy_shield=raw["energyShield"], mana_cost=mana,
-        mana_gain=raw["manaGain"], flask_mana=raw["flaskMana"], life_cost=life, life_gain=raw["lifeGain"],
+        mana_gain=raw["manaGain"], flask_mana=raw["flaskMana"], flask_life=raw["flaskLife"], life_cost=life, life_gain=raw["lifeGain"],
         spirit=raw["spirit"], spirit_used=raw["spiritUsed"],
         curses=max(raw["curses"], raw["marks"] - raw["markLimit"] + raw["curseLimit"]),
         curse_limit=raw["curseLimit"], resists=tuple(raw["resists"]), chaos_resist=raw["chaosResist"],

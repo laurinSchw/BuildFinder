@@ -1,35 +1,51 @@
 # Game mechanics: what the search can use and what is missing
 
 Made by going through all 581 skill gems, 658 supports and 507 uniques of Path of Building 2 (0.28.0) and by
-taking four strong characters from poe.ninja apart. "Order" is the order in which they are built in. It follows
-how many players use a mechanic and how much damage it brings.
+taking strong characters from poe.ninja apart.
 
 A mechanic counts as done when the search can pick it, the independent rule check knows it, and it has a test.
 
-| Order | Mechanic | What was missing | State |
-|---|---|---|---|
-| 1 | Two weapons at once, Giant's Blood, sceptre in the other hand | Used by most sword players | done |
-| 2 | Mana flask | Without it the strongest Lightning Arrow players could pay for 17 % of their shots | done |
-| 3 | Skills whose damage is in a later part, or that have to be earned | 12 of 183 skills showed no damage at all, among them Sandblast (Glory), Rolling Slam, Spearfield and Tempest Bell | open |
-| 4 | Skills that prepare the next attack, like Barrage | Barrage and 15 other buffs left out. Path of Building counts Barrage for every shot although it only helps the next one, so this also needs a correction | open |
-| 5 | Marks | 4 skills left out. Voltaic Mark is worth 15 to 34 % for Lightning Arrow | open |
-| 6 | Curses and exposure on a boss with their own supports, supports for buffs | Buffs and curses are used, but always without supports | open |
-| 7 | Triggers: Cast on Elemental Ailment, on Critical, on Dodge, Invocations and so on | 8 gems left out. 87 % of all Comet players use one | open |
-| 8 | Heralds and warcries | 5 and 8 skills left out | open |
-| 9 | Charges (Power, Frenzy, Endurance) | Never counted, because nobody checked if a build can make them | open |
-| 10 | Totems and ballistas | 7 skills left out | open |
-| 11 | Minions, spectres and companions as the skill to search for, offerings | An existing minion build can be measured and improved, but not found from nothing | open |
-| 12 | Life flask for skills that cost life, charms, unique flasks | Only the plain mana flask counts | open |
-| 13 | Jewels with a radius, Time-Lost and Timeless Jewels | Only plain jewels and some uniques | open |
-| 14 | Rewards of the campaign with a choice | 7 passives that every character has | open |
-| 15 | Second weapon set with its own passives | | open |
-| 16 | Skills from items and supports as main skill | For example Doedre's Undoing | open |
+## Done
 
-## Stays out for now, and why
+| Mechanic | How it counts |
+|---|---|
+| Two weapons at once, Giant's Blood, sceptre or shield in the other hand | Skills that need a shield or a second weapon get one |
+| Mana flask | Everybody has a plain one, for about 30 seconds of constant fire |
+| Life flask for skills that cost life | Half of a plain one, the other half has to heal |
+| Skills with several damage parts | 23 skills count all parts that hit a lone boss, for example Earthquake with its aftershock or Ice Strike with every third strike. 11 skills had shown no damage at all, among them Sandblast, Rolling Slam and Tempest Bell |
+| Glory and combo | A lasting effect like the Sand Disk stays as long as its duration says, with one use every 8 seconds |
+| Barrage | Path of Building repeats every shot. Here it repeats one per cooldown, and using it takes time |
+| Freezing Mark, Voltaic Mark | Work for 10 seconds each time the boss is frozen or electrocuted. Path of Building's own build-up says how often that is |
+| Sniper's Mark | Not offered. It helps one critical hit, Path of Building counts all of them |
+| Supports for buffs, curses and heralds | Chosen like those of the main skill. The same bonus from two buffs counts once |
+| Triggers: Cast on Critical, Cast on Elemental Ailment, Elemental Invocation | For 34 spells. Another skill fills the gem, the player pays for that one. Four supports instead of five |
+| Heralds | They are there with their supports. Their explosions need kills |
+| Infernal Cry | With the time it takes to shout |
+| Charges | As many as critical hits, stuns or Combat Frenzy really bring, and none that something spends |
+| Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
+| Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
+| Pain Offering | 70 % of the time, and only with skeletons |
+| Rewards of the campaign with a choice | The better choice for the build |
+
+## Still missing
+
+| Order | Mechanic | Why it matters |
+|---|---|---|
+| 1 | Infusions | A Fire Infusion doubles the damage of Comet. Somebody has to create one for every cast |
+| 2 | Skills that spend charges for a stronger version | 21 skills, for example Lightning Spear. They count without the charge |
+| 3 | Spell Totem and Ancestral Warrior Totem | Every totem costs three charges |
+| 4 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
+| 5 | Skills from items and supports as main skill | For example Doedre's Undoing |
+| 6 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
+
+## Stays out, and why
 
 - **69 supports** with an effect that Path of Building does not calculate, for example Rageforged, Combo Finisher or
   Spectral Volley. Their number would be too good.
-- **Everything that needs corpses or kills** when the enemy is a lone boss.
+- **Everything that needs corpses or kills** when the enemy is a lone boss, like Detonate Dead.
+- **Cast on Dodge.** Path of Building counts as if somebody rolled without a pause.
+- **Charms and unique flasks.** They work for a moment when something happens, not all the time.
+- **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.
 - **Runeforged bases and properties from the Genesis tree.** Too hard to get, this was decided on purpose.
 
 Two gaps belong to the mode that improves an existing build: it counts the damage of only one minion skill, and it

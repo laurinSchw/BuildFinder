@@ -286,6 +286,20 @@ def fix_attributes(search: Search, state: State) -> State:
     return state
 
 
+def choose_rewards(search: Search, state: State) -> State:
+    """Some rewards of the campaign have a choice, and every character has them."""
+    if search.home:
+        return state
+    while True:
+        have = dict(state.build.options)
+        new = search.best(state, [state.build.with_choice("options", node, choice)
+                                  for node, choices in search.data.rewards.items()
+                                  for choice in choices if have.get(node) != choice])
+        if new is state:
+            return state
+        state = new
+
+
 def keystone_locks(search: Search, targets) -> Locks:
     return Locks(nodes=frozenset(targets) | search.locks.nodes, slots=search.locks.slots,
                  skills=search.locks.skills, supports=search.locks.supports)

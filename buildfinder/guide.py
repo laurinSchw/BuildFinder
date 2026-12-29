@@ -230,6 +230,9 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
         names = sorted(n.name for n in nodes if n.kind == kind and not n.ascendancy)
         if names:
             out.append(f"- **{title}:** {', '.join(names)}")
+    chosen = [data.rewards[n][v] for n, v in build.options if v in data.rewards.get(n, {})]
+    if chosen:
+        out.append(f"- **Rewards of the campaign to choose:** {'; '.join(chosen)}")
     out += ["", "## Gear to look for", ""]
     for slot, item in build.items:
         out.append(f"- **{slot}:** {describe_item(data, item)}")
