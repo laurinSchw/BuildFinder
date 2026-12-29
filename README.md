@@ -209,7 +209,7 @@ The first command checks everything against a small made-up game whose best solu
 | `jobs.py`, `server.py`, `page.html` | Searches and the page in the browser |
 | `engine/` | The only connection to Path of Building |
 
-More about known problems and open work is in [docs/PROBLEME.md](docs/PROBLEME.md) and [docs/TODO.md](docs/TODO.md), both in German. `reference/` holds four guides of the old version for comparison.
+Which game mechanics the search can use and which are still missing is in [docs/MECHANICS.md](docs/MECHANICS.md). More about known problems and open work is in [docs/PROBLEME.md](docs/PROBLEME.md) and [docs/TODO.md](docs/TODO.md), both in German. `reference/` holds four guides of the old version for comparison.
 
 ## Path of Building
 

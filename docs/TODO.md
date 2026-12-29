@@ -28,12 +28,6 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 - [ ] Mindestwerte auf der Seite einstellbar machen
 - [ ] Obergrenze für den ganzen Build statt nur pro Item
 
-## Kannte die alte Version, fehlt hier noch
+## Mechaniken, die noch fehlen
 
-- [ ] Diener, Spectres, Begleiter suchen (messen geht)
-- [ ] Supports für Buffs und Flüche
-- [ ] Trigger, Totems, Herolde, Skills von Items als Hauptskill
-- [ ] Eigene Ladungen und vorbereitende Skills
-- [ ] Zweites Waffenset, Charms, Baumjuwelen mit Radius
-- [ ] Wertung für Karten statt Boss
-- [ ] Levelweg
+Stehen mit Reihenfolge und Stand in [MECHANICS.md](MECHANICS.md) (englisch). Außerdem fehlen noch eine Wertung für Karten statt Boss und der Levelweg.
