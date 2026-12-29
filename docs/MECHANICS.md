@@ -16,6 +16,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Glory and combo | A lasting effect like the Sand Disk stays as long as its duration says, with one use every 8 seconds |
 | Barrage | Path of Building repeats every shot. Here it repeats one per cooldown, and using it takes time |
 | Freezing Mark, Voltaic Mark | Work for 10 seconds each time the boss is frozen or electrocuted. Path of Building's own build-up says how often that is |
+| Eviscerate and Wind Serpent's Fury | Cannot be used without a Frenzy Charge. One charge every 4 seconds is assumed, or more if the build makes more |
+| Frost Bomb beside another skill | Exposure, and an infusion every 6 seconds for Comet, Spark, Ice Nova and Ball Lightning. It takes time and mana |
 | Sniper's Mark | Not offered. It helps one critical hit, Path of Building counts all of them |
 | Supports for buffs, curses and heralds | Chosen like those of the main skill. The same bonus from two buffs counts once |
 | Triggers: Cast on Critical, Cast on Elemental Ailment, Elemental Invocation | For 34 spells. Another skill fills the gem, the player pays for that one. Four supports instead of five |
@@ -31,8 +33,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 | Order | Mechanic | Why it matters |
 |---|---|---|
-| 1 | Infusions | A Fire Infusion doubles the damage of Comet. Somebody has to create one for every cast |
-| 2 | Skills that spend charges for a stronger version | 21 skills, for example Lightning Spear. They count without the charge |
+| 1 | Skills that spend charges for a stronger version | 19 skills, for example Lightning Spear. They count without the charge |
+| 2 | Other ways to an infusion | Living Bomb, Snap, Orb of Storms and Siphon Elements |
 | 3 | Spell Totem and Ancestral Warrior Totem | Every totem costs three charges |
 | 4 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
 | 5 | Skills from items and supports as main skill | For example Doedre's Undoing |

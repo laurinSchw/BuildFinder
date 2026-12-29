@@ -1277,8 +1277,10 @@ local function averageCharges(env, f)
 		rates.power, rates.frenzy, rates.endurance = rates.frenzy, rates.endurance, rates.power
 	end
 	local found
+	f.chargeRates = {}
 	for _, kind in ipairs(CHARGES) do
 		local rate = (rates[kind:lower()] or 0) * (1 + (more[kind:lower()] or 0))
+		f.chargeRates[kind] = rate
 		local lasts = tonumber(o[kind .. "ChargesDuration"]) or 15
 		local spender = rate > 0 and (spent[kind:lower()] and "a passive or item" or spends(kind))
 		if spender == "Barrage" then lasts = 3 elseif spender then lasts = 0 end		-- each volley takes all of them
@@ -1293,9 +1295,10 @@ local function withCharges()
 	local result = cautiousFacts()
 	local found = averageCharges(lastEnv, result)
 	if found then
+		local rates = result.chargeRates
 		charges = found
 		result = cautiousFacts()
-		charges = {}
+		charges, result.chargeRates = {}, rates
 	end
 	result.charges = found or {}
 	return result

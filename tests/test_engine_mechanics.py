@@ -263,6 +263,14 @@ class Charges(Mechanics):
         self.assertEqual(dict(facts.charges).get("Power", 0), min(3, int(crits * 0.25 * 15)))
         self.assertEqual(self.engine.measure(worn, self.goal).charges, facts.charges)
 
+    def test_eviscerate_needs_a_charge_for_every_use(self):
+        facts = self.engine.measure(self.user("Eviscerate"), self.goal)
+        hit = next(s for s in facts.sources if s.kind == "hit")
+        self.assertEqual(hit.max_uses_per_second, 3 / 4, "three strikes per charge, one charge in 4 seconds")
+        self.assertAlmostEqual(facts.mana_cost, facts.extra["manaCost"] * 0.75 / facts.extra["speed"])
+        free = self.engine.measure(self.user("Double Strike" if "Double Strike" in self.data.skills else "Cyclone"), self.goal)
+        self.assertIsNone(next(s for s in free.sources if s.kind == "hit").max_uses_per_second)
+
     def test_a_shout_costs_time(self):
         plain, shouting = self.user("Perfect Strike"), self.user("Perfect Strike", "Infernal Cry")
         before, after = self.engine.measure(plain, self.goal), self.engine.measure(shouting, self.goal)

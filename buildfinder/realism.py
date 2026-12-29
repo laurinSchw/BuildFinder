@@ -150,8 +150,8 @@ def rule_luck(s: Source, goal: Goal):
     """An ailment with a small chance is not always there."""
     if s.chance is None or s.hits_per_second is None or s.duration is None:
         return None
-    tries = s.hits_per_second * s.duration
-    share = 1 - (1 - min(1.0, max(0.0, s.chance))) ** max(tries, 0.0)
+    tries, chance = max(0.0, s.hits_per_second * s.duration), min(1.0, max(0.0, s.chance))
+    share = chance * tries if tries < 1 else 1 - (1 - chance) ** tries
     if share < 0.995:
         return share, f"active {share:.0%} of the time"
 

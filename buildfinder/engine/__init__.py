@@ -35,6 +35,11 @@ FOREIGN_LIMIT = 90                         # seconds; a build of a stranger must
 # How often skills that must be earned can be used against one boss, per second.
 # Path of Building does not limit them at all, these are cautious estimates.
 USES = {"glory": 1 / 8, "combo": 1 / 4}
+# Skills nobody can use without a charge, and how often one charge makes them hit. Players get
+# charges from parrying, deflecting and the like, which nobody can calculate: at least one
+# every 4 seconds, estimated.
+SPENDS = {"Eviscerate": ("Frenzy", 3), "Wind Serpent's Fury": ("Frenzy", 1)}
+EARNED = 1 / 4
 NEEDS_CORPSE = {"Detonate Dead", "Bitter Dead", "Profane Ritual", "Devour", "Soul Extraction"}
 # Skills whose projectiles land anywhere in an area.
 RAIN = {"Firestorm", "Rain of Arrows", "Thunderstorm", "Siege Cascade", "Rain of Steel",
@@ -195,6 +200,9 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         limits = [USES[n] for n in skill.needs if n in USES]
         if skill.name in SLOW:
             limits.append(SLOW[skill.name])
+        if skill.name in SPENDS:
+            kind, hits = SPENDS[skill.name]
+            limits.append(hits * max(EARNED, raw["chargeRates"].get(kind, 0)))
     sources = []
     for s in raw["sources"]:
         if s.get("minion"):
@@ -209,15 +217,20 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         interval, lasting = s.get("interval"), bool(s.get("lasting"))
         if limit and lasting:                   # used rarely, but it stays for a while
             interval, limit = max(interval or 0, 1 / limit), None
+        hits = s.get("hits")
+        if limit is not None and hits is not None:          # an ailment stays as strong, it only comes less often
+            hits, limit = hits * min(1.0, limit / s["uses"]) if s["uses"] else hits, None
         sources.append(Source(
             s["name"], s["dps"], kind=s.get("kind", "hit"), needs=tuple(needs),
             duration=s.get("duration"), interval=interval, counted_as_lasting=lasting,
             area_radius=rain[0] if rain else None, bolt_radius=rain[1] if rain else None,
-            chance=s.get("chance"), hits_per_second=s.get("hits"),
+            chance=s.get("chance"), hits_per_second=hits,
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
-    mana, life, trigger = raw["manaCost"], raw["lifeCost"], raw.get("trigger")
+    # Path of Building's costs are for using the skill without a pause.
+    used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else 1.0
+    mana, life, trigger = used * raw["manaCost"], used * raw["lifeCost"], raw.get("trigger")
     if trigger:                                 # somebody uses another skill all the time and pays for it
         mana, life = mana + trigger["mana"], life + trigger["life"]
     if build.main.trigger in BY_TOTEM:

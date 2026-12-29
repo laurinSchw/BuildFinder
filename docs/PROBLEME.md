@@ -19,6 +19,7 @@
 | Affixe pro Item | 5, davon je nach Budget 1 bis 3 gute, nie die beste Stufe ab 3 Stufen, Stiefel immer mit Tempo | Geschätzt. Path of Building kennt keine Wahrscheinlichkeiten für Affixe |
 | Runeforged-Basen und Eigenschaften aus dem Genesis-Baum | nicht erlaubt | Ringe wie im alten Comet-Guide gibt es nicht |
 | Frei gewürfelte Uniques | mindestens 10 passende Angebote, alle Eigenschaften gleich wahrscheinlich | poe.ninja zählt höchstens 10.000 Angebote, bei sehr häufigen ist die Grenze also etwas streng |
+| Skills, die einen Frenzy Charge brauchen (Eviscerate, Wind Serpent's Fury) | ein Charge alle 4 Sekunden, bei Eviscerate drei Treffer pro Charge | Geschätzt, Parieren und Ablenken kann niemand ausrechnen |
 | Glory und Combo | 1 Einsatz pro 8 oder 4 Sekunden | Geschätzt, nicht gemessen |
 | Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |
 | Effektives Leben über 40.000 | bringt kaum noch Punkte | Sonst sammelt die Suche Ausweichen statt Schaden |
@@ -56,6 +57,7 @@
 | Arc zahlte nur 4 % seines Manas, Blood Mage sein Leben nicht | Regel `sustain` |
 | Seltene Blutung zählte als dauerhaft | Regel `luck` |
 | Hammer of the Gods ohne genug Glory | Regel `uses` |
+| Eviscerate zählt ohne Pause, obwohl jeder Einsatz einen Frenzy Charge braucht | Regel `uses` |
 | Barrage verdoppelt jeden Schuss, obwohl es nur den nächsten verstärkt | Regel `empowered` |
 | Marks wirken immer, auch wenn der Boss nie eingefroren wird | Regel `helper`, Anteil der Zeit aus dem Aufbau |
 | Ohne Auslöser zählt ein getriggerter Skill, als würde man ihn selbst benutzen | Gilt als Fehler, Wertung 0 |

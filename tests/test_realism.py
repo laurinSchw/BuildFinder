@@ -76,6 +76,11 @@ class Damage(unittest.TestCase):
         sure = dps(Source("bleed", 1000, kind="ailment", chance=1.0, hits_per_second=1, duration=5))
         self.assertEqual(sure, 1000)
 
+    def test_a_rare_but_sure_bleeding_ends_before_the_next_hit(self):
+        """One hit in 8 seconds, bleeding for 5: there 5 of 8 seconds, however sure it is."""
+        rare = dps(Source("bleed", 1000, kind="ailment", chance=1.0, hits_per_second=1 / 8, duration=5))
+        self.assertAlmostEqual(rare, 1000 * 5 / 8)
+
     def test_hammer_of_the_gods_has_to_earn_its_glory(self):
         hammer = Source("hammer", 4_600_000, uses_per_second=1.0, max_uses_per_second=0.2)
         self.assertAlmostEqual(dps(hammer), 920_000)
