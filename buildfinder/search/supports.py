@@ -27,6 +27,9 @@ def allowed(search: Search, build, index: int, names) -> bool:
         return False
     if any(data.supports[n].conflicts.intersection(names) for n in names):
         return False
+    if index and any(data.supports[s].family in families for i, g in enumerate(build.groups[1:], 1)
+                     if i != index and g.role == "buff" for s in g.supports if s in data.supports):
+        return False                    # the same bonus from two buffs counts once
     elsewhere = {s for i, g in enumerate(build.groups) if i != index for s in g.supports}
     return not any(data.supports[n].lineage and n in elsewhere for n in names)
 
@@ -70,6 +73,17 @@ def optimise(search: Search, state: State, index: int = 0, *, quick: bool = Fals
             state = _take(state, _beam(rate, locked,
                                         [n for n in names if n != blocker], state))
     return _swap(search, state, index, locked)
+
+
+def for_buffs(search: Search, state: State, only: str = "") -> State:
+    """Supports of auras, curses and marks. Most do nothing here, so one at a time is enough.
+    What a player has on them already stays as it is."""
+    if search.home:
+        return state
+    for index, group in enumerate(state.build.groups):
+        if index and group.role == "buff" and not group.raw and only in ("", group.skill):
+            state = _swap(search, state, index, ())
+    return state
 
 
 def _take(state: State, rated) -> State:

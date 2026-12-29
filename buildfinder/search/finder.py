@@ -252,7 +252,7 @@ class Finder:
                 if not isinstance(where, int) or where in state.build.nodes:
                     state = gear.fit(search, state, where)
             state = supports.optimise(search, state, quick=True)
-            state = buffs.optimise(search, state)
+            state = supports.for_buffs(search, buffs.optimise(search, state))
             search.memo.pop("jewel", None)
             state = tree.rebuild(search, state, 0.3) if better(state, before) else state
             state = max(before, state, key=lambda s: s.score)
@@ -272,6 +272,13 @@ class Finder:
             new = State(less, self.evaluate(less))
             if new.score >= state.score * (1 - MIN_GAIN):
                 state = new
+        for index, group in enumerate(state.build.groups):
+            for support in group.supports if index and group.role == "buff" and not group.raw else ():
+                rest = state.build.groups[index].supports
+                less = state.build.with_group(index, group.with_supports(s for s in rest if s != support))
+                new = State(less, self.evaluate(less))
+                if new.score >= state.score * (1 - MIN_GAIN):
+                    state = new
         return state
 
     def _survivors(self, arms: list[Arm]) -> list[Arm]:
@@ -355,6 +362,9 @@ class Moves:
         }
         if search.home:
             self.all["back to your own"] = changes.back
+        else:
+            self.all["supports of buffs"] = supports.for_buffs
+            self.all["buff for its support"] = self.buff_for_support
         self.paid = {name: 0.0 for name in self.all}
         self.cost = {name: 1.0 for name in self.all}
         self.tries = {name: 0 for name in self.all}
@@ -489,6 +499,19 @@ class Moves:
         forced = max(search.states(ideas), key=lambda s: s.score)
         return self._forced(search, forced.build, state, search.data.skills[name].text,
                             skills=frozenset({name}))
+
+    def buff_for_support(self, search: Search, state: State) -> State:
+        """Some supports help the whole character as long as any aura is on."""
+        names = [n for n in buffs.offered(search, state.build) if search.data.skills[n].spirit]
+        name = self._next("buff for its support", self.rng.sample(names, len(names)))
+        if name is None:
+            return state
+        new = buffs.group(search, name)
+        ideas = [state.build.with_buffs(state.build.buffs + (new,)), buffs.with_only(state.build, (), (new,))]
+        for forced in sorted(search.states(ideas), key=lambda s: -s.score):
+            if forced.score > 0:
+                return supports.for_buffs(search, forced, name)
+        return state
 
     def force_plan(self, search: Search, state: State) -> State:
         plan = self._next("plan", [p for p in search.data.plans_for(state.build.main.skill) if p.keystones or p.buffs])
