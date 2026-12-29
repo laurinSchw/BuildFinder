@@ -119,8 +119,12 @@ class Finder:
         every class starts with exactly the same things."""
         template = self.templates[plan.name]
         build = build.with_main(template.main)
-        if template.source:
-            build = build.with_buffs((template.source, *build.buffs))
+        have = {g.skill for g in build.groups}
+        build = build.with_buffs((*(g for g in template.buffs if g.role == "source"), *build.buffs,
+                                  *(g for g in template.buffs if g.role != "source" and g.skill not in have)))
+        for node, choice in template.options:
+            if node in self.data.rewards:
+                build = build.with_choice("options", node, choice)
         for slot, item in template.items:
             build = build.with_item(slot, item)
         return build
@@ -138,6 +142,8 @@ class Finder:
         for where in gear.places(search, state.build):
             state = gear.craft(search, state, where)
         state = supports.for_source(search, supports.optimise(search, state, quick=True))
+        # Cheap, and good for every class: else many classes run out of budget before they get here.
+        state = tree.choose_rewards(search, supports.for_buffs(search, buffs.optimise(search, state)))
         self.templates[plan.name] = state.build
         self.promise[plan.name] = state.score
 

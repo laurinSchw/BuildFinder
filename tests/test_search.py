@@ -277,9 +277,10 @@ class WholeSearch(unittest.TestCase):
 
     def test_the_same_builds_as_before_there_was_an_optimizer(self):
         """What was added to improve a player's build must not change an ordinary search. These are
-        the builds of commit c1fb76a. Who changes the search on purpose puts in new ones."""
+        the builds of commit c1fb76a. Who changes the search on purpose puts in new ones: the second
+        one is new since every class starts with the useful buffs."""
         for budget, seed, score, digest in (("any", 2, 30_813_732, "d45fcfffbc62b9ae"),
-                                            ("medium", 1, 12_811_847, "5079fc50f055df6c")):
+                                            ("medium", 1, 12_767_658, "01e35144fac1acdf")):
             with self.subTest(budget=budget):
                 _, _, result = self.find(seed, effort=Effort(300, 300, 1500, 1), goal=Goal(budget=budget))
                 build = result.best.build
