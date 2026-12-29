@@ -8,12 +8,13 @@ from dataclasses import replace
 
 from buildfinder import pobcode
 from buildfinder.backend import BackendMissing
+from buildfinder.check import check
 from buildfinder.engine import backend
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Build, Goal, Group, Item
 from buildfinder.realism import judge
 from buildfinder.search.core import Search
-from buildfinder.search.finder import Finder
+from buildfinder.search.finder import Finder, with_source
 
 BACKEND = None
 
@@ -174,6 +175,68 @@ class Helpers(Mechanics):
     def test_the_search_offers_them(self):
         self.assertLessEqual({"Barrage", "Freezing Mark", "Voltaic Mark"}, set(self.data.buffs(90)))
         self.assertNotIn("Sniper's Mark", self.data.buffs(90))
+
+
+class Triggers(Mechanics):
+    def caster(self, trigger="Cast on Critical", source="Frostbolt", skill="Comet", supports=()):
+        build = self.user(skill, ascendancy="Stormweaver").with_item("Weapon 1", Item(self.base("Staff")))
+        main = replace(build.main, trigger=trigger, supports=tuple(supports))
+        return with_source(replace(build, groups=(main,)), source)
+
+    def test_the_other_skill_fills_the_gem(self):
+        for trigger, source in (("Cast on Critical", "Frostbolt"), ("Cast on Elemental Ailment", "Arc"),
+                                ("Elemental Invocation", "Spark")):
+            facts = self.engine.measure(self.caster(trigger, source), self.goal)
+            self.assertEqual(facts.problems, (), trigger)
+            told = facts.extra["trigger"]
+            self.assertEqual((told["used"], told["source"], told["works"]), ("Comet", source, True))
+            self.assertGreater(told["rate"], 0)
+            self.assertAlmostEqual(facts.extra["speed"], told["rate"])
+            self.assertGreaterEqual(facts.spirit_used, 60)
+
+    def test_the_player_pays_for_what_he_casts(self):
+        build = self.caster()
+        alone = replace(build, groups=(replace(build.source, role="main"),))
+        self.assertGreaterEqual(self.engine.measure(build, self.goal).mana_cost,
+                                self.engine.measure(alone, self.goal).mana_cost)
+
+    def test_without_a_source_nothing_happens(self):
+        """Path of Building then calculates as if somebody cast the skill by hand."""
+        build = self.caster()
+        silent = replace(build, groups=build.groups[:1])
+        verdict = self.judge(silent)
+        self.assertIn("Cast on Critical does not trigger Comet", verdict.problems)
+        self.assertEqual((verdict.dps, verdict.score), (0, 0))
+        self.assertIn("nobody knows what triggers the main skill", check(self.data, silent))
+
+    def test_supports_of_the_gem_help_and_there_is_one_socket_less(self):
+        offered = self.data.supports_for("Comet", 90, self.goal, "Cast on Critical")
+        self.assertIn("Boundless Energy II", offered)
+        self.assertNotIn("Boundless Energy II", self.data.supports_for("Comet", 90, self.goal))
+        rate = lambda *s: self.engine.measure(self.caster(supports=s), self.goal).extra["trigger"]["rate"]
+        self.assertGreater(rate("Boundless Energy II"), 1.1 * rate())
+        full = [s for s in ("Concentrated Area", "Cold Attunement", "Elemental Focus", "Considered Casting", "Boundless Energy II")]
+        self.assertTrue(any("5 supports" in p for p in check(self.data, self.caster(supports=full))))
+        self.assertFalse(any("supports" in p for p in check(self.data, self.caster(supports=full[1:]))))
+
+    def test_import_code_keeps_the_trigger(self):
+        build = self.caster(supports=("Boundless Energy II",))
+        facts = self.engine.measure(build, self.goal)
+        code = pobcode.encode(self.engine.save(build, self.goal))
+        again = self.engine.measure_xml(pobcode.decode(code), self.goal, "Comet")
+        self.assertAlmostEqual(sum(s.dps for s in again.sources), sum(s.dps for s in facts.sources), places=3)
+        self.assertEqual(again.extra["trigger"], facts.extra["trigger"])
+        self.assertAlmostEqual(again.mana_cost, facts.mana_cost, places=3)
+
+    def test_the_search_finds_a_source(self):
+        self.assertNotIn("Cast on Critical", [p.trigger for p in self.data.plans_for("Lightning Arrow")])
+        finder = Finder(self.data, Evaluator([self.engine], self.goal), "Comet", 90, ascendancies=["Stormweaver"])
+        plan = next(p for p in self.data.plans_for("Comet") if p.trigger == "Cast on Critical")
+        build, _ = finder.start("Stormweaver", plan)
+        armed = finder._armed(finder.search, build)
+        self.assertGreater(armed.score, 0)
+        self.assertTrue(self.data.skills[armed.build.source.skill].charges)
+        self.assertFalse([p for p in check(self.data, armed.build, self.goal) if "choice" not in p])
 
 
 if __name__ == "__main__":

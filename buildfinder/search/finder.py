@@ -24,6 +24,7 @@ from .core import MIN_GAIN, Locks, Search, State, Stop, better, gain
 from .home import loose
 
 
+HOPELESS = 0.02      # of the best starting plan
 WANDER = 0.06        # how much weaker a build may be to go on from it, at the start
 
 
@@ -90,6 +91,7 @@ class Finder:
         self.effort = effort or Effort()
         self.search = Search(data, evaluate, random.Random(seed), log=log, stopped=stopped)
         self.templates: dict[str, Build] = {}
+        self.promise: dict[str, float] = {}         # score of each template
 
     def _for(self, arm: Arm, effort: int) -> Search:
         search = self.search.with_locks(arm.locks).with_budget(effort)
@@ -101,7 +103,7 @@ class Finder:
         """The bare build of a plan, or None if this class cannot have it."""
         data = self.data
         build = Build(data.classes[ascendancy], ascendancy, self.level,
-                      (Group(self.skill),) + tuple(Group(b, role="buff") for b in plan.buffs))
+                      (Group(self.skill, trigger=plan.trigger),) + tuple(Group(b, role="buff") for b in plan.buffs))
         keystones = [n.id for n in data.tree.nodes.values()
                      if n.kind == "keystone" and n.name in plan.keystones]
         if len(keystones) < len(plan.keystones):
@@ -117,6 +119,8 @@ class Finder:
         every class starts with exactly the same things."""
         template = self.templates[plan.name]
         build = build.with_main(template.main)
+        if template.source:
+            build = build.with_buffs((template.source, *build.buffs))
         for slot, item in template.items:
             build = build.with_item(slot, item)
         return build
@@ -130,22 +134,23 @@ class Finder:
         state = self._armed(search, build)
         if state.score <= 0:
             return
-        state = supports.optimise(search, state)
+        state = supports.for_source(search, supports.optimise(search, state, quick=bool(plan.trigger)))
         for where in gear.places(search, state.build):
             state = gear.craft(search, state, where)
-        state = supports.optimise(search, state, quick=True)
+        state = supports.for_source(search, supports.optimise(search, state, quick=True))
         self.templates[plan.name] = state.build
+        self.promise[plan.name] = state.score
 
     def _armed(self, search: Search, build: Build) -> State:
         """A weapon the skill can be used with, or the skill does nothing at all."""
         state = search.state(build)
-        bases = self.data.bases_for("Weapon 1", build)
         skill = self.data.skills[self.skill]
         ideas = []
         for part in skill.usable:
             main = build.with_main(replace(build.main, part=part))
-            ideas += [main] + [gear.place(search, main, "Weapon 1", self.data.plain(b.name))
-                               for b in bases]
+            for used in [with_source(main, s) for s in self.data.sources(build)] if main.main.trigger else [main]:
+                ideas += [used] + [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
+                                   for b in self.data.bases_for("Weapon 1", used)]
         state = search.best(state, ideas)
         if state.score > 0:
             return state
@@ -209,6 +214,13 @@ class Finder:
             corpses = "corpse" in self.data.skills[self.skill].needs
             raise ValueError(f"{self.skill} deals no damage that counts, with any weapon"
                              + (". It needs corpses, and a lone boss leaves none" if corpses else ""))
+        # Triggers double the number of starts for a spell. Those that are hopeless with the
+        # same equipment for everybody get no look with every class.
+        best = max(self.promise.values())
+        for plan in self.data.plans_for(self.skill):
+            if plan.trigger and plan.name in self.templates and self.promise[plan.name] < HOPELESS * best:
+                del self.templates[plan.name]
+                self.search.say(f"left out  {plan.name}: too weak against this enemy")
         for ascendancy in self.ascendancies:
             for plan in self.data.plans_for(self.skill):
                 arm = self.first(ascendancy, plan)
@@ -251,7 +263,7 @@ class Finder:
             for where in gear.places(search, state.build):
                 if not isinstance(where, int) or where in state.build.nodes:
                     state = gear.fit(search, state, where)
-            state = supports.optimise(search, state, quick=True)
+            state = supports.for_source(search, supports.optimise(search, state, quick=True))
             state = supports.for_buffs(search, buffs.optimise(search, state))
             search.memo.pop("jewel", None)
             state = tree.rebuild(search, state, 0.3) if better(state, before) else state
@@ -273,7 +285,7 @@ class Finder:
             if new.score >= state.score * (1 - MIN_GAIN):
                 state = new
         for index, group in enumerate(state.build.groups):
-            for support in group.supports if index and group.role == "buff" and not group.raw else ():
+            for support in group.supports if index and group.role in ("buff", "source") and not group.raw else ():
                 rest = state.build.groups[index].supports
                 less = state.build.with_group(index, group.with_supports(s for s in rest if s != support))
                 new = State(less, self.evaluate(less))
@@ -296,7 +308,7 @@ class Finder:
         """Large neighbourhood search. The walk may continue from a slightly weaker
         build, less and less so towards the end; the best one is always kept."""
         search = self._for(arm, effort)
-        moves = Moves(self.data, search)
+        moves = Moves(self.data, search, arm.state.build.source is not None)
         begin, current, idle = self.evaluate.measured, arm.state, 0
         while self.evaluate.measured < search.budget and idle < 12 * len(moves.all):
             left = 1 - (self.evaluate.measured - begin) / max(1, effort)
@@ -342,7 +354,7 @@ class _Watched(Search):
 class Moves:
     """The moves of the neighbourhood search and how well each one has paid."""
 
-    def __init__(self, data: GameData, search: Search):
+    def __init__(self, data: GameData, search: Search, triggered: bool = False):
         self.data, self.rng = data, search.rng
         self.all = {
             "supports": lambda s, st: supports.optimise(s, st),
@@ -365,6 +377,9 @@ class Moves:
         else:
             self.all["supports of buffs"] = supports.for_buffs
             self.all["buff for its support"] = self.buff_for_support
+        if triggered:
+            self.all["supports of the source"] = lambda s, st: supports.for_source(s, st, quick=False)
+            self.all["other source"] = self.other_source
         self.paid = {name: 0.0 for name in self.all}
         self.cost = {name: 1.0 for name in self.all}
         self.tries = {name: 0 for name in self.all}
@@ -437,7 +452,7 @@ class Moves:
         if hint:
             state = tree.rebuild(search, state, 0.3, hint=hint)
         state = tree.fix_attributes(search, state)
-        state = supports.optimise(search, state, quick=True)
+        state = supports.for_source(search, supports.optimise(search, state, quick=True))
         spots = [p for p in gear.places(search, state.build) if p not in search.locks.slots]
         for where in self.rng.sample(spots, min(3, len(spots))):
             state = gear.fit(search, state, where)
@@ -500,6 +515,23 @@ class Moves:
         return self._forced(search, forced.build, state, search.data.skills[name].text,
                             skills=frozenset({name}))
 
+    def other_source(self, search: Search, state: State) -> State:
+        """Trigger the main skill with something else, and fit the rest to it."""
+        build = state.build
+        names = [s for s in self.data.sources(build) if s != build.source.skill]
+        name = self._next("source", self.rng.sample(names, len(names)))
+        if name is None:
+            return state
+        ideas = [with_source(build, name, kept) for kept in ((), build.source.supports)]
+        now = max(search.states(ideas), key=lambda s: s.score)
+        if now.score <= 0:                      # it may need another weapon
+            plain = [gear.place(search, i, "Weapon 1", self.data.plain(b.name))
+                     for i in ideas[:1] for b in self.data.bases_for("Weapon 1", i)]
+            now = max([now, *search.states(plain)], key=lambda s: s.score)
+        if now.score <= 0:
+            return state
+        return self.repair(search, supports.for_source(search, now, quick=False))
+
     def buff_for_support(self, search: Search, state: State) -> State:
         """Some supports help the whole character as long as any aura is on."""
         names = [n for n in buffs.offered(search, state.build) if search.data.skills[n].spirit]
@@ -535,6 +567,12 @@ class Moves:
         if forced.score <= 0:
             return state
         return self.repair(self._with(search, **locks), forced, hint)
+
+
+def with_source(build: Build, skill: str, supported=()) -> Build:
+    """The player triggers the main skill with this one."""
+    rest = tuple(g for g in build.buffs if g.role != "source")
+    return build.with_buffs((Group(skill, tuple(supported), role="source"), *rest))
 
 
 def describe(state: State) -> str:

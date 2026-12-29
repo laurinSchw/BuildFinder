@@ -593,11 +593,20 @@ local function rawGroup(text)
 end
 
 -- The gem that a group is about: supports can come first in the list.
-local function leader(group)
+local function leadingGem(group)
+	local first
 	for _, gem in ipairs(group.gemList) do
-		if gem.gemData and not gem.gemData.grantedEffect.support then return gem.gemData end
+		local effect = gem.gemData and gem.gemData.grantedEffect
+		if effect and not effect.support then
+			if not effect.skillTypes[SkillType.Meta] then return gem end		-- what a gem like Cast on Critical triggers
+			first = first or gem
+		end
 	end
-	return group.gemList[1] and group.gemList[1].gemData
+	return first or group.gemList[1]
+end
+local function leader(group)
+	local gem = leadingGem(group)
+	return gem and gem.gemData
 end
 
 local function effectsOf(gem)
@@ -746,6 +755,14 @@ local function apply(want, everything)
 				enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0, statSet = {}, statSetCalcs = {} })
 		end
 		local made = { label = "", enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1 }
+		if group.trigger then
+			-- the gem that triggers the skill comes first and is a skill of its own
+			local meta = skillByName[group.trigger]
+			if not meta then error("unknown gem " .. group.trigger) end
+			t_insert(gems, 1, { gemId = meta.id, nameSpec = meta.name, level = m_min(20, meta.naturalMaxLevel or 20), quality = 20,
+				enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0, statSet = {}, statSetCalcs = {} })
+			made.mainActiveSkill, made.mainActiveSkillCalcs = 2, 2
+		end
 		build.skillsTab:ProcessSocketGroup(made)
 		return made
 	end
@@ -954,6 +971,19 @@ local function facts(env)
 			end
 		end
 	end
+	-- What a gem like Cast on Critical triggers. Somebody has to use another skill for it all
+	-- the time, and pays for that one.
+	local trigger
+	if skill.triggeredBy and d.skills[skill.triggeredBy.grantedEffect.id] and data.energyPerCastTimeMs then
+		local cached = data.triggerSourceUUID and GlobalCache.cachedData[env.mode] and GlobalCache.cachedData[env.mode][data.triggerSourceUUID]
+		local source = cached and cached.Env.player
+		local paid = source and source.output or {}
+		trigger = { used = effect.name, works = data.triggered and true or false, rate = tonumber(o.SkillTriggerRate) or 0,
+			source = source and source.mainSkill.activeEffect.grantedEffect.name or "", message = skill.infoMessage or "",
+			mana = (tonumber(paid.ManaPerSecondCost) or 0) + (tonumber(paid.ManaPercentPerSecondCost) or 0) / 100 * n("Mana"),
+			life = (tonumber(paid.LifePerSecondCost) or 0) + (tonumber(paid.LifePercentPerSecondCost) or 0) / 100 * n("Life"),
+			speed = tonumber(paid.Speed) or 0, energy = tonumber(o.EnergyPerSecond) or 0, most = tonumber(o.MaxEnergy) or 0 }
+	end
 	local curses, marks = 0, 0
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
 		local gem = group.gemList[1] and group.gemList[1].gemData
@@ -982,6 +1012,7 @@ local function facts(env)
 		movement = n("EffectiveMovementSpeedMod"), minions = minions,
 		freezes = eventRate(o, "Freeze", hitsPerSecond(o)), electrocutes = eventRate(o, "Electrocute", hitsPerSecond(o)),
 		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower,
+		trigger = trigger,
 	}
 end
 
@@ -1131,11 +1162,8 @@ end
 local function blendedFacts(blend)
 	local first = realFacts()
 	local main = build.skillsTab.socketGroupList[1]
-	local gem
-	for _, other in ipairs(blend and main.gemList or {}) do
-		if not gem and other.gemData and not other.gemData.grantedEffect.support then gem = other end
-	end
-	if not gem then return first end
+	local gem = blend and leadingGem(main)
+	if not (gem and gem.gemData) then return first end
 	local id = gem.gemData.grantedEffectId
 	local sets, chosen = gem.gemData.grantedEffect.statSets, gem.statSet and gem.statSet[id] or 1
 	if not blend.parts[chosen] then return first end

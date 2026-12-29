@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 
 from .. import pobcode, prices
@@ -215,15 +216,23 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             chance=s.get("chance"), hits_per_second=s.get("hits"),
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
+    problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
+    mana, life, trigger = raw["manaCost"], raw["lifeCost"], raw.get("trigger")
+    if trigger:                                 # somebody uses another skill all the time and pays for it
+        mana, life = mana + trigger["mana"], life + trigger["life"]
+    if build.main.trigger and not (trigger and trigger["works"] and trigger["used"] == build.main.skill):
+        problems.append(f"{build.main.trigger} does not trigger {build.main.skill}")
+    if trigger and not trigger["works"]:
+        sources = [replace(s, needs=(*s.needs, "no_trigger")) for s in sources]
     return Facts(
         sources=tuple(sources), ehp=raw["ehp"], max_hits=tuple(raw["maxHits"]), life=raw["life"],
-        mana=raw["mana"], energy_shield=raw["energyShield"], mana_cost=raw["manaCost"],
-        mana_gain=raw["manaGain"], flask_mana=raw["flaskMana"], life_cost=raw["lifeCost"], life_gain=raw["lifeGain"],
+        mana=raw["mana"], energy_shield=raw["energyShield"], mana_cost=mana,
+        mana_gain=raw["manaGain"], flask_mana=raw["flaskMana"], life_cost=life, life_gain=raw["lifeGain"],
         spirit=raw["spirit"], spirit_used=raw["spiritUsed"],
         curses=max(raw["curses"], raw["marks"] - raw["markLimit"] + raw["curseLimit"]),
         curse_limit=raw["curseLimit"], resists=tuple(raw["resists"]), chaos_resist=raw["chaosResist"],
         chaos_immune=raw["chaosImmune"], missing_attributes=raw["missingAttributes"],
-        problems=tuple(raw["problems"]), helpers=tuple((h["name"], h["share"]) for h in raw["helpers"]), extra=raw)
+        problems=tuple(problems), helpers=helpers, extra=raw)
 
 
 class Engine:

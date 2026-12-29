@@ -89,11 +89,21 @@ NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
 # only for the time they really work, see PARTIAL in bridge.lua.
 HELPERS = {"Barrage", "Freezing Mark", "Voltaic Mark"}
 
+# Gems that use a spell when the player does something else. Path of Building calculates how
+# often. Cast on Dodge is not here, it would count as if somebody rolled all the time.
+TRIGGERS = ("Cast on Critical", "Cast on Elemental Ailment", "Elemental Invocation")
+# What the player uses meanwhile. Path of Building has to know how often it really hits, so
+# nothing that rains, waits, has to be earned or needs an enemy in a special state.
+NO_SOURCE = {"Duration", "Trapped", "Grenade", "Channel", "Triggered", "Cooldown"}
+NEVER_SOURCE = {"Hailstorm Rounds", "Siege Cascade", "Stormblast Bolts", "Freezing Salvo", "Detonate Living", "Hexblast"}
+ALSO_SOURCE = {"Spark", "Ice Nova"}         # their duration does not make them hit more often
+
 PLANS = (
     Plan("free"),
     Plan("mana", ("Mind Over Matter", "Eldritch Battery"), ("Archmage",)),
     Plan("chaos inoculation", ("Chaos Inoculation",)),
     Plan("two big weapons", ("Giant's Blood",), weapons=GRIPPED),
+    *(Plan(f"triggered by {gem}", trigger=gem) for gem in TRIGGERS),
 )
 GRIP = re.compile(r"wield Two-Handed Axes, Maces and Swords in one hand", re.I)
 
@@ -173,7 +183,10 @@ def _skills(raw) -> dict[str, Skill]:
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
-            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s))
+            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
+            triggers=TRIGGERS if shown and types.get("Spell") and types.get("Triggerable") and not types.get("Channel") else (),
+            charges=s["name"] in ALSO_SOURCE or shown and not needs and not any(types.get(t) for t in NO_SOURCE)
+            and s["name"] not in NEVER_SOURCE and s["name"] not in OTHER_PARTS | TOGETHER | IN_TURN)
     return result
 
 

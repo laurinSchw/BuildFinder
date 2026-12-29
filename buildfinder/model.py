@@ -29,7 +29,8 @@ class Group:
 
     skill: str
     supports: tuple[str, ...] = ()
-    role: str = "main"          # main | buff | kept (the player's own, never changed or dropped)
+    role: str = "main"          # main | source (what the player uses to trigger the main skill) | buff
+                                # | kept (the player's own, never changed or dropped)
     level: int = 20
     quality: int = 20
     count: int = 1              # how many of a reserved minion are out
@@ -37,6 +38,12 @@ class Group:
     part: int = 1               # damage part of the skill that is counted
     exact: bool = False         # level and quality are what the player has, even above the usual limit
     raw: str = ""               # <Skill> of the player's file. If set, exactly this is loaded and nothing else
+    trigger: str = ""           # gem like Cast on Critical that uses the skill instead of the player
+
+    @property
+    def room(self) -> int:
+        """Supports it can have. A skill takes one of the sockets of the gem that triggers it."""
+        return MAX_SUPPORTS - 1 if self.trigger else MAX_SUPPORTS
 
     def with_supports(self, supports) -> "Group":
         return replace(self, supports=tuple(supports))
@@ -89,6 +96,11 @@ class Build:
     @property
     def buffs(self) -> tuple[Group, ...]:
         return self.groups[1:]
+
+    @property
+    def source(self) -> Group | None:
+        """What the player really uses, if a gem triggers the main skill."""
+        return next((g for g in self.groups if g.role == "source"), None)
 
     def item(self, slot: str) -> Item | None:
         return dict(self.items).get(slot)

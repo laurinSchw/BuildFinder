@@ -136,6 +136,9 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
         if group not in theirs:
             old = next((g for g in theirs if g.skill == group.skill), None)
             yield from _group(data, build.level, goal, group, old, bought)
+    sources = [g.skill for g in build.groups if g.role == "source"]
+    if len(sources) != bool(build.main.trigger) or any(not data.skills[s].charges for s in sources):
+        yield "nobody knows what triggers the main skill"
     lineage, twice = (Counter(s for g in groups for s in g.supports if s in data.supports and data.supports[s].lineage)
                       for groups in (build.groups, theirs))
     for name, count in lineage.items():
@@ -157,11 +160,13 @@ def _group(data: GameData, level: int, goal, group, old, bought):
     if old and skill and group.part != old.part and group.part not in skill.usable:
         yield f"{group.skill} is counted with a part that does not hit in normal use"
     before = old.supports if old else ()
-    if len(group.supports) > max(5, len(before)):
+    if group.trigger and (group.role != "main" or not skill or group.trigger not in skill.triggers):
+        yield f"{group.trigger} cannot trigger {group.skill}"
+    if len(group.supports) > max(4 if group.trigger else 5, len(before)):
         yield f"{group.skill} has {len(group.supports)} supports"
     for name in group.supports:
         support = data.supports.get(name)
-        if name not in before and (support is None or name not in data.fits.get(group.skill, ())):
+        if name not in before and (support is None or not any(name in data.fits.get(s, ()) for s in (group.skill, group.trigger))):
             yield f"{name} cannot support {group.skill}"
             continue
         if support is None:
@@ -344,9 +349,10 @@ def _weapons(data: GameData, build: Build):
     main, other = build.item("Weapon 1"), build.item("Weapon 2")
     if main and main.base in data.bases:
         weapon = data.bases[main.base]
-        wanted = data.skills[build.main.skill].weapons if build.main.skill in data.skills else ()
-        if wanted and weapon.weapon not in wanted:
-            yield f"{build.main.skill} does not work with a {weapon.weapon}"
+        for group in build.groups:
+            wanted = data.skills[group.skill].weapons if group.role in ("main", "source") and group.skill in data.skills else ()
+            if wanted and weapon.weapon not in wanted:
+                yield f"{group.skill} does not work with a {weapon.weapon}"
         if other and other.base in data.bases:
             if not _hold(weapon, data.bases[other.base], any(
                     "Two-Handed Axes, Maces and Swords in one hand" in line

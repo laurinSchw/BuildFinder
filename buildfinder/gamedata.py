@@ -47,6 +47,8 @@ class Skill:
     minion: bool = False                    # its damage is dealt by minions
     blend: tuple[tuple[int, float], ...] = ()   # parts that hit the same enemy, and how often per use
     in_turn: bool = False                   # ... or how often in a row of uses, like every third strike
+    triggers: tuple[str, ...] = ()          # gems like Cast on Critical that can use it
+    charges: bool = False                   # good enough to fill such a gem with energy
 
 
 @dataclass(frozen=True)
@@ -157,6 +159,7 @@ class Plan:
     buffs: tuple[str, ...] = ()
     mods: tuple[str, ...] = ()              # mod groups every fitting item starts with
     weapons: frozenset[str] = frozenset()   # only for skills that work with one of these, empty = all
+    trigger: str = ""                       # gem that uses the skill, the player uses another one
 
 
 @dataclass
@@ -190,8 +193,15 @@ class GameData:
     _ordinary: dict = field(default_factory=dict, repr=False)
 
     def plans_for(self, skill: str) -> list[Plan]:
-        weapons = self.skills[skill].weapons if skill in self.skills else frozenset()
-        return [p for p in self.plans if not p.weapons or p.weapons & weapons]
+        info = self.skills.get(skill) or Skill(skill)
+        return [p for p in self.plans if (not p.weapons or p.weapons & info.weapons)
+                and (not p.trigger or p.trigger in info.triggers)]
+
+    def weapons_for(self, build: Build) -> frozenset[str]:
+        """Weapons that all used skills work with, empty = any or none."""
+        kinds = [self.skills[g.skill].weapons for g in (build.main, build.source) if g and g.skill in self.skills]
+        kinds = [k for k in kinds if k]
+        return frozenset.intersection(*kinds) if kinds else frozenset()
 
     def world(self, ascendancy: str) -> str:
         return self.worlds.get(ascendancy, ascendancy)
@@ -235,14 +245,22 @@ class GameData:
         return build.nodes - asc, asc
 
     # -- gems -------------------------------------------------------------------
-    def supports_for(self, skill: str, level: int, goal) -> list[str]:
-        found = [self.supports[s] for s in self.fits.get(skill, ())]
+    def supports_for(self, skill: str, level: int, goal, trigger: str = "") -> list[str]:
+        """``trigger`` is the gem that uses the skill, supports for it work in there too."""
+        names = dict.fromkeys((*self.fits.get(skill, ()), *(self.fits.get(trigger, ()) if trigger else ())))
+        found = [self.supports[s] for s in names]
         return [s.name for s in found if s.level_req <= level
                 and (not s.lineage or self.affordable(s.price, goal))]
 
     def buffs(self, level: int, taken=()) -> list[str]:
         return sorted(n for n, s in self.skills.items()
                       if s.buff and s.level_req <= level and n not in taken and not s.granted_by)
+
+    def sources(self, build: Build) -> list[str]:
+        """Skills a player can use to trigger the main skill of the build."""
+        main = self.skills[build.main.skill].weapons
+        return sorted(n for n, s in self.skills.items() if s.charges and n != build.main.skill
+                      and s.level_req <= build.level and (not main or not s.weapons or main & s.weapons))
 
     # -- items ----------------------------------------------------------------
     @staticmethod
@@ -255,7 +273,7 @@ class GameData:
 
     def bases_for(self, slot: str, build: Build, *, every: bool = False) -> list[Base]:
         kind = self.slot_type(slot)
-        wanted = self.skills[build.main.skill].weapons if build.main.skill in self.skills else frozenset()
+        wanted = self.weapons_for(build)
         main_hand, grip = build.item("Weapon 1"), not self.grip.isdisjoint(build.nodes)
         result = []
         for base in self.bases.values():

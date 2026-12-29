@@ -202,7 +202,11 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
         for c in sorted(corrections, key=lambda c: c.factor):
             out.append(f"- **{c.target}** counts {c.factor:.0%}: {c.why}")
         out.append("")
-    out += ["## Gems", "", f"- **{build.main.skill}:** {', '.join(build.main.supports) or 'no supports'}"]
+    out += ["## Gems", ""]
+    if build.source:
+        out += [f"You use {build.source.skill} all the time. That fills {build.main.trigger} with energy, which then "
+                f"uses {build.main.skill}. Put {build.main.skill} and its supports into the {build.main.trigger} gem.", ""]
+    out.append(f"- **{build.main.skill}:** {', '.join(build.main.supports) or 'no supports'}")
     for group in build.buffs:
         extra = f" with {', '.join(group.supports)}" if group.supports else ""
         out.append(f"- {group.skill}{extra}")

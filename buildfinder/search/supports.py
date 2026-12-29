@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from itertools import combinations, islice
 
-from ..model import MAX_SUPPORTS
 from .core import Search, State, better, gain
 
 WIDTH = 4
@@ -20,7 +19,7 @@ MOST_PAIRS = 400
 
 def allowed(search: Search, build, index: int, names) -> bool:
     data = search.data
-    if len(set(names)) != len(names) or len(names) > MAX_SUPPORTS:
+    if len(set(names)) != len(names) or len(names) > build.groups[index].room:
         return False
     families = [data.supports[n].family for n in names if data.supports[n].family]
     if len(set(families)) != len(families):
@@ -51,7 +50,7 @@ class _Rater:
 def offered(search: Search, build, index: int) -> list[str]:
     """What anybody can get, and what the player has in this gem already."""
     group = build.groups[index]
-    names = search.data.supports_for(group.skill, build.level, search.evaluate.goal)
+    names = search.data.supports_for(group.skill, build.level, search.evaluate.goal, group.trigger)
     yours = search.home.build.main.supports if search.home and index == 0 else ()
     return names + [n for n in yours if n not in names]
 
@@ -73,6 +72,14 @@ def optimise(search: Search, state: State, index: int = 0, *, quick: bool = Fals
             state = _take(state, _beam(rate, locked,
                                         [n for n in names if n != blocker], state))
     return _swap(search, state, index, locked)
+
+
+def for_source(search: Search, state: State, *, quick: bool = True) -> State:
+    """Supports of the skill that the player uses to trigger the main one."""
+    for index, group in enumerate(state.build.groups):
+        if group.role == "source":
+            state = optimise(search, state, index, quick=quick)
+    return state
 
 
 def for_buffs(search: Search, state: State, only: str = "") -> State:
@@ -105,7 +112,7 @@ def _beam(rate: _Rater, locked, names, now: State):
     pairs = [locked + p for p in islice(combinations(silent, 2), MOST_PAIRS)]
     loud = [r for r in rate(pairs) if gain(r[2], zero) > 2 * SILENT]
     beam = beam + loud[:WIDTH]
-    for depth in range(MAX_SUPPORTS - len(locked) - 1):
+    for depth in range(rate.group.room - len(locked) - 1):
         # The first pairs look at everything: that is where a support shows up
         # that is useless alone and strong beside another one.
         pool = order if depth == 0 else order[:SHORTLIST]
