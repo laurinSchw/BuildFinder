@@ -56,6 +56,9 @@ class Source:
     # limited uses: glory, combo, consumed charges
     uses_per_second: float | None = None
     max_uses_per_second: float | None = None
+    # another skill makes one use much stronger, Path of Building counts all of them like that:
+    # (how much stronger, seconds until the next time, seconds it takes, uses per second)
+    empowered: tuple[float, float, float, float] | None = None
     # minions
     count: int = 1
     melee_minion: bool = False
@@ -85,6 +88,7 @@ class Facts:
     chaos_immune: bool = False
     missing_attributes: float = 0.0
     problems: tuple[str, ...] = ()         # hard errors seen by the engine
+    helpers: tuple[tuple[str, float], ...] = ()    # skills that only work for this share of the time
     extra: dict = field(default_factory=dict)
 
 
@@ -153,6 +157,18 @@ def rule_uses(s: Source, goal: Goal):
             return share, f"only {s.max_uses_per_second:.2f} uses per second are paid for"
 
 
+def rule_empowered(s: Source, goal: Goal):
+    """Barrage repeats the next shot, not every one, and it takes time to use."""
+    if s.empowered:
+        more, wait, takes, speed = s.empowered
+        wait = max(wait, takes + 1 / speed)
+        shots = (wait - takes) * speed
+        with_it = (shots - 1 + more) / (wait * speed)
+        if with_it < 1:
+            return 1 / more, "Barrage takes more time than it brings at this attack speed"
+        return with_it / more, f"Barrage helps 1 of {shots:.0f} shots and takes time to use"
+
+
 def rule_crowd(s: Source, goal: Goal):
     """Only so many short-range minions fit around one enemy."""
     if s.melee_minion and s.count > MELEE_MINIONS_AROUND_BOSS and goal.enemy != "None":
@@ -166,7 +182,7 @@ def rule_side_effect(s: Source, goal: Goal):
 
 
 SOURCE_RULES = (rule_side_effect, rule_needs, rule_uptime, rule_rain, rule_luck,
-                rule_uses, rule_crowd)
+                rule_uses, rule_empowered, rule_crowd)
 
 
 # -- rules for the whole build ------------------------------------------------
@@ -254,6 +270,9 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
             corrections.append(Correction(rule.__name__[5:], source.name, factor, why))
             dps *= factor
         total += dps
+    # Already part of the numbers, but a player should know it.
+    corrections += [Correction("helper", name, share, "works that share of the time")
+                    for name, share in facts.helpers if share < 0.995]
 
     share, why = sustain(facts)
     if share < 1:

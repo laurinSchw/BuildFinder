@@ -847,6 +847,41 @@ local function minionCount(env, skill)
 	return 0, "uncounted"
 end
 
+-- How often per second hits freeze, electrocute or heavily stun the enemy. Each time makes
+-- the next one harder for a while, for a boss six times as hard. The same as PoB does it
+-- for the energy of Cast on Elemental Ailment, which starts to measure late on purpose.
+local function eventRate(o, kind, hitRate)
+	local buildup = tonumber(o[kind .. "BuildupAvg"]) or 0
+	if buildup <= 0 or hitRate <= 0 then return 0 end
+	local constants = d.gameConstants
+	local penalty, lasts = constants[kind .. "ThresholdModifier"] / 100, constants[kind .. "ModifierDuration"]
+	local held = constants[kind .. "Duration"] or 4
+	held = (held >= 1000 and held / 1000 or held) * (tonumber(o[kind .. "DurationMod"]) or 1)
+	local expiries, hit, begin, skipped, measured = {}, 0, 0, 16, 16
+	for event = 1, skipped + measured do
+		if event == skipped + 1 then begin = hit end
+		t_insert(expiries, hit / hitRate + lasts)
+		hit = hit + m_max(math.ceil(held * hitRate - 1e-9), 1)
+		local total = 0
+		while true do
+			while expiries[1] and expiries[1] * hitRate <= hit + 1e-9 do table.remove(expiries, 1) end
+			local each = buildup / (1 + penalty * #expiries)
+			local needed = math.ceil((100 - total) / each - 1e-9)
+			local free = expiries[1] and math.ceil(expiries[1] * hitRate - hit - 1e-9) or math.huge
+			if needed <= free then
+				hit = hit + needed - 1
+				break
+			end
+			total, hit = total + free * each, hit + free
+		end
+	end
+	return measured * hitRate / (hit - begin)
+end
+
+local function hitsPerSecond(o)
+	return (tonumber(o.HitChance) or 0) / 100 * (o.HitSpeed or o.Speed or 0) * (o.DpsMultiplier or 1)
+end
+
 local function facts(env)
 	local o, skill = env.player.output, env.player.mainSkill
 	local effect = skill.activeEffect.grantedEffect
@@ -862,7 +897,7 @@ local function facts(env)
 		local function add(name, dps, source)
 			if dps and dps > 0 then
 				for key, value in pairs(more or {}) do if source[key] == nil then source[key] = value end end
-				source.name, source.dps = name, dps
+				source.name, source.dps, source.uses, source.average = name, dps, o.Speed or 0, data.showAverage and true or false
 				t_insert(sources, source)
 			end
 		end
@@ -870,7 +905,7 @@ local function facts(env)
 		local interval = (o.Speed or 0) > 0 and 1 / o.Speed or nil
 		local lasting = o.HitSpeed and o.Duration and o.Speed and not data.triggered
 		add("hit", n("TotalDPS") * count, { duration = lasting and o.Duration or nil, interval = lasting and interval or nil,
-			lasting = lasting and true or false, uses = o.Speed, count = count })
+			lasting = lasting and true or false, count = count })
 		-- Of the rest an enemy only suffers from the strongest one, however many cause it.
 		add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = interval, lasting = o.Duration and true or false })
 		for _, ailment in ipairs({ "Bleed", "Ignite", "Poison" }) do
@@ -904,6 +939,21 @@ local function facts(env)
 	for _, r in ipairs(reasons) do missing = missing + r[2] end
 	local hits = list()
 	for _, kind in ipairs(damageTypes) do t_insert(hits, n(kind .. "MaximumHitTaken")) end
+	-- PoB lets Barrage repeat every attack, but it only empowers the next one.
+	local mods, empower = skill.skillModList, nil
+	if skill.skillTypes[SkillType.Barrageable] and mods:Flag(nil, "SequentialProjectiles") and mods:Sum("BASE", skill.skillCfg, "BarrageRepeats") > 0 then
+		for _, other in ipairs(env.player.activeSkillList) do
+			local effect = other.activeEffect.grantedEffect
+			if effect.id == "BarragePlayer" then
+				local level = effect.levels[other.activeEffect.level] or {}
+				local extra = effect.statSets[1].levels[other.activeEffect.level]
+				local wait = (level.cooldown or 2) + (extra and extra[1] or 410) / 100 / m_max(o.Speed or 1, 0.1)
+				empower = { name = "Barrage", more = 1 + mods:Sum("BASE", skill.skillCfg, "BarrageRepeats") * calcLib.mod(mods, skill.skillCfg, "BarrageRepeatDamage"),
+					cast = effect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed"),
+					wait = wait / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery") }
+			end
+		end
+	end
 	local curses, marks = 0, 0
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
 		local gem = group.gemList[1] and group.gemList[1].gemData
@@ -930,6 +980,8 @@ local function facts(env)
 		hitChance = n("HitChance"), area = tonumber(o.AreaOfEffectRadiusMetres) or 0,
 		area2 = tonumber(o.AreaOfEffectRadiusSecondaryMetres) or 0, combined = n("CombinedDPS"),
 		movement = n("EffectiveMovementSpeedMod"), minions = minions,
+		freezes = eventRate(o, "Freeze", hitsPerSecond(o)), electrocutes = eventRate(o, "Electrocute", hitsPerSecond(o)),
+		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower,
 	}
 end
 
@@ -1012,6 +1064,125 @@ local function cautiousFacts()
 	return weaker
 end
 
+-- Some helpers only work for a part of the time, PoB counts them always. PARTIAL gives
+-- the share of the time. false: so little that it is not worth asking.
+local MARK_BUFF = 10		-- seconds, starts when the mark is activated
+local PARTIAL = {
+	["Sniper's Mark"] = false,			-- helps one critical hit, then somebody has to mark again
+	["Freezing Mark"] = function(f) return m_min(1, MARK_BUFF * f.freezes) end,
+	["Voltaic Mark"] = function(f) return m_min(1, MARK_BUFF * f.electrocutes) end,
+}
+
+local function mix(one, other, share)
+	-- one for this share of the time, other for the rest
+	local mixed, rest = {}, {}
+	for key, value in pairs(one) do
+		mixed[key] = value
+		if type(value) == "number" and type(other[key]) == "number" and value ~= math.huge then
+			mixed[key] = share * value + (1 - share) * other[key]
+		end
+	end
+	mixed.ehp = m_min(one.ehp, other.ehp)
+	for _, source in ipairs(other.sources) do rest[source.name] = source end
+	mixed.sources = list()
+	for _, source in ipairs(one.sources) do
+		local same = rest[source.name]
+		rest[source.name] = nil
+		source.dps = share * source.dps + (1 - share) * (same and same.dps or 0)
+		t_insert(mixed.sources, source)
+	end
+	for _, source in ipairs(other.sources) do
+		if rest[source.name] then
+			source.dps = (1 - share) * source.dps
+			t_insert(mixed.sources, source)
+		end
+	end
+	return mixed
+end
+
+local function realFacts()
+	local groups, partial = build.skillsTab.socketGroupList, {}
+	for i, group in ipairs(groups) do
+		local gem = i > 1 and group.enabled and leader(group)
+		local rule = gem and PARTIAL[gem.name]
+		if rule == false then group.enabled = false; t_insert(partial, { group = group })
+		elseif rule then t_insert(partial, { group = group, rule = rule, name = gem.name }) end
+	end
+	local result = cautiousFacts()
+	local env, used = lastEnv, list()
+	for _, helper in ipairs(partial) do
+		local share = helper.rule and helper.rule(result) or 0
+		if helper.rule and share < 1 then
+			helper.group.enabled = false
+			result = mix(result, cautiousFacts(), share)
+			helper.group.enabled = true
+		end
+		if helper.rule then t_insert(used, { name = helper.name, share = share }) end
+	end
+	for _, helper in ipairs(partial) do helper.group.enabled = true end
+	lastEnv = env
+	result.helpers = used
+	return result
+end
+
+-- A skill can hit the same enemy with several of its parts. PoB calculates one at a time.
+-- blend.parts: number of the part -> how often it comes per use, or in a row of uses
+-- (blend.turn), like the third strike of three.
+local function blendedFacts(blend)
+	local first = realFacts()
+	local main = build.skillsTab.socketGroupList[1]
+	local gem
+	for _, other in ipairs(blend and main.gemList or {}) do
+		if not gem and other.gemData and not other.gemData.grantedEffect.support then gem = other end
+	end
+	if not gem then return first end
+	local id = gem.gemData.grantedEffectId
+	local sets, chosen = gem.gemData.grantedEffect.statSets, gem.statSet and gem.statSet[id] or 1
+	if not blend.parts[chosen] then return first end
+	local env, old, all, total = lastEnv, gem.statSet, { { f = first, part = chosen } }, 0
+	for part = 1, #sets do
+		if blend.parts[part] and part ~= chosen then
+			gem.statSet = { [id] = part }
+			t_insert(all, { f = realFacts(), part = part })
+		end
+	end
+	gem.statSet, lastEnv = old, env
+	local uses, count, mana, life = 0, 0, 0, 0
+	for _, one in ipairs(all) do
+		one.weight = blend.parts[one.part]
+		if blend.turn then
+			local time = one.weight / m_max(one.f.speed, 0.01)
+			count, total, one.weight = count + one.weight, total + time, time
+		end
+	end
+	local sources, strongest = list(), {}
+	for _, one in ipairs(all) do
+		if blend.turn then one.weight = one.weight / total end
+		mana, life = mana + one.weight * one.f.manaCost, life + one.weight * one.f.lifeCost
+		for _, source in ipairs(one.f.sources) do
+			source.part = one.part
+			if source.kind == "ailment" then
+				-- the enemy suffers from the strongest one only
+				if source.hits then source.hits = source.hits * one.weight end
+				local other = strongest[source.name]
+				if not other then
+					strongest[source.name] = source
+					t_insert(sources, source)
+				elseif source.dps > other.dps then
+					for i, known in ipairs(sources) do if known == other then sources[i] = source end end
+					strongest[source.name] = source
+				end
+			else
+				source.dps, source.name = source.dps * one.weight, sets[one.part].label .. ": " .. source.name
+				t_insert(sources, source)
+			end
+		end
+	end
+	first.sources = sources
+	if blend.turn then first.manaCost, first.lifeCost, first.speed = mana, life, count / total end
+	return first
+end
+
 -- A big weapon in the other hand stays there when the passive that allowed it is
 -- gone. PoB only looks at that when somebody clicks.
 local function handsFit()
@@ -1030,7 +1201,7 @@ end
 function bf_measure(text)
 	local want = assert(loadstring(text))()
 	apply(want)
-	local result = cautiousFacts()
+	local result = blendedFacts(want.blend)
 	if not handsFit() then t_insert(result.problems, "nobody can hold both of these weapons") end
 	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
 	return toJson(result)
@@ -1155,9 +1326,11 @@ local function loadForeign(text)
 	return foreignGroups(), ignored, old
 end
 
--- how: the enemy, and behind a "|" the key of the group that counts as main skill
+-- how: the enemy, the key of the group that counts as main skill (or nothing) and the
+-- parts of the skill that count together, as in bf_measure, with "|" between them
 function bf_measure_xml(text, how)
-	local enemy, key = how:match("^([^|]*)|?(.*)$")
+	local enemy, blend, key = how:match("^([^|]*)|([^|]*)|(.*)$")
+	blend = assert(loadstring("return " .. (blend ~= "" and blend or "nil")))()
 	local ok, result = pcall(function()
 		local groups = loadForeign(text)
 		local main
@@ -1165,7 +1338,7 @@ function bf_measure_xml(text, how)
 			if key == "" and entry.main or entry.key == key then main = main or entry end
 		end
 		if main then useAsMain(groups, main, enemy) else setGoal({ enemy = enemy }, build.characterLevel, false) end
-		return toJson(cautiousFacts())
+		return toJson(blendedFacts(blend))
 	end)
 	forget()
 	if not ok then error(result, 0) end

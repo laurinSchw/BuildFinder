@@ -80,6 +80,13 @@ class Damage(unittest.TestCase):
         hammer = Source("hammer", 4_600_000, uses_per_second=1.0, max_uses_per_second=0.2)
         self.assertAlmostEqual(dps(hammer), 920_000)
 
+    def test_barrage_repeats_one_shot_per_cooldown(self):
+        """Path of Building doubles every shot, a player gets the next one doubled."""
+        slow = dps(Source("arrow", 2000, empowered=(2.0, 5.0, 0.5, 1.0)))       # 4.5 shots in 5 seconds, one twice
+        self.assertAlmostEqual(slow, 1000 * 5.5 / 5)
+        fast = dps(Source("arrow", 2000, empowered=(2.0, 2.0, 0.5, 4.0)))       # costs two shots, brings one
+        self.assertAlmostEqual(fast, 1000)
+
     def test_only_twelve_crag_leapers_reach_the_boss(self):
         self.assertAlmostEqual(dps(Source("leaper", 2700, kind="minion", count=27, melee_minion=True)), 1200)
         self.assertEqual(dps(Source("archer", 2700, kind="minion", count=27)), 2700)

@@ -45,6 +45,8 @@ class Skill:
     text: str = ""
     usable: tuple[int, ...] = (1,)          # parts that really hit in normal use
     minion: bool = False                    # its damage is dealt by minions
+    blend: tuple[tuple[int, float], ...] = ()   # parts that hit the same enemy, and how often per use
+    in_turn: bool = False                   # ... or how often in a row of uses, like every third strike
 
 
 @dataclass(frozen=True)

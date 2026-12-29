@@ -54,6 +54,15 @@ def goal_table(goal: Goal) -> str:
     return f"{{enemy={quote(goal.enemy)}}}"
 
 
+def blend_table(data: GameData, name: str) -> str:
+    """The parts of a skill that count together, nothing if it is only one."""
+    skill = data.skills.get(name)
+    if not skill or not skill.blend:
+        return ""
+    parts = ",".join(f"[{part}]={times:g}" for part, times in skill.blend)
+    return f"{{turn={'true' if skill.in_turn else 'false'},parts={{{parts}}}}}"
+
+
 def build_table(data: GameData, build: Build, goal: Goal, campaign=()) -> str:
     groups = []
     for g in build.groups:
@@ -65,6 +74,8 @@ def build_table(data: GameData, build: Build, goal: Goal, campaign=()) -> str:
     items = [f"[{quote(slot)}]={item_table(data, item)}" for slot, item in build.items]
     items += [f"[{quote(f'Jewel {node}')}]={item_table(data, item)}" for node, item in build.jewels]
     nodes = sorted(build.nodes | set(campaign))
+    blend = blend_table(data, build.main.skill)
     return (f"return {{class={quote(build.character)},ascendancy={quote(build.ascendancy)},level={build.level},"
             f"goal={goal_table(goal)},nodes={numbers(nodes)},choices={{{choices}}},"
-            f"items={{{','.join(items)}}},groups={{{','.join(groups)}}}}}")
+            f"items={{{','.join(items)}}},groups={{{','.join(groups)}}}"
+            f"{f',blend={blend}' if blend else ''}}}")

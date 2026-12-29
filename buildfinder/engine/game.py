@@ -41,18 +41,53 @@ NOT_SEARCHABLE = ("Meta", "Trigger", "Triggered", "Totem", "UsedByTotem", "Summo
                   "Aura", "Minion", "CreatesMinion", "Warcry", "Herald", "Offering", "Banner", "Companion", "Reservation",
                   "HasReservation", "Mark", "AppliesCurse")
 
-# Besides the first part of a skill only these count, because they also hit an
-# enemy that stands alone. The beams of Lightning Arrow or the bolts of Lightning
-# Spear fly at other enemies, some parts need a frozen enemy, an infusion or a
-# detonator, and some are just every third strike.
-SECOND_PARTS = {
-    "Fireball": "Explosion", "Essence Drain": "Damage over Time", "Poisonburst Arrow": "Poison Burst",
-    "Stormcaller Arrow": "Bolt", "Earthquake": "Aftershock", "Supercharged Slam": "Aftershock",
-    "Explosive Spear": "Explosion", "Gas Arrow": "Gas Cloud", "Volcano": "Projectiles",
-    "Conductive Runes": "Explosion", "Toxic Growth": "Pustules",
+# Path of Building calculates the damage parts of a skill one at a time. Only parts that
+# hit an enemy standing alone count. The beams of Lightning Arrow or the bolts of Lightning
+# Spear fly at other enemies, some parts need a frozen enemy, an infusion or a detonator.
+#
+# Instead of the first part one of these, whichever is better:
+OTHER_PARTS = {
+    "Fireball": ("Projectile", "Explosion"), "Stormcaller Arrow": ("Arrow", "Bolt"),
+    "Explosive Spear": ("Spear", "Explosion"), "Gas Arrow": ("Arrow", "Gas Cloud"),
+    "Sandblast": ("Sand Disk",), "Spearfield": ("Explosion",), "Tempest Bell": ("Impact",),
+    "Frozen Locus": ("Explosion",), "Conductive Runes": ("Explosion",), "Stampede": ("Slam",),
+    "Frostflame Nova": ("Volatile Ice",), "Elemental Sundering": ("Lightning", "Fire"), "Snap": ("Lightning", "Fire"),
 }
-# Does nothing without another skill that prepares it.
-NEEDS_ANOTHER_SKILL = {"Magnetic Salvo"}
+# One use hits the same enemy with all of these. The number is how often, if not every time.
+PERFECT = 0.75                              # how often a player gets the timing right, estimated
+TOGETHER = {
+    "Boneshatter": {"Initial Strike": 1, "Shockwave": 1},
+    "Earthquake": {"Aftershock": 1, "Impact": 1},
+    "Essence Drain": {"Damage over Time": 1, "Projectile": 1},
+    "Frost Darts": {"Projectile": 1, "Ice Chunk": 1},
+    "Gas Grenade": {"Gas Cloud": 1, "Primary Grenade": 1},
+    "Glacial Cascade": {"Final Burst": 1, "Wave": 1},
+    "Poisonburst Arrow": {"Arrow": 1, "Poison Burst": 1},
+    "Rapid Assault": {"Final Strike": 1, "Normal Strikes": 1},
+    "Rolling Slam": {"Second Slam": 1, "First Slam": 1},
+    "Shield Charge": {"Collision": 1, "Area of Effect": 1},
+    "Snipe": {"Explosion": PERFECT, "Arrow": 1},
+    "Storm Lance": {"Lodged Spear": 1, "Projectile": 1},
+    "Supercharged Slam": {"Impact": 1, "Aftershock": 1},
+    "Tornado Shot": {"Impact": 1, "Tornado": 1},
+    "Toxic Growth": {"Explosion": 1, "Pustules": 1},
+    "Vine Arrow": {"Vines": 1, "Impact": 1},
+    "Volcano": {"Projectiles": 1, "Eruption": 1},
+}
+# These follow each other, so many times each in one round.
+IN_TURN = {
+    "Gathering Storm": {"Perfect Dash": PERFECT, "Normal Dash": 1 - PERFECT},
+    "Haemorrhage": {"Normal Strikes": 2, "Final Strike": 1},
+    "Ice Strike": {"Normal Strikes": 2, "Third Strike": 1},
+    "Perfect Strike": {"Perfect Strike": PERFECT, "Normal Strikes": 1 - PERFECT},
+    "Primal Strikes": {"Normal Strikes": 2, "Final Strike": 1},
+    "Tempest Flurry": {"Normal Strikes": 2, "Third Strike": 1, "Fourth Strike": 1},
+}
+# Does nothing without another skill that prepares it, or Path of Building knows no damage of it.
+NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
+# Skills somebody uses beside the main skill to make it stronger. What they bring counts
+# only for the time they really work, see PARTIAL in bridge.lua.
+HELPERS = {"Barrage", "Freezing Mark", "Voltaic Mark"}
 
 PLANS = (
     Plan("free"),
@@ -133,15 +168,23 @@ def _skills(raw) -> dict[str, Skill]:
         mark = bool(types.get("Mark"))
         aura = bool(s["spirit"] and (types.get("Buff") or types.get("Persistent")) and not s["minion"]
                     and not types.get("Meta") and not types.get("Herald") and not types.get("Triggered"))
-        buff = (aura or curse) and not mark
+        buff = (aura or curse) and not mark or s["name"] in HELPERS
         shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE)
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
-            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"],
-            usable=tuple(i for i, label in enumerate(s["parts"], 1)
-                         if i == 1 or label == SECOND_PARTS.get(s["name"])))
+            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s))
     return result
+
+
+def _parts(s: dict) -> dict:
+    """Which damage parts of a skill count, as fields of ``Skill``."""
+    number = {label: i for i, label in reversed([*enumerate(s["parts"], 1)])}
+    blend = TOGETHER.get(s["name"]) or IN_TURN.get(s["name"])
+    if blend:
+        parts = tuple((number[label], times) for label, times in blend.items())
+        return {"usable": (parts[0][0],), "blend": parts, "in_turn": s["name"] in IN_TURN}
+    return {"usable": tuple(number[label] for label in OTHER_PARTS.get(s["name"], s["parts"][:1])) or (1,)}
 
 
 NOT_A_BASE = re.compile(r"Runeforged|Runemastered|^Runefather|^Random|Energy Blade")

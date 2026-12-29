@@ -24,7 +24,7 @@ from ..model import Build, Goal
 from ..realism import Facts, Source
 from .game import CAMPAIGN, game_data
 from . import view
-from .text import build_table
+from .text import blend_table, build_table
 
 HOME = Path(__file__).resolve().parent.parent.parent
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
@@ -42,7 +42,13 @@ RAIN = {"Firestorm", "Rain of Arrows", "Thunderstorm", "Siege Cascade", "Rain of
 # counts a full hit for every cast.
 # Flame Breath is channelled with 9.6 hits a second, but has a cooldown of 6 seconds
 # that PoB shows and ignores: about 2 seconds of breath in 6.
-SLOW = {"Arohongui's Bloodmoon": 0.25, "Living Bomb": 0.5, "Flame Breath": 3.2}
+SLOW = {"Arohongui's Bloodmoon": 0.25, "Living Bomb": 0.5, "Flame Breath": 3.2,
+        # these consume an ailment that somebody has to inflict again
+        "Snap": 0.25, "Elemental Sundering": 0.25, "Frostflame Nova": 0.25}
+# Path of Building reads the time between two bolts in seconds, but it is in milliseconds.
+MILLISECONDS = {"Thunderstorm"}
+# Parts that only come when the enemy is stunned, as often as Path of Building's build-up says.
+ON_STUN = {("Boneshatter", "Shockwave")}
 ONLY_AVERAGE = 0.5                         # PoB itself gives no damage per second here
 
 # Minions, uses per second. All of these are cautious estimates.
@@ -170,10 +176,15 @@ def minion_source(s: dict, m: dict) -> Source:
                   uses_per_second=all_uses if limited else None, max_uses_per_second=most if limited else None)
 
 
+def _empowered(raw: dict, s: dict) -> tuple[float, float, float, float] | None:
+    e = raw.get("empower")
+    return (e["more"], e["wait"], e["cast"], s["uses"]) if e and s["uses"] and s.get("kind", "hit") == "hit" else None
+
+
 def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     skill = data.skills.get(build.main.skill)
     needs = []
-    limit = None
+    limits = []
     rain = None
     if build.main.skill in RAIN and raw["area"] and raw["area2"]:
         rain = max(raw["area"], raw["area2"]), min(raw["area"], raw["area2"])
@@ -183,21 +194,27 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         limits = [USES[n] for n in skill.needs if n in USES]
         if skill.name in SLOW:
             limits.append(SLOW[skill.name])
-        if raw["onlyAverage"]:
-            limits.append(ONLY_AVERAGE)
-        limit = min(limits) if limits else None
     sources = []
     for s in raw["sources"]:
         if s.get("minion"):
             sources.append(minion_source(s, raw["minions"]))
             continue
+        most = [*limits, *([ONLY_AVERAGE] if skill and s["average"] else [])]
+        if skill and s.get("part") and (skill.name, skill.parts[s["part"] - 1]) in ON_STUN:
+            most.append(raw["stuns"])
+        limit = min(most) if most else None
+        if skill and skill.name in MILLISECONDS and s.get("lasting") and 0 < raw["hitSpeed"] < 0.1:
+            s = {**s, "dps": 1000 * s["dps"]}
+        interval, lasting = s.get("interval"), bool(s.get("lasting"))
+        if limit and lasting:                   # used rarely, but it stays for a while
+            interval, limit = max(interval or 0, 1 / limit), None
         sources.append(Source(
             s["name"], s["dps"], kind=s.get("kind", "hit"), needs=tuple(needs),
-            duration=s.get("duration"), interval=s.get("interval"),
-            counted_as_lasting=bool(s.get("lasting")),
+            duration=s.get("duration"), interval=interval, counted_as_lasting=lasting,
             area_radius=rain[0] if rain else None, bolt_radius=rain[1] if rain else None,
             chance=s.get("chance"), hits_per_second=s.get("hits"),
-            uses_per_second=raw["speed"] if limit else None, max_uses_per_second=limit))
+            uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
+            empowered=_empowered(raw, s)))
     return Facts(
         sources=tuple(sources), ehp=raw["ehp"], max_hits=tuple(raw["maxHits"]), life=raw["life"],
         mana=raw["mana"], energy_shield=raw["energyShield"], mana_cost=raw["manaCost"],
@@ -206,7 +223,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         curses=max(raw["curses"], raw["marks"] - raw["markLimit"] + raw["curseLimit"]),
         curse_limit=raw["curseLimit"], resists=tuple(raw["resists"]), chaos_resist=raw["chaosResist"],
         chaos_immune=raw["chaosImmune"], missing_attributes=raw["missingAttributes"],
-        problems=tuple(raw["problems"]), extra=raw)
+        problems=tuple(raw["problems"]), helpers=tuple((h["name"], h["share"]) for h in raw["helpers"]), extra=raw)
 
 
 class Engine:
@@ -233,7 +250,7 @@ class Engine:
     def measure_xml(self, xml: str, goal: Goal, skill: str, main: str = "") -> Facts:
         """A foreign build with its own items and tree, but our enemy and settings.
         ``main`` is the key of a gem group from ``read_xml``, "" = the one selected in the file."""
-        raw = self._foreign("xml", f"{goal.enemy}{f'|{main}' if main else ''}\n{xml}")
+        raw = self._foreign("xml", f"{goal.enemy}|{blend_table(self.data, skill)}|{main}\n{xml}")
         from ..model import Group
         return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
 

@@ -146,7 +146,13 @@ class Finder:
             main = build.with_main(replace(build.main, part=part))
             ideas += [main] + [gear.place(search, main, "Weapon 1", self.data.plain(b.name))
                                for b in bases]
-        return search.best(state, ideas)
+        state = search.best(state, ideas)
+        if state.score > 0:
+            return state
+        # Some skills need a shield or a second weapon as well.
+        pairs = [gear.place(search, i, "Weapon 2", self.data.plain(b.name))
+                 for i in ideas for b in self.data.bases_for("Weapon 2", i)]
+        return search.best(state, pairs)
 
     def first(self, ascendancy: str, plan: Plan) -> Arm | None:
         made = self.start(ascendancy, plan)
@@ -200,7 +206,9 @@ class Finder:
                 if plan.name in self.templates:
                     break
         if not self.templates:
-            raise ValueError(f"{self.skill} deals no damage that counts, with any weapon")
+            corpses = "corpse" in self.data.skills[self.skill].needs
+            raise ValueError(f"{self.skill} deals no damage that counts, with any weapon"
+                             + (". It needs corpses, and a lone boss leaves none" if corpses else ""))
         for ascendancy in self.ascendancies:
             for plan in self.data.plans_for(self.skill):
                 arm = self.first(ascendancy, plan)

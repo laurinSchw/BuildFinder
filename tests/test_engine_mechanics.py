@@ -1,0 +1,180 @@
+"""Mechanics of the game that Path of Building counts too high, too low or not at all.
+
+Skipped when Path of Building is not there.
+"""
+import random
+import unittest
+from dataclasses import replace
+
+from buildfinder import pobcode
+from buildfinder.backend import BackendMissing
+from buildfinder.engine import backend
+from buildfinder.evaluator import Evaluator
+from buildfinder.model import Build, Goal, Group, Item
+from buildfinder.realism import judge
+from buildfinder.search.core import Search
+from buildfinder.search.finder import Finder
+
+BACKEND = None
+
+
+def setUpModule():
+    global BACKEND
+    try:
+        BACKEND = backend(1)
+    except BackendMissing as error:
+        raise unittest.SkipTest(str(error))
+
+
+def tearDownModule():
+    if BACKEND:
+        BACKEND.engines[0].close()
+
+
+class Mechanics(unittest.TestCase):
+    def setUp(self):
+        self.data, self.engine = BACKEND.data, BACKEND.engines[0]
+        self.goal = Goal()
+
+    def user(self, skill, *helpers, part=None, ascendancy="Titan", supports=()) -> Build:
+        """A bare character with a weapon for the skill."""
+        info = self.data.skills[skill]
+        build = Build(self.data.classes[ascendancy], ascendancy, 90, (
+            Group(skill, tuple(supports), part=part or info.usable[0]), *(Group(h, role="buff") for h in helpers)))
+        for kind in sorted(info.weapons - {"None"})[-1:]:
+            build = build.with_item("Weapon 1", Item(self.base(kind)))
+        return build
+
+    def base(self, kind):
+        return max((b for b in self.data.bases.values() if b.weapon == kind and b.craftable and b.level_req <= 90),
+                   key=lambda b: b.level_req).name
+
+    def judge(self, build):
+        return judge(self.engine.measure(build, self.goal), self.goal)
+
+
+class Parts(Mechanics):
+    def test_every_named_part_exists(self):
+        from buildfinder.engine.game import IN_TURN, OTHER_PARTS, TOGETHER
+        for table in (OTHER_PARTS, TOGETHER, IN_TURN):
+            for skill, labels in table.items():
+                self.assertLessEqual(set(labels), set(self.data.skills[skill].parts), skill)
+                self.assertTrue(self.data.skills[skill].shown, skill)
+
+    def test_every_searchable_skill_deals_damage_or_needs_something(self):
+        """Sandblast once stopped the search because its first part deals no damage."""
+        silent = []
+        for skill in self.data.skills.values():
+            if not skill.shown:
+                continue
+            weapons = [Item(self.base(kind)) for kind in sorted(skill.weapons - {"None"})] or [None]
+            best = 0
+            for weapon in weapons:
+                for part in skill.usable:
+                    build = self.user(skill.name, part=part).with_item("Weapon 1", weapon)
+                    for other in (None, weapon, Item(self.base("Tower Shield")), Item(self.base("Buckler"))):
+                        best = best or self.judge(build.with_item("Weapon 2", other)).raw_dps
+                if best:
+                    break
+            if not best:
+                silent.append(skill.name)
+        self.assertEqual(silent, ["Bitter Dead"], "it needs corpses")
+
+    def test_skills_that_need_something_in_the_other_hand_get_it(self):
+        for skill in ("Shield Charge", "Gladiator's Prowess"):
+            search = Search(self.data, Evaluator([self.engine], self.goal), random.Random(1))
+            finder = Finder(self.data, search.evaluate, skill, 90, ascendancies=["Titan"])
+            build = replace(self.user(skill), items=())
+            armed = finder._armed(search, build)
+            self.assertGreater(armed.score, 0, skill)
+            self.assertIsNotNone(armed.build.item("Weapon 2"), skill)
+
+    def test_parts_that_hit_together_add_up(self):
+        both = self.user("Earthquake")
+        alone = [self.engine.measure(replace(both, groups=(Group("Earthquake", part=p),)), self.goal) for p in (1, 2)]
+        hits = {s.name: s.dps for s in alone[0].sources if s.kind == "hit"}
+        self.assertEqual(set(hits), {"Impact: hit", "Aftershock: hit"})
+        self.assertEqual({s.name: round(s.dps, 6) for s in alone[1].sources if s.kind == "hit"},
+                         {name: round(dps, 6) for name, dps in hits.items()})
+
+    def test_the_third_strike_is_every_third_one(self):
+        build = self.user("Ice Strike", ascendancy="Invoker")
+        facts = self.engine.measure(build, self.goal)
+        hits = {s.name: s for s in facts.sources if s.kind == "hit"}
+        normal, third = hits["Normal Strikes: hit"], hits["Third Strike: hit"]
+        time = 2 / normal.empowered[3] + 1 / third.empowered[3] if normal.empowered else None
+        self.assertIsNone(time, "nothing empowers these")
+        speeds = facts.extra["speed"]
+        single = {}
+        for part in (1, 2):
+            skill = self.data.skills.pop("Ice Strike")
+            try:                                     # without the table there is only one part
+                self.data.skills["Ice Strike"] = replace(skill, blend=())
+                raw = self.engine.measure(replace(build, groups=(Group("Ice Strike", part=part),)), self.goal).extra
+            finally:
+                self.data.skills["Ice Strike"] = skill
+            single[part] = raw["sources"][0]["dps"], raw["speed"]
+        round_ = 2 / single[1][1] + 1 / single[2][1]
+        self.assertAlmostEqual(speeds, 3 / round_)
+        self.assertAlmostEqual(normal.dps, single[1][0] * (2 / single[1][1]) / round_)
+        self.assertAlmostEqual(third.dps, single[2][0] * (1 / single[2][1]) / round_)
+
+    def test_a_foreign_build_is_counted_the_same_way(self):
+        for skill, ascendancy in (("Earthquake", "Titan"), ("Ice Strike", "Invoker"), ("Sandblast", "Titan")):
+            build = self.user(skill, ascendancy=ascendancy)
+            code = pobcode.encode(self.engine.save(build, self.goal))
+            again = self.engine.measure_xml(pobcode.decode(code), self.goal, skill)
+            facts = self.engine.measure(build, self.goal)
+            self.assertEqual([(s.name, round(s.dps, 3)) for s in again.sources],
+                             [(s.name, round(s.dps, 3)) for s in facts.sources], skill)
+
+    def test_a_sand_disk_stays_longer_than_glory_takes(self):
+        verdict = self.judge(self.user("Sandblast"))
+        self.assertGreater(verdict.dps, 0.95 * verdict.raw_dps)
+
+    def test_the_shockwave_needs_a_stunned_boss(self):
+        facts = self.engine.measure(self.user("Boneshatter"), self.goal)
+        wave = next(s for s in facts.sources if s.name == "Shockwave: hit")
+        self.assertEqual(wave.max_uses_per_second, facts.extra["stuns"])
+        self.assertLess(facts.extra["stuns"], 0.2)
+
+
+class Helpers(Mechanics):
+    def archer(self, *helpers):
+        return self.user("Lightning Arrow", *helpers, ascendancy="Deadeye").with_item("Weapon 1", Item(self.base("Bow")))
+
+    def test_barrage_helps_one_shot_and_not_all(self):
+        without, with_it = self.judge(self.archer()), self.judge(self.archer("Barrage"))
+        self.assertGreater(with_it.raw_dps, 2 * without.raw_dps)          # what Path of Building says
+        self.assertLess(with_it.dps, 1.25 * without.dps)
+        self.assertGreaterEqual(with_it.dps, 0.999 * without.dps)
+        self.assertIn("empowered", [c.rule for c in with_it.corrections])
+
+    def test_marks_count_as_often_as_the_boss_is_frozen(self):
+        build = self.user("Comet", ascendancy="Stormweaver").with_item("Weapon 1", Item(self.base("Staff")))
+        marked = replace(build, groups=(*build.groups, Group("Freezing Mark", role="buff")))
+        facts = self.engine.measure(marked, self.goal)
+        (name, share), = facts.helpers
+        self.assertEqual(name, "Freezing Mark")
+        self.assertLess(share, 0.5, "a weak character hardly ever freezes a boss")
+        plain = self.judge(build)
+        self.assertAlmostEqual(judge(facts, self.goal).dps, plain.dps * (1 + 0.35 * share), delta=0.06 * plain.dps)
+
+    def test_snipers_mark_is_gone_after_one_hit(self):
+        build = self.archer()
+        marked = replace(build, groups=(*build.groups, Group("Sniper's Mark", role="buff")))
+        self.assertAlmostEqual(self.judge(marked).dps, self.judge(build).dps, places=6)
+
+    def test_nothing_stays_switched_off(self):
+        build = self.archer("Voltaic Mark", "Barrage")
+        first = self.engine.measure(build, self.goal).extra
+        self.engine.measure(self.user("Earthquake"), self.goal)
+        self.assertEqual(self.engine.measure(build, self.goal).extra, first)
+
+    def test_the_search_offers_them(self):
+        self.assertLessEqual({"Barrage", "Freezing Mark", "Voltaic Mark"}, set(self.data.buffs(90)))
+        self.assertNotIn("Sniper's Mark", self.data.buffs(90))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from typing import Protocol
 
 from .model import Build, Goal
@@ -45,7 +46,8 @@ class Evaluator:
             with self._lock:
                 self._free.append(engine)
                 self._lock.notify()
-        return judge(facts, self.goal)
+        # A million verdicts are remembered. With all the raw numbers they would need 8 GB.
+        return judge(replace(facts, extra={}), self.goal)
 
     def __call__(self, build: Build) -> Verdict:
         return self.many([build])[0]
