@@ -30,7 +30,7 @@ def allowed(search: Search, build, index: int, names) -> bool:
     if index and any(data.supports[s].family in families for i, g in enumerate(build.groups[1:], 1)
                      if i != index and g.role == "buff" for s in g.supports if s in data.supports):
         return False                    # the same bonus from two buffs counts once
-    elsewhere = {s for i, g in enumerate(build.groups) if i != index for s in g.supports}
+    elsewhere = {s for i, g in enumerate(build.groups) if i != index for s in g.supports} | {g.trigger for g in build.groups}
     return not any(data.supports[n].lineage and n in elsewhere for n in names)
 
 

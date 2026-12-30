@@ -39,6 +39,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Uniques on a base of their own | 28 of them, like Sable Edge or Liminal Coil. That wand knows no limit for curses, and each curse costs time |
 | Supports with a price | Rageforged takes 10 Rage for every use. Extraction, Medved's Felling, Sacrificial Offering, Guatelitzi's Ablation and Atziri's Impatience take life. Who has none, like with Chaos Inoculation, cannot use them |
 | Skills from ascendancies | The five concoctions of the Pathfinder, with as many throws as the charges of a mana flask allow, the Infernal Hound, the Wild Protector and Manifest Weapon |
+| Dark Consequences from the support Doedre's Undoing | Toads from two cursed areas, eight explosions a second. The enemy stands in both 75 % of the time, estimated |
 | Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
 | Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
 | Pain Offering, Soul Offering | 70 % of the time, and only with skeletons. Those that a sceptre brings are enough. Casting them again takes time |
@@ -66,7 +67,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Order | Mechanic | Why it matters |
 |---|---|---|
 | 1 | Unbound Avatar | How fast it fills up is nowhere written |
-| 2 | Skills from supports as main skill | For example Doedre's Undoing |
+| 2 | Damage that a support adds to the main skill | For example Living Lightning or Volcanic Eruption. It is left out, so builds with them are a bit stronger than shown |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
 ## Stays out, and why

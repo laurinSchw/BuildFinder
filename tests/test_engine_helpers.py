@@ -594,6 +594,50 @@ class FromPassives(Helpers):
         self.assertFalse([p for p in check(self.data, build) if "needs a weapon" in p])
 
 
+class FromSupports(Helpers):
+    """Dark Consequences comes from the support Doedre's Undoing on a curse."""
+
+    def toads(self, *helpers, part=1, supports=()):
+        build = self.user("Dark Consequences", *helpers, ascendancy="Lich", part=part, supports=supports)
+        wand = self.base("Wand")
+        return build.with_main(replace(build.main, trigger="Doedre's Undoing")).with_item("Weapon 1", Item(wand))
+
+    def test_two_areas_with_toads_and_the_time_for_the_curse(self):
+        verdict = self.judge(self.toads())
+        self.assertGreater(verdict.dps, 1000)
+        self.assertAlmostEqual(verdict.facts.extra["speed"], 8, 2)
+        self.assertTrue(0.05 < verdict.facts.busy < 0.25)
+        self.assertLess(verdict.dps, 0.75 * verdict.raw_dps)        # the enemy does not always stand in both
+        self.assertEqual(verdict.facts.curses, 1)
+        self.assertTrue(self.judge(self.toads("Enfeeble")).problems)    # a second curse is one too many
+
+    def test_despair_helps_chaos_damage_most(self):
+        parts = self.data.skills["Dark Consequences"].parts
+        best = max(self.data.skills["Dark Consequences"].usable, key=lambda p: self.judge(self.toads(part=p)).dps)
+        self.assertEqual(parts[best - 1], "Despair")
+
+    def test_the_rules_want_the_support(self):
+        build = self.toads(supports=["Chaos Mastery"])
+        self.assertEqual([p for p in check(self.data, build) if "Dark" in p or "Doedre" in p], [])
+        without = build.with_main(replace(build.main, trigger=""))
+        self.assertIn("Dark Consequences needs Doedre's Undoing", check(self.data, without))
+        self.assertNotIn("Doedre's Undoing", self.data.fits["Dark Consequences"])
+        five = build.with_main(build.main.with_supports(self.data.fits["Dark Consequences"][:5]))
+        self.assertIn("Dark Consequences has 5 supports", check(self.data, five))
+
+    def test_import_code_and_search(self):
+        build = self.toads(supports=["Chaos Mastery"])
+        facts = self.measure(build)
+        again = self.engine.measure_xml(self.engine.save(build, self.goal), self.goal, "Dark Consequences")
+        self.assertAlmostEqual(sum(s.dps for s in again.sources), sum(s.dps for s in facts.sources), 2)
+        finder = Finder(self.data, Evaluator([self.engine], self.goal), "Dark Consequences", 90, ascendancies=["Lich"])
+        start, _ = finder.start("Lich", self.data.plans[0])
+        self.assertEqual(start.main.trigger, "Doedre's Undoing")
+        armed = finder._armed(finder.search, start, self.data.plans[0])
+        self.assertGreater(armed.score, 0)
+        self.assertEqual([p.name for p in self.data.plans_for("Dark Consequences") if p.trigger], [])
+
+
 class Uniques(Helpers):
     def test_uniques_on_bases_of_their_own_are_offered(self):
         for name in ("Sable Edge", "Liminal Coil", "The Whispering Ice", "Twisted Empyrean"):

@@ -285,16 +285,16 @@ def _skills(raw, givers, granting) -> dict[str, Skill]:
                     and not types.get("Meta") and not types.get("Herald") and not types.get("Triggered"))
         buff = (aura or curse) and not mark or s["name"] in HELPERS
         shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE) \
-            or s["name"] in TOTEMS or s["name"] in MINIONS or s["name"] in MONSTERS
+            or s["name"] in TOTEMS or s["name"] in MINIONS or s["name"] in MONSTERS or bool(s.get("inside"))
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(set(s["weapons"]) - NOT_RELEASED or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
             s["level"], *(givers.get(s["name"], ((), "")) if s["fromItem"] else ((), "")),
-            granted_at=granting.get(s["name"], ()) if s["fromTree"] or s["fromItem"] else (), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
+            inside=s.get("inside", ""), granted_at=granting.get(s["name"], ()) if s["fromTree"] or s["fromItem"] else (), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
                            for part in range(1, len(m["parts"]) + 1)),
-            triggers=_used_by(types, s["weapons"]) if shown else (CURSE_AURA,) if curse and not mark else (), fuels=shown and s["name"] in MAKES_CHARGES,
+            triggers=() if s.get("inside") else _used_by(types, s["weapons"]) if shown else (CURSE_AURA,) if curse and not mark else (), fuels=shown and s["name"] in MAKES_CHARGES,
             charges=s["name"] in ALSO_SOURCE or shown and not needs and not any(types.get(t) for t in NO_SOURCE)
             and s["name"] not in NEVER_SOURCE and s["name"] not in OTHER_PARTS | TOGETHER | IN_TURN)
     return result
@@ -318,6 +318,8 @@ def _parts(s: dict) -> dict:
     number = {label: i for i, label in reversed([*enumerate(s["parts"], 1)])}
     if s["name"] in MINIONS:
         return {"usable": tuple(number[label] for label in MINIONS[s["name"]])}
+    if s.get("inside"):                         # each part is another gem that the support sits on
+        return {"usable": tuple(range(1, len(s["parts"]) + 1))}
     blend = TOGETHER.get(s["name"]) or IN_TURN.get(s["name"])
     if blend:
         parts = tuple((number[label], times) for label, times in blend.items())

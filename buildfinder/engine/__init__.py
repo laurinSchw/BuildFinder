@@ -40,6 +40,8 @@ USES = {"glory": 1 / 8, "combo": 1 / 4}
 # every 4 seconds, estimated.
 SPENDS = {"Eviscerate": ("Frenzy", 3), "Wind Serpent's Fury": ("Frenzy", 1)}
 EARNED = 1 / 4
+# Toads jump out of two cursed areas four times a second each, as long as the enemy stands in both. Estimated.
+ON_THE_SPOT = {"Dark Consequences": 0.75}
 # Charges of the mana flask for one throw.
 FLASKS = dict.fromkeys(("Explosive Concoction", "Shattering Concoction", "Fulminating Concoction",
                         "Acidic Concoction", "Bleeding Concoction"), 5)
@@ -239,6 +241,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             limits.append(SLOW[skill.name])
         if skill.name in FLASKS:                # the charges of the mana flask have to last for the whole fight
             limits.append(raw["flaskCharges"] / FLASKS[skill.name])
+        if skill.name in ON_THE_SPOT:
+            limits.append(ON_THE_SPOT[skill.name] * raw["speed"])
         if raw.get("trapCooldown"):             # PoB throws traps as fast as the hands allow
             limits.append(1 / raw["trapCooldown"])
         if skill.name in SPENDS:
@@ -281,7 +285,9 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     mana, life, trigger = used * (raw["manaCost"] - beside) + beside, used * raw["lifeCost"], raw.get("trigger")
     if trigger:                                 # somebody uses another skill all the time and pays for it
         mana, life = mana + trigger["mana"], life + trigger["life"]
-    if build.main.trigger in BY_TOTEM:
+    if skill and skill.inside:
+        pass                                    # the damage of a support, nothing has to trigger it
+    elif build.main.trigger in BY_TOTEM:
         if not (raw.get("totems") or {}).get("count"):
             problems.append(f"{build.main.trigger} does not use {build.main.skill}")
     elif build.main.trigger and not (trigger and trigger["works"] and trigger["used"] == build.main.skill):

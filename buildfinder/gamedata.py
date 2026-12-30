@@ -50,6 +50,7 @@ class Skill:
     granted_slot: str = ""                  # where such an item is worn
     granted_at: tuple[tuple[int, str], ...] = ()    # passives that grant it, with the option to choose there
     shown: bool = True                      # can be searched as main skill
+    inside: str = ""                        # support that does it, on another gem
     parts: tuple[str, ...] = ("",)          # damage parts Path of Building tells apart
     text: str = ""
     usable: tuple[int, ...] = (1,)          # parts that really hit in normal use

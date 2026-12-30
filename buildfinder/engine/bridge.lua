@@ -177,6 +177,13 @@ local function minionSkills(monster)
 	return ids
 end
 
+-- Damage that a support brings along and that is worth a build of its own. The gem it sits on is
+-- one of the parts. zones: how many the player keeps up.
+local BY_SUPPORT = {
+	["Dark Consequences"] = { support = "Doedre's Undoing", effect = "ChaosFrogExplosionPlayer", zones = 2,
+		gems = { "Despair", "Elemental Weakness", "Enfeeble", "Temporal Chains", "Vulnerability" } },
+}
+
 local function gemData()
 	local skills, supports, seen = list(), list(), {}
 	local actives = {}
@@ -216,6 +223,16 @@ local function gemData()
 				actives[gem.name] = gem
 			end
 		end
+	end
+	for name, rule in pairs(BY_SUPPORT) do
+		local effect, types, parts = d.skills[rule.effect], {}, list()
+		for kind, number in pairs(SkillType) do if effect.skillTypes[number] then types[kind] = true end end
+		for _, gem in ipairs(rule.gems) do t_insert(parts, gem) end
+		local tags = list()
+		for _, tag in ipairs({ "area", "chaos", "spell" }) do t_insert(tags, tag) end
+		t_insert(skills, { name = name, id = rule.effect, tags = tags, weapons = list(), types = types, parts = parts, level = 0, maxLevel = 20,
+			spirit = 0, text = effect.description or "", kind = "", unmodelled = list(),
+			fromItem = false, fromTree = false, minion = false, inside = rule.support })
 	end
 	return skills, supports
 end
@@ -298,7 +315,8 @@ local function supportFits(skills)
 	-- PoB's own rule decides which support may be socketed next to which skill.
 	local fits = {}
 	for _, skill in ipairs(skills) do
-		local gem = skillByName[skill.name]
+		local rule = BY_SUPPORT[skill.name]
+		local gem = skillByName[rule and rule.gems[1] or skill.name]
 		local names = list()
 		local function fitsTo(support, effect)
 			local instance = { level = 20, quality = 0, enabled = true, gemData = gem, skillId = effect.id }
@@ -310,13 +328,13 @@ local function supportFits(skills)
 			return ok and fit
 		end
 		-- the gem of a totem also has the skill that the totem uses
-		local more = gem.grantedEffect.skillTypes[SkillType.SummonsTotem] and gem.additionalGrantedEffects or {}
+		local more = rule and { d.skills[rule.effect] } or gem.grantedEffect.skillTypes[SkillType.SummonsTotem] and gem.additionalGrantedEffects or {}
 		for id, other in pairs(d.gems) do
 			local support = other.grantedEffect
 			if support.support and not support.hidden then
 				local fit = fitsTo(support, gem.grantedEffect)
 				for _, effect in ipairs(more) do fit = fit or not effect.support and fitsTo(support, effect) end
-				if fit then t_insert(names, other.name) end
+				if fit and not (rule and other.name == rule.support) then t_insert(names, other.name) end
 			end
 		end
 		table.sort(names)
@@ -799,19 +817,21 @@ local function apply(want, everything)
 
 	local function plainGroup(group)
 		local gems = {}
-		local gem = skillByName[group.skill]
+		local bySupport = BY_SUPPORT[group.skill]
+		local gem = skillByName[bySupport and bySupport.gems[group.part] or group.skill]
 		if not gem then error("unknown gem " .. group.skill) end
 		local most = gem.naturalMaxLevel or 20
 		local corrupted = group.exact and (group.level > most or group.quality > 20)
 		t_insert(gems, { gemId = gem.id, nameSpec = gem.name, level = m_min(group.level, most), quality = group.quality,
 			enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = group.count or 1, corrupted = corrupted or false,
 			corruptLevel = group.exact and m_max(group.level - most, 0) or 0,
-			statSet = { [gem.grantedEffectId] = group.part }, statSetCalcs = {} })
+			statSet = { [gem.grantedEffectId] = bySupport and 1 or group.part }, statSetCalcs = {} })
 		if onlySummons(gem) then
 			gems[1].statSet, gems[1].skillMinionSkill = {}, group.part
 			gems[1].skillMinion = group.monster ~= "" and group.monster or nil
 		end
-		for _, name in ipairs(group.supports) do
+		for i = bySupport and 0 or 1, #group.supports do
+			local name = i == 0 and bySupport.support or group.supports[i]
 			local support = supportByName[name]
 			if not support then error("unknown support " .. name) end
 			t_insert(gems, { gemId = support.id, nameSpec = support.name, level = 1, quality = 0, enabled = true,
@@ -822,7 +842,8 @@ local function apply(want, everything)
 		if types[SkillType.SummonsTotem] and not types[SkillType.Meta] then
 			made.mainActiveSkill, made.mainActiveSkillCalcs = 2, 2		-- what the totem does, not raising it
 		end
-		if group.trigger then
+		if bySupport then made.mainActiveSkill, made.mainActiveSkillCalcs = 2, 2
+		elseif group.trigger then
 			-- the gem that triggers the skill comes first and is a skill of its own
 			local meta = skillByName[group.trigger]
 			if not meta then error("unknown gem " .. group.trigger) end
@@ -1021,7 +1042,9 @@ local function usedEvery(env, other, freezes, electrocutes)
 	elseif types[SkillType.AppliesCurse] and not types[SkillType.Aura] and not types[SkillType.Triggered]
 			or id == "SoulOfferingPlayer" or id == "PainOfferingPlayer" then
 		local lasts = calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB)
-		return lasts > 0 and lasts or nil
+		local zones = 1
+		for _, gem in ipairs(other.socketGroup.gemList) do if gem.nameSpec == "Doedre's Undoing" and gem.enabled then zones = 2 end end
+		return lasts > 0 and lasts / zones or nil
 	end
 end
 local function facts(env)
@@ -1232,7 +1255,7 @@ local function facts(env)
 		if gem then
 			local types = gem.grantedEffect.skillTypes
 			if types[SkillType.Mark] then marks = marks + 1
-			elseif types[SkillType.AppliesCurse] and i > 1 then curses = curses + 1 end
+			elseif types[SkillType.AppliesCurse] and (i > 1 or skill.activeEffect.grantedEffect ~= gem.grantedEffect) then curses = curses + 1 end
 		end
 	end
 	-- A full mana flask has 75 charges, and they are for a fight of 30 seconds. See FLASK_BOOST in realism.py.
@@ -1590,7 +1613,7 @@ local function averageCharges(env, f)
 	local function bySupports(group, does)
 		local bonus = 1
 		for _, extra in ipairs(supportsIn(group, MORE_CHARGES)) do bonus, any = bonus + extra[1], any + extra[2] end
-		for _, way in ipairs(supportsIn(group, SUPPORT_WAYS)) do gain(way.kind, does[way.event] * way.chance * bonus) end
+		for _, way in ipairs(supportsIn(group, SUPPORT_WAYS)) do gain(way.kind, (does[way.event] or 0) * way.chance * bonus) end
 	end
 	bySupports(build.skillsTab.socketGroupList[1], events)
 	if playerGroup and playerGroup.enabled then

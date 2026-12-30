@@ -169,6 +169,7 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
         yield "nobody knows what triggers the main skill"
     lineage, twice = (Counter(s for g in groups for s in g.supports if s in data.supports and data.supports[s].lineage)
                       for groups in (build.groups, theirs))
+    lineage.update(g.trigger for g in build.groups if g.trigger in data.supports and data.supports[g.trigger].lineage)
     for name, count in lineage.items():
         if count > max(1, twice[name]):
             yield f"{name} is one of a kind but used {count} times"
@@ -188,8 +189,10 @@ def _group(data: GameData, level: int, goal, group, old, bought):
     if old and skill and group.part != old.part and group.part not in skill.usable:
         yield f"{group.skill} is counted with a part that does not hit in normal use"
     before = old.supports if old else ()
-    if group.trigger and (group.role != ("buff" if group.trigger == "Blasphemy" else "main") or not skill or group.trigger not in skill.triggers):
+    if group.trigger and (group.role != ("buff" if group.trigger == "Blasphemy" else "main") or not skill or group.trigger not in (*skill.triggers, skill.inside)):
         yield f"{group.trigger} cannot trigger {group.skill}"
+    if skill and skill.inside and group.trigger != skill.inside:
+        yield f"{group.skill} needs {skill.inside}"
     if len(group.supports) > max(4 if group.trigger else 5, len(before)):
         yield f"{group.skill} has {len(group.supports)} supports"
     for name in group.supports:

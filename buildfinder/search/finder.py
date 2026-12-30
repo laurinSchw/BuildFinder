@@ -116,9 +116,12 @@ class Finder:
         """The bare build of a plan, or None if this class cannot have it."""
         data = self.data
         build = Build(data.classes[ascendancy], ascendancy, self.level,
-                      (Group(self.skill, trigger=plan.trigger, count=0 if data.skills[self.skill].minion else 1),) + tuple(Group(b, role="buff") for b in plan.buffs))
+                      (Group(self.skill, trigger=plan.trigger or data.skills[self.skill].inside, count=0 if data.skills[self.skill].minion else 1),) + tuple(Group(b, role="buff") for b in plan.buffs))
         keystones, granting = needed(data, plan, ascendancy), []
         if len(keystones) < len(plan.keystones):
+            return None
+        inside = data.supports.get(data.skills[self.skill].inside)
+        if inside and inside.lineage and not data.affordable(inside.price, self.evaluate.goal):
             return None
         if data.skills[self.skill].granted_at and not data.skills[self.skill].granted_by:
             granting = [(n, o) for n, o in data.skills[self.skill].granted_at
