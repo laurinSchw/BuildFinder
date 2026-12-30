@@ -3,6 +3,7 @@ import hashlib
 import random
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 from buildfinder.check import check
 from buildfinder.evaluator import Evaluator
@@ -391,6 +392,28 @@ class WholeSearch(unittest.TestCase):
         _, _, result = self.find(stopped=stop)
         self.assertFalse(result.complete)
         self.assertGreater(result.best.score, 0)
+
+
+class Attributes(unittest.TestCase):
+    """One build had a single gem and 213 idle Spirit, because every other gem needed 36 more Intelligence."""
+
+    def test_a_good_gem_may_move_attributes_first(self):
+        def state(name, score, missing=0.0):
+            verdict = mock.Mock(score=score, facts=mock.Mock(missing_attributes=missing))
+            return mock.Mock(build=name, score=score, verdict=verdict)
+
+        now = state("now", 100.0)
+        useful, useless = state("useful", 130 * 0.97 ** 36, 36.0), state("useless", 90 * 0.97 ** 36, 36.0)
+        fixed = {"useful": state("useful, fixed", 129.0), "useless": state("useless, fixed", 90.0)}
+        search = mock.Mock(states=lambda builds: list(builds))
+        with mock.patch.object(tree, "better", lambda new, old: new.score > old.score), \
+                mock.patch.object(tree, "fix_attributes", side_effect=lambda s, st: fixed[st.build]) as fix:
+            self.assertEqual(tree.best_worn(search, now, [useless, useful]).build, "useful, fixed")
+            self.assertIs(tree.best_worn(search, now, [useless]), now)
+            self.assertEqual(fix.call_count, 1, "nobody tries what cannot help")
+            easy = state("easy", 110.0)
+            self.assertIs(tree.best_worn(search, now, [useful, easy]), easy)
+            self.assertEqual(fix.call_count, 1)
 
 
 if __name__ == "__main__":

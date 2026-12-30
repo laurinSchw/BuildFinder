@@ -233,6 +233,7 @@ class WholeFiles(Import):
         self.assertEqual(items["Amulet"]["title"], "Doom Locket")
         self.assertTrue(any("Arcane Intensity" in line for line in items["Amulet"]["lines"]))
         self.assertIn(["Blasphemy", "Enfeeble"], [[g["name"] for g in group["gems"]] for group in shown["groups"]])
+        self.assertNotIn("Default Attack", [group["source"] for group in shown["groups"]])
 
 
 class Items(Import):

@@ -94,7 +94,9 @@ function bf_view(xml)
 			t_insert(gems, { name = gem.nameSpec, level = gem.level, quality = gem.quality, color = gem.color or "^7",
 				support = effect and effect.support and true or false, text = effect and effect.description or "" })
 		end
-		t_insert(groups, { main = i == build.mainSocketGroup, source = group.source or "", gems = gems })
+		if group.source ~= "Default Attack" then		-- what every weapon or shield can do is no skill of the build
+			t_insert(groups, { main = i == build.mainSocketGroup, source = group.source or "", gems = gems })
+		end
 	end
 	local allocated = list()
 	for id in pairs(build.spec.allocNodes) do t_insert(allocated, id) end

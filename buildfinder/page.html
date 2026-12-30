@@ -317,6 +317,7 @@ function items() {
 function skills() {
   $("skillsPane").replaceChildren(...[...view.groups].sort((a, b) => b.main - a.main).map(group => {
     const box = make("section", undefined, "group"), gems = make("ul"); box.append(gems);
+    const from = /^(Tree|Item)/.exec(group.source); if (from) box.prepend(make("p", from[1] === "Tree" ? "Comes from a passive" : "Comes from an item", "soft small"));
     for (const gem of group.gems) {
       const li = make("li"); li.append(coloured(make("span"), gem.color + gem.name)); if (!gem.support) li.append(make("span", ` level ${gem.level}, quality ${gem.quality}`, "soft small"));
       if (gem.text) li.append(make("div", gem.text)); gems.append(li);

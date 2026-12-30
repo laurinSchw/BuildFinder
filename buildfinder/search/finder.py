@@ -440,8 +440,6 @@ class Moves:
         }
         if search.home:
             self.all["back to your own"] = changes.back
-            if skill in data.skills and data.skills[skill].minion:
-                self.all["minions"] = self.minions
         else:
             self.all["supports of buffs"] = supports.for_buffs
             if data.rewards:
@@ -454,6 +452,8 @@ class Moves:
             self.all["unique and ascendancy"] = self.pair
             if self._uses(skill):
                 self.all["another way to use it"] = self.other_use
+        if skill in data.skills and data.skills[skill].minion:
+            self.all["minions"] = self.minions
         if self.kinds:
             self.all["other monster"] = self.other_monster
         if triggered:

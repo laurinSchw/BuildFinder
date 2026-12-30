@@ -669,6 +669,8 @@ local function customized(group, custom)
 	return new
 end
 
+local infusedPart, withoutInfusion			-- defined further down
+
 -- A <Skill> element, read by PoB's own loader
 local rawNodes = setmetatable({}, { __mode = "v" })
 local function rawGroup(text)
@@ -687,6 +689,7 @@ local function rawGroup(text)
 	if not ok then error(message, 0) end
 	for _, gem in ipairs(set.socketGroupList[1].gemList) do
 		gem.skillStageCount = gem.gemData and stagesOf(gem.gemData.name) or gem.skillStageCount
+		withoutInfusion(gem)
 	end
 	return set.socketGroupList[1]
 end
@@ -2225,6 +2228,20 @@ local INFUSED = {
 	["Frost Darts"] = { { "cold", also = "Explosion" } }, ["Ember Fusillade"] = { { "lightning", also = "Beam" } },
 	Firestorm = { { "cold", also = "Ice Bolts" }, { "lightning", also = "Lightning Bolts" } },
 }
+-- The number of the part that is only the skill with an infusion.
+function infusedPart(gem)
+	for _, rule in ipairs(gem.gemData and INFUSED[gem.gemData.name] or {}) do
+		for i, set in ipairs(rule.part and gem.gemData.grantedEffect.statSets or {}) do
+			if set.label == rule.part then return i end
+		end
+	end
+end
+-- Whoever chose that part in PoB still has to find the infusions, we count how often that works.
+function withoutInfusion(gem)
+	local part = infusedPart(gem)
+	local id = part and gem.gemData.grantedEffectId
+	if part and gem.statSet and gem.statSet[id] == part then gem.statSet[id] = 1 end
+end
 local TURNED = { cold = "fire", fire = "lightning", lightning = "cold" }		-- by Elemental Equilibrium
 -- How many infusions of each kind come per second, and how often one stays although it was used.
 local function infusions(env, f)
@@ -2647,10 +2664,51 @@ function bf_measure(text)
 	return toJson(result)
 end
 
+-- What we found out about a build, as the settings a player would tick in PoB. Without them PoB shows a character that
+-- never has Rage or a charge, and an enemy that never burns.
+local SETTINGS = {
+	["enemy Condition:Ignited"] = "conditionEnemyIgnited", ["enemy Condition:Burning"] = "conditionEnemyBurning",
+	["enemy Condition:Chilled"] = "conditionEnemyChilled", ["enemy Condition:Shocked"] = "conditionEnemyShocked",
+	["enemy ShockVal"] = "conditionShockEffect", ["enemy Condition:Poisoned"] = "conditionEnemyPoisoned",
+	["enemy Condition:Bleeding"] = "conditionEnemyBleeding", ["enemy Multiplier:WitheredStack"] = "multiplierWitheredStackCount",
+	["enemy FireExposure"] = "conditionEnemyFireExposure", ["enemy ColdExposure"] = "conditionEnemyColdExposure",
+	["enemy LightningExposure"] = "conditionEnemyLightningExposure",
+	["Condition:CritRecently"] = "conditionCritRecently", ["Condition:SkillCritRecently"] = "conditionSkillCritRecently",
+	["Condition:CritInPast8Sec"] = "conditionCritInPast8Sec", ["Condition:BannerPlanted"] = "bannerPlanted",
+	["Condition:UsedGlorySkillInPast20Sec"] = "conditionUsedGlorySkillInPast20Sec", ["Condition:DemonForm"] = "inDemonForm",
+	["Multiplier:DemonFlameStacks"] = "demonFormStacks", ["Multiplier:RageStack"] = "multiplierRage",
+	["Multiplier:SacrificialFlame"] = "multiplierSacrificialFlame", ["Multiplier:ResonanceCount"] = "configResonanceCount",
+	["Multiplier:SigilOfPowerStage"] = "sigilOfPowerStages", ["Multiplier:PurpleFlamesCount"] = "purpleFlameStacks",
+	["Multiplier:ScavengedPlatingStacks"] = "scavengedPlatingStacks", ["Multiplier:JaggedEdgeShards"] = "jaggedEdgeShards",
+}
+local function explain(result)
+	local tab = build.configTab
+	local input = tab.input
+	for name, value in pairs(result.states or {}) do
+		local setting = SETTINGS[name]
+		if name:find("Exposure$") then value = value >= 15 or nil end		-- PoB only knows all of it or nothing
+		if setting then input[setting] = value end
+	end
+	for _, helper in ipairs(result.helpers or {}) do
+		if helper.name == "Sigil of Power" and input.sigilOfPowerStages then input.sigilOfPowerStages = math.floor(4 * (helper.share or 1) + 0.5) end
+	end
+	for kind, count in pairs(result.charges or {}) do
+		if count > 0 then input["use" .. kind .. "Charges"], input["override" .. kind .. "Charges"] = true, count end
+	end
+	local gem = leadingGem(build.skillsTab.socketGroupList[1])
+	for _, rule in ipairs((result.infused or 0) >= 0.5 and gem and gem.gemData and INFUSED[gem.gemData.name] or {}) do
+		if rule.flag then input.arcLightningInfused = true end
+		if rule.part then gem.statSet = { [gem.gemData.grantedEffectId] = infusedPart(gem) } end
+	end
+	tab:BuildModList()
+end
+
 function bf_save(text)
 	local want = assert(loadstring(text))()
 	local entry = apply(want, true)
 	fillSpirit(want)
+	playerEnv = nil
+	explain(totemFacts(want.blend))
 	local spec = entry.spec
 	-- a complete spec, so that PoB shows the same tree after import
 	for id in pairs(want.choices) do spec.hashOverrides[id] = spec.allocNodes[id] end
@@ -2669,6 +2727,7 @@ function bf_save(text)
 	local xml = build:SaveDB("finder")
 	items.items = all
 	for id in pairs(want.choices) do spec.hashOverrides[id] = nil end
+	currentGoal = nil		-- the next build starts without these settings
 	return xml
 end
 
@@ -2700,6 +2759,7 @@ local function foreignGroups()
 		local key
 		if group.source then key = grantKey(group)
 		else count = count + 1; key = "#" .. count end
+		for _, gem in ipairs(group.gemList) do withoutInfusion(gem) end
 		t_insert(groups, { key = key, group = group, main = i == build.mainSocketGroup })
 	end
 	return groups

@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from buildfinder.backend import BackendMissing
+from buildfinder import realism
 from buildfinder.check import check
 from buildfinder.engine import backend
 from buildfinder.evaluator import Evaluator
@@ -474,6 +475,25 @@ class Eviscerate(Helpers):
         luckier = self.judge(build.with_nodes({n.id for n in self.data.tree.nodes.values() if n.name == "Savagery"}))
         self.assertGreater(luckier.facts.extra["chargeRates"]["Frenzy"], 1.1 * plain.facts.extra["chargeRates"]["Frenzy"])
         self.assertAlmostEqual(luckier.facts.extra["paid"], plain.facts.extra["paid"], 3, "the additional charge is lost as well")
+
+    def test_path_of_building_shows_what_we_calculated_with(self):
+        """Once the import code had none of it, and showed 154k DPS for a build with 896k."""
+        for build, settings in ((self.user("Ice Nova", "Frost Bomb", "Withering Presence"), ('name="multiplierWitheredStackCount"',)),
+                                (self.user("Boneshatter", supports=["Rage I"]), ('name="multiplierRage"',))):
+            with self.subTest(build.main.skill):
+                before = self.judge(build)
+                xml = self.engine.save(build, self.goal)
+                for setting in settings:
+                    self.assertIn(setting, xml)
+                self.assertEqual(self.judge(build).dps, before.dps, "the settings are gone again")
+                again = realism.judge(self.engine.measure_xml(xml, self.goal, build.main.skill), self.goal)
+                self.assertAlmostEqual(again.dps / before.dps, 1, 3, "and nobody counts them twice")
+        rarely = self.engine.save(self.user("Ice Nova", "Frost Bomb"), self.goal)
+        always = rarely.replace('grantedEffect="IceNovaPlayer" index="1"', 'grantedEffect="IceNovaPlayer" index="2"')
+        self.assertNotEqual(rarely, always)
+        one, other = (self.engine.measure_xml(xml, self.goal, "Ice Nova") for xml in (rarely, always))
+        self.assertAlmostEqual(other.infused, one.infused, 6, "choosing the infused version brings no infusions")
+        self.assertAlmostEqual(realism.judge(other, self.goal).dps, realism.judge(one, self.goal).dps, 3)
 
 
 class Pace(Helpers):

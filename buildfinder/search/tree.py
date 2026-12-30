@@ -300,6 +300,27 @@ def fix_attributes(search: Search, state: State) -> State:
     return state
 
 
+def best_worn(search: Search, state: State, builds, keep: int = 3) -> State:
+    """The best of the ideas. A new gem can need more Intelligence than a build has that never needed any: such an idea
+    looks bad until the attributes are moved, so the most promising ones get that chance if nothing else helps."""
+    found = search.states(builds)
+    new = state
+    for one in found:
+        if better(one, new):
+            new = one
+    if new is not state:
+        return new
+    hopes = [(s.score / 0.97 ** s.verdict.facts.missing_attributes, i) for i, s in enumerate(found)
+             if s.score > 0 and s.verdict.facts and s.verdict.facts.missing_attributes >= 0.5]
+    for hope, i in sorted(hopes, key=lambda h: (-h[0], h[1]))[:keep]:
+        if hope <= state.score:
+            break
+        fixed = fix_attributes(search, found[i])
+        if better(fixed, state):
+            return fixed
+    return state
+
+
 def choose_rewards(search: Search, state: State) -> State:
     """Some rewards of the campaign have a choice, and every character has them."""
     if search.home:

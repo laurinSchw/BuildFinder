@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ..model import MAX_SUPPORTS, Build, Group
+from . import tree
 from .core import Search, State
 from .home import loose
 
@@ -62,7 +63,7 @@ def optimise(search: Search, state: State) -> State:
             ideas += [build.with_buffs(rest + (g,)) for g in new]
         if search.home:
             ideas = [b for b in ideas if search.home.allows(b)]
-        better = search.best(state, ideas)
+        better = tree.best_worn(search, state, ideas)
         if better is state:
             return state
         state = better

@@ -102,8 +102,9 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 - **24 uniques** with a drawback that Path of Building ignores, for example Hateforge or Indigon.
 - **Runeforged bases and properties from the Genesis tree.** Too hard to get, this was decided on purpose.
 
-## Improving an existing build
+## Minions
 
 If the main skill summons, the damage of all minions of the character counts together, and free Spirit goes to more
 minions or another kind. They share one command per second and the place around the boss, and of the same ailment only
-the strongest counts. A search for a new build still counts the minions of one skill.
+the strongest counts. This holds for new builds and for
+improving one.
