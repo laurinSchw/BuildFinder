@@ -33,10 +33,13 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Infernal Cry | With the time it takes to shout |
 | Charges | As many as critical hits, stuns or Combat Frenzy really bring, and none that something spends |
 | Engage beside Eviscerate | Three Frenzy Charges for every parry, one chance every 4 seconds. Eviscerate takes all charges at once and strikes three times for each |
-| Skills from items | 33 of them can be the main skill, for example Fangs of Agnar, Blazing Vortex or Chaos Bolt. The item stays on, whatever else the search changes |
+| Skills from items | 38 of them can be the main skill, for example Fangs of Agnar, Blazing Vortex or Chaos Bolt. The item stays on, whatever else the search changes |
 | Time-Lost Jewels | With the affixes that strengthen passives in a radius. Not with the smallest budget |
 | From Nothing and Controlled Metamorphosis | They allow passives around a keystone or in a ring without a path to them. The search looks where several good ones lie together |
+| Uniques on a base of their own | 28 of them, like Sable Edge or Liminal Coil. That wand knows no limit for curses, and each curse costs time |
 | Supports with a price | Rageforged takes 10 Rage for every use. Extraction, Medved's Felling, Sacrificial Offering, Guatelitzi's Ablation and Atziri's Impatience take life. Who has none, like with Chaos Inoculation, cannot use them |
+| Skills from ascendancies | The five concoctions of the Pathfinder, with as many throws as the charges of a mana flask allow, the Infernal Hound, the Wild Protector and Manifest Weapon |
+| Dark Consequences from the support Doedre's Undoing | Toads from two cursed areas, eight explosions a second. The enemy stands in both 75 % of the time, estimated |
 | Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
 | Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
 | Pain Offering, Soul Offering | 70 % of the time, and only with skeletons. Those that a sceptre brings are enough. Casting them again takes time |
@@ -63,8 +66,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 | Order | Mechanic | Why it matters |
 |---|---|---|
-| 1 | The other skills that a class brings along, like Unbound Avatar or Temper Weapon | Path of Building calculates few of them |
-| 3 | Skills from supports and ascendancies as main skill | For example Doedre's Undoing or the concoctions of the Pathfinder |
+| 1 | Unbound Avatar | How fast it fills up is nowhere written |
+| 2 | Damage that a support adds to the main skill | For example Living Lightning or Volcanic Eruption. It is left out, so builds with them are a bit stronger than shown |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
 ## Stays out, and why
@@ -84,6 +87,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 - **Cast on Dodge.** Path of Building counts as if somebody rolled without a pause.
 - **Charms and unique flasks.** They work for a moment when something happens, not all the time.
 - **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.
+- **24 uniques** with a drawback that Path of Building ignores, for example Hateforge or Indigon.
 - **Runeforged bases and properties from the Genesis tree.** Too hard to get, this was decided on purpose.
 
 ## Improving an existing build

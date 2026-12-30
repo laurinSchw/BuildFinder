@@ -335,6 +335,15 @@ class WholeSearch(unittest.TestCase):
         _, evaluate, result = self.find(effort=Effort(200, 200, 800, 1))
         self.assertEqual(evaluate.fresh(result.best.build).score, result.best.score)
 
+    def test_every_new_best_build_can_be_saved(self):
+        """So that a PC that is switched off loses only the last minutes."""
+        kept = []
+        _, _, result = self.find(effort=Effort(200, 200, 800, 1), keep=kept.append)
+        scores = [state.score for state in kept]
+        self.assertGreater(len(scores), 1)
+        self.assertEqual(scores, sorted(scores))
+        self.assertGreaterEqual(result.best.score, 0.99 * scores[-1])       # tidying up may give a hair back
+
     def test_useless_buffs_are_left_out_in_the_end(self):
         data = world.make_data()
         finder = Finder(data, Evaluator([world.ToyEngine(data)], Goal()), "Bolt", 60)

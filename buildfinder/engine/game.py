@@ -50,6 +50,9 @@ COMMON = {"Parry", "Raise Shield"}          # every weapon or shield of a kind h
 # another skill. Of some nobody knows how the time spent on charging them up counts.
 NOT_ALONE = {"Abyssal Pact", "Bunkerbuster", "Power Siphon", "Volatile Dead", "Runic Tempering", "Crushing Earth",
              "Galvanic Field", "Shattering Spite"}
+# Skills that passives of an ascendancy grant and that work on a boss by themselves.
+FROM_TREE = {"Explosive Concoction", "Shattering Concoction", "Fulminating Concoction", "Acidic Concoction",
+             "Bleeding Concoction", "Summon Infernal Hound", "Wild Protector", "Manifest Weapon"}
 NOT_SEARCHABLE = ("Meta", "Trigger", "Triggered", "Totem", "UsedByTotem", "SummonsTotem", "Persistent", "Buff",
                   "Aura", "Minion", "CreatesMinion", "Warcry", "Herald", "Offering", "Banner", "Companion", "Reservation",
                   "HasReservation", "Mark", "AppliesCurse")
@@ -88,7 +91,8 @@ TOGETHER = {
     "Toxic Growth": {"Explosion": 1, "Pustules": 1},
     "Vine Arrow": {"Vines": 1, "Impact": 1},
     "Volcano": {"Projectiles": 1, "Eruption": 1},
-    # from items
+    # from items and passives
+    "Acidic Concoction": {"Flask": 1, "Gas Cloud": 1},
     "Coiling Bolts": {"Chaos": 1, "Physical": 1},
     "Soulrend": {"Damage over Time": 1, "Projectile": 1},
     "Phantasmal Arrow": {"Explosion": 1, "Arrow": 1},
@@ -114,6 +118,8 @@ MINIONS = {
     "Skeletal Brute": ("Basic Attack", "Bonebreaker"), "Skeletal Frost Mage": ("Ice Shard",),
     "Skeletal Storm Mage": ("Arc",), "Skeletal Arsonist": ("Fire Bomb",), "Wolf Pack": ("Basic Attack",),
     "Ravenous Swarm": ("Attack",), "Rhoa Mount": ("Basic Attack",),
+    "Summon Infernal Hound": ("Basic Attack",), "Wild Protector": ("Maul", "Slam", "Leap Slam"),
+    "Manifest Weapon": ("Basic Attack",),
 }
 # These take a monster that the player has met. Name of the skill -> kind of monster.
 MONSTERS = {"Summon Spectre": "spectre", "Tamed Companion": "beast"}
@@ -192,7 +198,7 @@ def game_data(raw: dict) -> GameData:
     usable = {n.id for n in nodes.values() if not n.ascendancy and n.kind not in ("socket", "start")}
     bases = _bases(raw)
     uniques = _uniques(raw, bases)
-    skills = _skills(raw, _givers(raw, bases, uniques))
+    skills = _skills(raw, _givers(raw, bases, uniques), _granting(raw))
     # All tiers: a higher one is often better, but some also bring a new drawback.
     fits = {skill: tuple(n for n in names if n in supports) for skill, names in raw["fits"].items()}
 
@@ -250,11 +256,24 @@ def _givers(raw, bases, uniques) -> dict[str, tuple[tuple[str, ...], str]]:
     return result
 
 
-def _skills(raw, givers) -> dict[str, Skill]:
+def _granting(raw) -> dict[str, tuple[tuple[int, str], ...]]:
+    """Skill -> the passives that grant it, each with the option that has to be chosen."""
+    found: dict[str, list[tuple[int, str]]] = {}
+    for n in raw["nodes"]:
+        if n["closed"] or n["parent"]:
+            continue
+        for option, text in zip(n["options"], n["labels"]) if n["options"] else [("", "\n".join(n["stats"]))]:
+            for skill in GRANTED.findall(text):
+                found.setdefault(skill, []).append((n["id"], option))
+    return {skill: tuple(places) for skill, places in found.items()}
+
+
+def _skills(raw, givers, granting) -> dict[str, Skill]:
     """Ordinary gems, and behind them what items grant. A name means the gem if there is one."""
     result = {}
     gems = [s for s in raw["skills"] if not s["fromItem"] and not s["fromTree"]]
     granted = [s for s in raw["skills"] if s["fromItem"] and s["name"] in givers and s["name"] not in NOT_ALONE]
+    granted += [s for s in raw["skills"] if s["fromTree"] and s["name"] in granting and s["name"] in FROM_TREE]
     for s in [*gems, *granted]:
         types = s["types"]
         if s["name"] in result:
@@ -266,15 +285,16 @@ def _skills(raw, givers) -> dict[str, Skill]:
                     and not types.get("Meta") and not types.get("Herald") and not types.get("Triggered"))
         buff = (aura or curse) and not mark or s["name"] in HELPERS
         shown = s["name"] not in NEEDS_ANOTHER_SKILL and bool(damage) and not buff and not s["minion"] and not any(types.get(t) for t in NOT_SEARCHABLE) \
-            or s["name"] in TOTEMS or s["name"] in MINIONS or s["name"] in MONSTERS
+            or s["name"] in TOTEMS or s["name"] in MINIONS or s["name"] in MONSTERS or bool(s.get("inside"))
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(set(s["weapons"]) - NOT_RELEASED or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
-            s["level"], *(givers[s["name"]] if s["fromItem"] else ((), "")), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
+            s["level"], *(givers.get(s["name"], ((), "")) if s["fromItem"] else ((), "")),
+            inside=s.get("inside", ""), granted_at=granting.get(s["name"], ()) if s["fromTree"] or s["fromItem"] else (), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
                            for part in range(1, len(m["parts"]) + 1)),
-            triggers=_used_by(types, s["weapons"]) if shown else (CURSE_AURA,) if curse and not mark else (), fuels=shown and s["name"] in MAKES_CHARGES,
+            triggers=() if s.get("inside") else _used_by(types, s["weapons"]) if shown else (CURSE_AURA,) if curse and not mark else (), fuels=shown and s["name"] in MAKES_CHARGES,
             charges=s["name"] in ALSO_SOURCE or shown and not needs and not any(types.get(t) for t in NO_SOURCE)
             and s["name"] not in NEVER_SOURCE and s["name"] not in OTHER_PARTS | TOGETHER | IN_TURN)
     return result
@@ -298,6 +318,8 @@ def _parts(s: dict) -> dict:
     number = {label: i for i, label in reversed([*enumerate(s["parts"], 1)])}
     if s["name"] in MINIONS:
         return {"usable": tuple(number[label] for label in MINIONS[s["name"]])}
+    if s.get("inside"):                         # each part is another gem that the support sits on
+        return {"usable": tuple(range(1, len(s["parts"]) + 1))}
     blend = TOGETHER.get(s["name"]) or IN_TURN.get(s["name"])
     if blend:
         parts = tuple((number[label], times) for label, times in blend.items())
@@ -319,9 +341,10 @@ def _variant(b: dict, first: dict, taken) -> str:
 def _bases(raw) -> dict[str, tuple[Base, dict]]:
     """Uniques use the plain name. It belongs to the same base that Path of Building takes for it."""
     result = {}
+    worn = {u["base"] for u in raw["uniques"]}      # some bases are hidden because they exist only as a unique
     for b in raw["bases"]:
         kind = b["type"]
-        if b["hidden"] or kind in NOT_RELEASED or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
+        if b["hidden"] and (b["name"] not in worn or b["name"] == "Timeless Jewel") or kind in NOT_RELEASED or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
                 or "demigods" in b["tags"] or re.search(r"Modifiers? allowed|\{variant", b["implicit"]):
             continue
         if kind in WEAPONS:
@@ -345,7 +368,7 @@ def _bases(raw) -> dict[str, tuple[Base, dict]]:
             continue                            # differs in nothing that matters
         base = Base(name, slot, weapon, kind in TWO_HANDED, b["level"], sockets, tags, kinship, b["implicit"],
                     ("not_for_sale" not in b["tags"] or b["subType"] == "Radius" and "Diamond" not in b["name"])
-                    and b["name"] not in ONLY_UNIQUE
+                    and b["name"] not in ONLY_UNIQUE and not b["hidden"]
                     and not (name != b["name"] and "Unique" in b["id"]))
         if name != b["name"]:
             first, info = result[b["name"]]
@@ -405,9 +428,11 @@ def _runes(raw, bases) -> dict[str, tuple[tuple[str, ...], ...]]:
     return result
 
 
-HARMLESS = re.compile(r"cannot be Rerolled", re.I)
+HARMLESS = re.compile(r"cannot be Rerolled|cannot be (Light Stunned|Broken|inflicted on you|damaged by enemies)|Rolls only the minimum or maximum"
+                      r"|be a Power Charge Remnant instead|Lose 5 Life when you use a Skill|take Fire Damage instead of Physical"
+                      r"|take more Spell Damage instead|cannot bypass your Energy Shield", re.I)
 VERSION = re.compile(r"^(Pre |Current|Legacy \(|\d+\.\d)", re.I)
-BAD_LINE = re.compile(r"\b(cannot|can't|no longer|lose|less|sacrifice|only|disable|unable|instead|take \d)\b", re.I)
+BAD_LINE = re.compile(r"\b(cannot|can't|no longer|lose|losing|less|sacrifice|only|disable|unable|instead|take \d)\b", re.I)
 
 
 def _uniques(raw, bases) -> dict[str, Unique]:

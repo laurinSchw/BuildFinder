@@ -21,7 +21,7 @@ from buildfinder.search.finder import Finder, with_source
 
 BACKEND = None
 # Skills from uniques that nobody is offered yet, because Path of Building does not know a line on them.
-NOT_OFFERED = {"Fungal Terrain", "Coiling Bolts", "Perfect Draw", "Starborn Onslaught"}
+NOT_OFFERED = {"Perfect Draw"}
 
 
 def setUpModule():
@@ -395,7 +395,8 @@ class Minions(Mechanics):
 
     def test_every_offered_minion_deals_damage(self):
         for name, skill in self.data.skills.items():
-            if skill.minion and skill.shown and name != "Unearth" and not skill.monsters:
+            # those of an ascendancy have a test of their own
+            if skill.minion and skill.shown and name != "Unearth" and not skill.monsters and not skill.granted_at:
                 for part in skill.usable:
                     with self.subTest(name, part=part):
                         self.assertGreater(self.judge(self.summoner(name, part=part)).dps, 0)

@@ -547,6 +547,120 @@ class Jewels(Helpers):
         self.assertFalse(check(self.data, jewel, Goal(budget="medium")))
 
 
+class FromPassives(Helpers):
+    """Skills that only one ascendancy has."""
+
+    def finder(self, skill, *ascendancies):
+        return Finder(self.data, Evaluator([self.engine], self.goal), skill, 90, ascendancies=ascendancies)
+
+    def test_they_know_their_passive(self):
+        node, option = self.data.skills["Explosive Concoction"].granted_at[0]
+        self.assertEqual(self.data.tree.nodes[node].name, "Brew Concoction")
+        self.assertIn(option, self.data.tree.nodes[node].options)
+        five = {self.data.skills[f"{kind} Concoction"].granted_at for kind in
+                ("Explosive", "Shattering", "Fulminating", "Acidic", "Bleeding")}
+        self.assertEqual(len(five), 5)
+
+    def test_only_the_right_class_can_have_them(self):
+        plan = self.data.plans[0]
+        for skill, owner in (("Explosive Concoction", "Pathfinder"), ("Summon Infernal Hound", "Infernalist"),
+                             ("Wild Protector", "Spirit Walker"), ("Manifest Weapon", "Smith of Kitava")):
+            with self.subTest(skill=skill):
+                finder = self.finder(skill, owner, "Titan")
+                self.assertIsNone(finder.start("Titan", plan))
+                build, locks = finder.start(owner, plan)
+                self.assertTrue(self.data.granted(build))
+                self.assertTrue(locks.nodes)
+                self.assertFalse([p for p in check(self.data, build) if "grants" in p])
+                bare = build.with_nodes(())
+                self.assertIn(f"nothing grants {skill}", self.judge(bare).problems)
+                self.assertIn(f"no passive grants {skill}", check(self.data, bare))
+                armed = finder._armed(finder.search, build, plan)
+                self.assertGreater(armed.verdict.raw_dps, 0)
+
+    def test_the_wrong_choice_grants_something_else(self):
+        build, _ = self.finder("Explosive Concoction", "Pathfinder").start("Pathfinder", self.data.plans[0])
+        node, option = self.data.skills["Bleeding Concoction"].granted_at[0]
+        self.assertFalse(self.data.granted(build.with_choice("options", node, option)))
+
+    def test_a_flask_has_only_so_many_charges(self):
+        build, _ = self.finder("Explosive Concoction", "Pathfinder").start("Pathfinder", self.data.plans[0])
+        plain = self.judge(build)
+        self.assertAlmostEqual(plain.facts.sources[0].max_uses_per_second, 0.5, 3)      # 15 throws in 30 seconds
+        node = next(n.id for n in self.data.tree.nodes.values() if n.name == "Spring Forest")
+        more = self.judge(build.with_nodes(build.nodes | {node}))
+        self.assertAlmostEqual(more.facts.sources[0].max_uses_per_second, 0.55, 3)
+        self.assertEqual(self.data.bases_for("Weapon 1", build), [])        # thrown with empty hands
+        self.assertFalse([p for p in check(self.data, build) if "needs a weapon" in p])
+
+
+class FromSupports(Helpers):
+    """Dark Consequences comes from the support Doedre's Undoing on a curse."""
+
+    def toads(self, *helpers, part=1, supports=()):
+        build = self.user("Dark Consequences", *helpers, ascendancy="Lich", part=part, supports=supports)
+        wand = self.base("Wand")
+        return build.with_main(replace(build.main, trigger="Doedre's Undoing")).with_item("Weapon 1", Item(wand))
+
+    def test_two_areas_with_toads_and_the_time_for_the_curse(self):
+        verdict = self.judge(self.toads())
+        self.assertGreater(verdict.dps, 1000)
+        self.assertAlmostEqual(verdict.facts.extra["speed"], 8, 2)
+        self.assertTrue(0.05 < verdict.facts.busy < 0.25)
+        self.assertLess(verdict.dps, 0.75 * verdict.raw_dps)        # the enemy does not always stand in both
+        self.assertEqual(verdict.facts.curses, 1)
+        self.assertTrue(self.judge(self.toads("Enfeeble")).problems)    # a second curse is one too many
+
+    def test_despair_helps_chaos_damage_most(self):
+        parts = self.data.skills["Dark Consequences"].parts
+        best = max(self.data.skills["Dark Consequences"].usable, key=lambda p: self.judge(self.toads(part=p)).dps)
+        self.assertEqual(parts[best - 1], "Despair")
+
+    def test_the_rules_want_the_support(self):
+        build = self.toads(supports=["Chaos Mastery"])
+        self.assertEqual([p for p in check(self.data, build) if "Dark" in p or "Doedre" in p], [])
+        without = build.with_main(replace(build.main, trigger=""))
+        self.assertIn("Dark Consequences needs Doedre's Undoing", check(self.data, without))
+        self.assertNotIn("Doedre's Undoing", self.data.fits["Dark Consequences"])
+        five = build.with_main(build.main.with_supports(self.data.fits["Dark Consequences"][:5]))
+        self.assertIn("Dark Consequences has 5 supports", check(self.data, five))
+
+    def test_import_code_and_search(self):
+        build = self.toads(supports=["Chaos Mastery"])
+        facts = self.measure(build)
+        again = self.engine.measure_xml(self.engine.save(build, self.goal), self.goal, "Dark Consequences")
+        self.assertAlmostEqual(sum(s.dps for s in again.sources), sum(s.dps for s in facts.sources), 2)
+        finder = Finder(self.data, Evaluator([self.engine], self.goal), "Dark Consequences", 90, ascendancies=["Lich"])
+        start, _ = finder.start("Lich", self.data.plans[0])
+        self.assertEqual(start.main.trigger, "Doedre's Undoing")
+        armed = finder._armed(finder.search, start, self.data.plans[0])
+        self.assertGreater(armed.score, 0)
+        self.assertEqual([p.name for p in self.data.plans_for("Dark Consequences") if p.trigger], [])
+
+
+class Uniques(Helpers):
+    def test_uniques_on_bases_of_their_own_are_offered(self):
+        for name in ("Sable Edge", "Liminal Coil", "The Whispering Ice", "Twisted Empyrean"):
+            base = self.data.bases[self.data.uniques[name].base]
+            self.assertFalse(base.craftable, name)              # nobody finds that base without the unique
+            build = self.user("Comet").with_item("Weapon 1", Item(base.name, "UNIQUE", name))
+            self.assertFalse(self.measure(build).problems, name)
+
+    def test_drawbacks_nobody_calculates_keep_them_out(self):
+        for name in ("Hateforge", "Demon Stitcher", "Reins of the Lord", "Indigon", "Heroic Tragedy"):
+            self.assertNotIn(name, self.data.uniques)
+        for name in ("Atziri's Step", "Decree of Loyalty", "Skysliver"):    # these only sound bad
+            self.assertIn(name, self.data.uniques)
+
+    def test_a_wand_that_loves_curses(self):
+        wand = self.user("Comet").with_item("Weapon 1", Item(self.data.uniques["Liminal Coil"].base, "UNIQUE", "Liminal Coil"))
+        curses = [Group(c, role="buff") for c in ("Despair", "Enfeeble", "Temporal Chains")]
+        one, three = (self.judge(wand.with_buffs(curses[:n])) for n in (1, 3))
+        self.assertFalse(three.problems)                        # it knows no limit
+        self.assertGreater(three.raw_dps, 1.3 * one.raw_dps)
+        self.assertGreater(three.facts.busy, 2.5 * one.facts.busy)
+
+
 class SupportsWithAPrice(Helpers):
     def test_they_are_offered(self):
         from buildfinder.engine.game import KNOWN_PRICE

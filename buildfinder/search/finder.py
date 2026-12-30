@@ -90,7 +90,7 @@ class Result:
 class Finder:
     def __init__(self, data: GameData, evaluate: Evaluator, skill: str, level: int, *,
                  ascendancies=None, effort: Effort | None = None, seed: int = 0,
-                 log=None, stopped=None):
+                 log=None, stopped=None, keep=None):
         self.data, self.evaluate = data, evaluate
         self.skill, self.level = skill, level
         self.ascendancies = sorted(ascendancies or data.classes)
@@ -98,25 +98,44 @@ class Finder:
         self.search = Search(data, evaluate, random.Random(seed), log=log, stopped=stopped)
         self.templates: dict[str, Build] = {}
         self.promise: dict[str, float] = {}         # score of each template
+        self.keep = keep or (lambda state: None)    # gets every new best build, in case the PC is switched off
+        self.kept = 0.0
 
     def _for(self, arm: Arm, effort: int) -> Search:
         search = self.search.with_locks(arm.locks).with_budget(effort)
         search.memo = arm.memo
         return search
 
+    def _secure(self, state: State) -> None:
+        if state.score > self.kept:
+            self.kept = state.score
+            self.keep(state)
+
     # -- phase 1 --------------------------------------------------------------
     def start(self, ascendancy: str, plan: Plan) -> tuple[Build, Locks] | None:
         """The bare build of a plan, or None if this class cannot have it."""
         data = self.data
         build = Build(data.classes[ascendancy], ascendancy, self.level,
-                      (Group(self.skill, trigger=plan.trigger, count=0 if data.skills[self.skill].minion else 1),) + tuple(Group(b, role="buff") for b in plan.buffs))
-        keystones = needed(data, plan, ascendancy)
+                      (Group(self.skill, trigger=plan.trigger or data.skills[self.skill].inside, count=0 if data.skills[self.skill].minion else 1),) + tuple(Group(b, role="buff") for b in plan.buffs))
+        keystones, granting = needed(data, plan, ascendancy), []
         if len(keystones) < len(plan.keystones):
             return None
+        inside = data.supports.get(data.skills[self.skill].inside)
+        if inside and inside.lineage and not data.affordable(inside.price, self.evaluate.goal):
+            return None
+        if data.skills[self.skill].granted_at and not data.skills[self.skill].granted_by:
+            granting = [(n, o) for n, o in data.skills[self.skill].granted_at
+                        if data.tree.nodes[n].ascendancy in ("", data.world(ascendancy))][:1]
+            if not granting:                # only another class has this skill
+                return None
+            keystones = [*keystones, granting[0][0]]
         if keystones:
             build = tree.force(self.search, build, keystones)
             if build is None:
                 return None
+        for node, option in granting:
+            if option:
+                build = build.with_choice("options", node, option)
         return build, Locks(nodes=frozenset(keystones), skills=frozenset(plan.buffs))
 
     def dress(self, build: Build, plan: Plan) -> Build:
@@ -286,6 +305,7 @@ class Finder:
                 arm.state = self._within(search, arm.state, self.settle)
                 self.improve(arm, max(0, search.budget - self.evaluate.measured))
                 self.search.say(f"second look  {arm.name}: {describe(arm.state)}")
+                self._secure(arm.state)
             arms.sort(key=lambda a: -a.state.score)
             rung *= 2
         for arm in arms:
@@ -359,6 +379,7 @@ class Finder:
                 arm.state = current = new
                 idle = 0
                 self.search.say(f"{arm.name}: {name} -> {describe(arm.state)}")
+                self._secure(arm.state)
                 continue
             idle += 1
             if new.score > current.score * (1 - WANDER * left):

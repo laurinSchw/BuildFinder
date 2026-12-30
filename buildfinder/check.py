@@ -147,7 +147,11 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
         skill = data.skills.get(group.skill)
         if skill and skill.granted_by and worn.isdisjoint(skill.granted_by) \
                 and (group not in theirs or not had.isdisjoint(skill.granted_by)):
-            yield f"{group.skill} only comes from {' or '.join(skill.granted_by)}, which is not worn"
+            if not any(n in build.nodes and dict(build.options).get(n, "") == option for n, option in skill.granted_at):
+                yield f"{group.skill} only comes from {' or '.join(skill.granted_by)}, which is not worn"
+        if skill and skill.granted_at and not skill.granted_by and group not in theirs and not any(
+                n in build.nodes and dict(build.options).get(n, "") == option for n, option in skill.granted_at):
+            yield f"no passive grants {group.skill}"
         if group not in theirs:
             old = next((g for g in theirs if g.skill == group.skill), None)
             yield from _group(data, build.level, goal, group, old, bought)
@@ -165,6 +169,7 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
         yield "nobody knows what triggers the main skill"
     lineage, twice = (Counter(s for g in groups for s in g.supports if s in data.supports and data.supports[s].lineage)
                       for groups in (build.groups, theirs))
+    lineage.update(g.trigger for g in build.groups if g.trigger in data.supports and data.supports[g.trigger].lineage)
     for name, count in lineage.items():
         if count > max(1, twice[name]):
             yield f"{name} is one of a kind but used {count} times"
@@ -184,8 +189,10 @@ def _group(data: GameData, level: int, goal, group, old, bought):
     if old and skill and group.part != old.part and group.part not in skill.usable:
         yield f"{group.skill} is counted with a part that does not hit in normal use"
     before = old.supports if old else ()
-    if group.trigger and (group.role != ("buff" if group.trigger == "Blasphemy" else "main") or not skill or group.trigger not in skill.triggers):
+    if group.trigger and (group.role != ("buff" if group.trigger == "Blasphemy" else "main") or not skill or group.trigger not in (*skill.triggers, skill.inside)):
         yield f"{group.trigger} cannot trigger {group.skill}"
+    if skill and skill.inside and group.trigger != skill.inside:
+        yield f"{group.skill} needs {skill.inside}"
     if len(group.supports) > max(4 if group.trigger else 5, len(before)):
         yield f"{group.skill} has {len(group.supports)} supports"
     for name in group.supports:
@@ -389,7 +396,7 @@ def _weapons(data: GameData, build: Build):
             if not _hold(weapon, data.bases[other.base], "\n".join(
                     line for n in build.nodes if n in data.tree.nodes for line in data.tree.nodes[n].stats)):
                 yield f"{other.base} cannot be held beside {main.base}"
-    elif data.skills.get(build.main.skill) and data.skills[build.main.skill].weapons:
+    elif data.skills.get(build.main.skill) and data.skills[build.main.skill].weapons - {"None"}:
         yield f"{build.main.skill} needs a weapon"
 
 
