@@ -51,6 +51,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Withered | 5 % more damage over time for each one, 10 at most. From Withering Presence, Withering Touch and items, as many as last at the same time. With Blackflame or Cospri's Will they stay |
 | Mana Remnants, Life Remnants | As many as the character needs and as critical hits on an enemy with an elemental ailment, or hits, bring. Fetching four of them takes two seconds, less with more reach and none in close combat |
 | Skills that Path of Building marks as "average only" | Ordinary attacks, and skills that are held and released, have the speed it knows. Explosions that something else has to cause come once in two seconds at most |
+| Burning, chilled, shocked, poisoned and bleeding enemies, recent critical hits | If the hits of the main skill cause it at least 95 % of the time. Shock also makes all damage stronger |
+| Infernal Step | Three Sacrificial Flames, one more with every use |
 | Exposure from Fire, Cold and Lightning Exposure | 8 seconds for every ignite, freeze or shock of the main skill |
 | Berserk | Stronger Rage, and the life it costs has to come back |
 | War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss. Only one at a time |
@@ -72,6 +74,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 |---|---|---|
 | 1 | Unbound Avatar | How fast it fills up is nowhere written |
 | 2 | Damage that a support adds to the main skill | For example Living Lightning or Volcanic Eruption. On finished builds it was 15 % at most, less than any ordinary support brings in its place |
+| 3 | Open Weaknesses of the Amazon, Critical Weakness, Frenzy Charges from Sniper's Mark | How long a weakness stays open and how many charges a boss gives is nowhere written |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
 ## Stays out, and why

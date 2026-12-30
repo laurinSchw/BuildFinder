@@ -1915,6 +1915,61 @@ local function withered(env)
 	return m_min(math.floor(stacks + 0.5), 10)
 end
 
+-- What the hits of the main skill cause so often that it is almost always there, at least 95 % of the time. PoB only
+-- counts it if somebody ticks a box. All other passives and supports for it do nothing in here.
+local CAUSED = { Ignited = "Ignite", Chilled = "Chill", Shocked = "Shock", Poisoned = "Poison", Bleeding = "Bleed" }
+local ON_ME = { CritRecently = true, SkillCritRecently = true, CritInPast8Sec = true }
+local SURE = 0.95
+local askedCache = setmetatable({}, { __mode = "k" })
+local function asksFor(modList, keep)		-- which of these conditions do these modifiers ask for?
+	local known = modList and askedCache[modList]
+	if known or not modList then return known end
+	known = false
+	for _, mod in ipairs(modList) do
+		for _, tag in ipairs(mod) do
+			if tag.type == "Condition" or tag.type == "ActorCondition" and tag.actor == "enemy" then
+				for _, name in ipairs(tag.varList or { tag.var }) do
+					if CAUSED[name] or ON_ME[name] or name == "Burning" then
+						known = known or {}
+						known[tag.neg and "no " .. name or name] = true
+					end
+				end
+			end
+		end
+	end
+	if keep then askedCache[modList] = known end
+	return known
+end
+local function caused(env, found)
+	local o, main = env.player.output, env.player.mainSkill
+	local hits = main.minion and 0 or hitsPerSecond(o)
+	if hits <= 0 then return false end
+	local hand, any, asked = o.MainHand or o, false, {}
+	local function ask(modList, keep) for name in pairs(asksFor(modList, keep) or {}) do asked[name] = true end end
+	for _, node in pairs(env.allocNodes) do ask(node.modList, true) end
+	for _, item in pairs(env.player.itemList) do ask(item.modList or item.baseModList, true) end
+	for _, skill in ipairs(env.player.activeSkillList) do ask(skill.skillModList) end
+	local crits = hits * (tonumber(o.CritChance or hand.CritChance) or 0) / 100
+	for name in pairs(ON_ME) do
+		if (asked[name] or asked["no " .. name]) and 1 - math.exp(-crits * (name == "CritInPast8Sec" and 8 or RECENTLY)) >= SURE then found["Condition:" .. name], any = true, true end
+	end
+	for condition, name in pairs(CAUSED) do
+		local chance = m_min(m_max(tonumber(o[name .. "ChancePerHit"]) or 0, tonumber(o[name .. "Chance"]) or 0, tonumber(o[name .. "ChanceOnHit"] or hand[name .. "ChanceOnHit"]) or 0) / 100, 1)
+		local tries = hits * (tonumber(o[name .. "Duration"]) or 0)
+		-- "against enemies that are not poisoned" ends itself as soon as it works
+		if chance > 0 and not asked["no " .. condition] and tries >= 1 and 1 - (1 - chance) ^ tries >= SURE and (condition == "Shocked" or asked[condition] or condition == "Ignited" and asked.Burning) then
+			found["enemy Condition:" .. condition], any = true, true
+			if condition == "Ignited" then found["enemy Condition:Burning"] = true end
+			if condition == "Shocked" then		-- it also makes all damage stronger
+				local shock = data.nonDamagingAilment.Shock
+				found["enemy Condition:ShockedConfig"] = true
+				found["enemy ShockVal"] = m_min(math.floor(shock.default * (tonumber(o.ShockEffectMod or hand.ShockEffectMod) or 1)), tonumber(o.MaximumShock) or shock.max)
+			end
+		end
+	end
+	return any
+end
+
 -- Supports that expose the enemy for 8 seconds each time the main skill ignites, shocks or freezes it. How much of the
 -- time that is lowers the strength, a bit too cautious for a build that has it half of the time.
 local EXPOSES = { ["Fire Exposure"] = "Ignite", ["Lightning Exposure"] = "Shock", ["Cold Exposure"] = "Freeze" }
@@ -1932,6 +1987,9 @@ end
 -- Buffs that depend on what the character does all the time.
 local function statesOf(env)
 	local found, any = {}, false
+	any = caused(env, found)
+	-- Infernal Step gets one flame more with every use, up to three.
+	if env.player.mainSkill.activeEffect.grantedEffect.name == "Infernal Step" then found["Multiplier:SacrificialFlame"], any = 3, true end
 	local exposure = exposed(env)
 	if exposure > 0 then
 		for _, kind in ipairs({ "Fire", "Cold", "Lightning" }) do found["enemy " .. kind .. "Exposure"] = exposure end

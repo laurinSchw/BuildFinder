@@ -2,8 +2,10 @@
 
 Skipped when Path of Building is not there.
 """
+import json
 import unittest
 from dataclasses import replace
+from pathlib import Path
 
 from buildfinder.backend import BackendMissing
 from buildfinder.check import check
@@ -473,6 +475,45 @@ class Withered(Helpers):
         worn = self.wearing(build, "Blackflame", "Ring 1")
         self.assertGreater(self.stacks(worn)[0], self.stacks(build)[0])
         self.assertLess(self.stacks(worn)[0], 10, "it takes a while until there are ten")
+
+
+class Caused(Helpers):
+    """What the own hits cause almost always counts, what they cause now and then does not."""
+
+    def states(self, build):
+        facts = self.measure(build)
+        return (facts.extra.get("states") or {}), next(s.dps for s in facts.sources if s.name == "hit")
+
+    def passive(self, *words, without=()):
+        return next(n for n in self.data.tree.nodes.values() if not n.ascendancy and not n.options and any(
+            all(w in s.lower() for w in words) and not any(w in s.lower() for w in without) for s in n.stats))
+
+    def archer(self, *supports, level, nodes=()):
+        """A finished build for Lightning Arrow, with a gem level as it pleases."""
+        build = Build.from_json(json.loads((Path(__file__).parent / "blood_mage.json").read_text(encoding="utf-8")))
+        return replace(build.with_main(replace(build.main, supports=supports, level=level, exact=True)), nodes=build.nodes | set(nodes))
+
+    def test_shock_makes_all_damage_stronger(self):
+        weak, strong = (self.states(self.archer("Rapid Attacks II", level=level)) for level in (5, 40))
+        self.assertNotIn("enemy Condition:Shocked", weak[0])
+        self.assertTrue(strong[0]["enemy Condition:Shocked"])
+        self.assertGreaterEqual(strong[0]["enemy ShockVal"], 20)
+
+    def test_critical_hits_happened_recently_if_there_are_many(self):
+        node = self.passive("critical", "recently", "damage", without=("haven't", "not"))
+        often, supports = "Condition:CritRecently", ("Rapid Attacks II", "Pinpoint Critical")
+        self.assertIn(often, self.states(self.archer(*supports, level=20, nodes=(node.id,)))[0])
+        self.assertNotIn(often, self.states(self.archer(*supports, level=20))[0], "nobody asks for it")
+        self.assertNotIn(often, self.states(self.archer(level=20, nodes=(node.id,)))[0], "18 % at this speed is not enough")
+
+    def test_infernal_step_collects_flames(self):
+        build = self.wearing(self.user("Infernal Step"), "Oro's Sacrifice", "Weapon 1")
+        self.assertEqual(self.states(build)[0]["Multiplier:SacrificialFlame"], 3)
+
+    def test_nothing_asks_nothing_changes(self):
+        """A second calculation takes time, so it only happens if a passive, item or support asks for it."""
+        build = self.user("Fireball")
+        self.assertEqual(self.states(build.with_main(replace(build.main, level=60, exact=True)))[0], {})
 
 
 class Exposure(Helpers):
