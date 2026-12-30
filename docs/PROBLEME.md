@@ -22,6 +22,7 @@
 | Skills, die einen Frenzy Charge brauchen (Eviscerate, Wind Serpent's Fury) | ein Charge alle 4 Sekunden, bei Eviscerate drei Treffer pro Charge | Geschätzt, Parieren und Ablenken kann niemand ausrechnen |
 | Glory und Combo | 1 Einsatz pro 8 oder 4 Sekunden | Geschätzt, nicht gemessen |
 | Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |
+| Infusions einsammeln | 2 Sekunden Weg für drei Stück, in der Zeit fällt kein Schaden an | Geschätzt. Sie liegen unter dem Boss. Vorher zählte jeder Comet als infused, ohne dass es Zeit kostete, das waren bis zu 35 % zu viel |
 | Effektives Leben über 40.000 | bringt kaum noch Punkte | Sonst sammelt die Suche Ausweichen statt Schaden |
 | Effektives Leben | höchstens 6-mal der mittlere überlebte Treffer | Fängt den alten Fehler mit 372.000 EHP ab |
 | Barrage | wiederholt einen Schuss pro Abklingzeit | Path of Building verdoppelt jeden Schuss. Bei hohem Angriffstempo lohnt sich Barrage ohne Frenzy Charges nicht |
@@ -41,7 +42,12 @@
 | Bonebreaker der Skeletal Brutes | alle 8 Sekunden | Geschätzt, braucht einen fast betäubten Gegner |
 | Raging Spirits | zwei pro Sekunde, wenn der Build einen Feuerzauber hat, sonst keine | Geschätzt |
 | Tote Diener, Opfergaben, Buffs von Spectres | Diener sterben nie, Pain Offering und Buffs sind immer an | Zu großzügig, wenn Diener oft sterben |
-| Diener, deren Zahl niemand kennt | zählen 0: Zombies und Bone Constructs beim Boss (brauchen Leichen), Wardbound Minions, Azmerian Swarms, Corpse Beetles, Ancestral Spirits. Diener von Items und Passives nur als Hauptskill | Zu streng, zum Beispiel bei Zombies aus Power Charges |
+| Diener, deren Zahl niemand kennt | zählen 0: Zombies und Bone Constructs beim Boss (brauchen Leichen), Wardbound Minions, Azmerian Swarms, Corpse Beetles, Ancestral Spirits. Diener von Items und Passives nur beim Verbessern eines Builds | Zu streng, zum Beispiel bei Zombies aus Power Charges |
+| Mehrere Sorten Diener beim Verbessern eines Builds | alle zusammen. Pain Offering hilft jeder Sorte so viel wie der des Hauptskills | Auf wenige Prozent genau, halbiert die Rechenzeit |
+| Spectres und Begleiter in einer Datei aus dem Spiel | das stärkste Monster für den Build, weil die Datei keins nennt | Steht im Guide. Wer ein anderes hat, wählt es in Path of Building und exportiert neu |
+| Anzahl der Diener in einer Datei aus dem Spiel | immer eins pro Sorte, so steht es in der Datei | Wer schon mehr hat, bekommt das Auffüllen trotzdem als Änderung angezeigt. Steht im Guide |
+| Mehr reserviertes Spirit, als der Charakter hat | alle Auren aus der Datei zählen, auch die im Spiel ausgeschalteten | Der Schaden vorher ist dann zu hoch. Keine Änderung verschlimmert es |
+| Rigwald's Ferocity im zweiten Waffenset | zählt wie im ersten | Der Schaden weicht von der Datei ab, steht im Guide |
 
 ## Fehler von Path of Building und was sie verhindert
 

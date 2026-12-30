@@ -12,6 +12,8 @@ from buildfinder.evaluator import Evaluator
 from buildfinder.model import Build, Goal, Group, Item
 from buildfinder.search import buffs
 from buildfinder.search.core import Search
+from buildfinder.search.finder import Finder
+from buildfinder.search.gear import places
 from tests.test_engine_mechanics import Mechanics
 
 BACKEND = None
@@ -386,6 +388,64 @@ class Eviscerate(Helpers):
         build = self.swordsman("Engage")
         more = self.judge(build.with_group(1, build.groups[1].with_supports(["Charge Profusion I"])))
         self.assertGreater(more.dps, 1.2 * plain.dps)
+
+
+class FromItems(Helpers):
+    """Skills that no gem has. They are only there as long as the item is."""
+
+    def granted(self):
+        return {n: s for n, s in self.data.skills.items() if s.granted_by}
+
+    def test_they_know_where_they_come_from(self):
+        skills = self.granted()
+        self.assertGreater(len(skills), 25)
+        self.assertEqual(skills["Fangs of Agnar"].granted_by, ("Agnar",))
+        self.assertEqual(skills["Fangs of Agnar"].granted_slot, "Weapon 1")
+        self.assertIn("Critical Wand", skills["Chaos Bolt"].granted_by)
+        self.assertEqual(skills["Candlemaker's Incinerate"].granted_slot, "Gloves")
+        for name, skill in skills.items():
+            for giver in skill.granted_by:
+                self.assertTrue(giver in self.data.uniques or giver in self.data.bases, (name, giver))
+
+    def test_a_name_means_the_gem_if_there_is_one(self):
+        for name in ("Spark", "Ember Fusillade", "Arohongui's Bloodmoon"):
+            self.assertEqual(self.data.skills[name].granted_by, ())
+
+    def test_without_the_item_there_is_no_skill(self):
+        build = self.user("Chaos Bolt")
+        self.assertTrue(self.judge(build).problems)
+        self.assertTrue([p for p in check(self.data, build) if "only comes from" in p])
+        right = build.with_item("Weapon 1", Item("Critical Wand"))
+        self.assertFalse(self.judge(right).problems)
+        self.assertGreater(self.judge(right).dps, 0)
+        self.assertFalse([p for p in check(self.data, right) if "only comes from" in p])
+
+    def test_only_items_with_the_skill_are_offered(self):
+        build = self.user("Fangs of Agnar").with_item("Weapon 1", Item(self.data.uniques["Agnar"].base, "UNIQUE", "Agnar"))
+        goal = Goal(budget="high")
+        self.assertEqual({i.unique for i in self.data.uniques_for("Weapon 1", build, goal)}, {"Agnar"})
+        self.assertEqual(self.data.bases_for("Weapon 1", build), [])
+        self.assertIn("Weapon 1", places(Search(self.data, Evaluator([self.engine], goal)), build))
+        bolt = self.user("Chaos Bolt").with_item("Weapon 1", Item("Critical Wand"))
+        self.assertLessEqual({b.name for b in self.data.bases_for("Weapon 1", bolt)}, set(self.data.skills["Chaos Bolt"].granted_by))
+
+    def test_every_one_that_is_offered_deals_damage(self):
+        for name, skill in self.granted().items():
+            if not skill.shown:
+                continue
+            with self.subTest(skill=name):
+                finder = Finder(self.data, Evaluator([self.engine], self.goal), name, 90, ascendancies=["Titan"])
+                build = self.user(name)
+                best = max(self.judge(given.with_main(replace(build.main, part=part))).raw_dps
+                           for given in finder._given(finder.search, build)[:3] for part in skill.usable)
+                self.assertGreater(best, 0)
+
+    def test_too_expensive_items_are_named(self):
+        dear = max((u for u in self.data.uniques.values() if u.grants in self.data.skills and self.data.skills[u.grants].granted_by == (u.name,)
+                    and self.data.skills[u.grants].shown), key=lambda u: u.price or 0)
+        finder = Finder(self.data, Evaluator([self.engine], Goal(budget="none")), dear.grants, 96, ascendancies=["Titan"])
+        with self.assertRaisesRegex(ValueError, f"only comes from {dear.name}"):
+            finder.run()
 
 
 if __name__ == "__main__":

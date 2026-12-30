@@ -716,6 +716,7 @@ local function setGroups(groups)
 end
 
 local lost				-- the granted main skill, if the item for it is gone
+local allies = {}		-- minions beside the main skill whose damage counts too: their number in the list of groups
 local playerGroup		-- what the player uses while a totem or a gem like Cast on Critical uses the main skill
 -- everything: with the granted skills that do not count, for saving
 local function apply(want, everything)
@@ -818,7 +819,7 @@ local function apply(want, everything)
 		return made
 	end
 
-	local groups, customs, wanted, mainKey = {}, {}, {}, nil
+	local groups, customs, wanted, mainKey, helping = {}, {}, {}, nil, {}
 	playerGroup = nil
 	for i, group in ipairs(want.groups) do
 		local made = group.raw and rawGroup(group.raw) or plainGroup(group)
@@ -827,9 +828,11 @@ local function apply(want, everything)
 			local key = grantKey(made)
 			customs[key] = made
 			if i == 1 then mainKey = key end
-			if i == 1 or everything then wanted[key] = true end
+			if i == 1 or everything or group.ally then wanted[key] = true end
+			if group.ally then helping[key] = true end
 		else
 			t_insert(groups, made)
+			if group.ally then helping[made] = true end
 		end
 	end
 	local main = mainKey and customs[mainKey] or groups[1]
@@ -844,9 +847,12 @@ local function apply(want, everything)
 			lost = nil
 		elseif group.enabled or everything then
 			t_insert(groups, group)
+			if helping[key] then helping[group] = true end
 		end
 	end
 	if lost then t_insert(groups, 1, main) end
+	allies = {}
+	for i, group in ipairs(groups) do if i > 1 and helping[group] then t_insert(allies, i) end end
 	setGroups(groups)
 	markGems(groups)
 	return entry
@@ -1043,7 +1049,7 @@ local function facts(env)
 		local used, out = minion.mainSkill, o.Minion
 		local count, need = minionCount(env, skill)
 		local using = used.activeEffect.grantedEffect
-		minions = { name = minion.minionData.name, skill = using.name, id = using.id, count = count, need = need or "",
+		minions = { name = minion.minionData.name, gem = skill.activeEffect.gemData and skill.activeEffect.gemData.name or effect.name, skill = using.name, id = using.id, count = count, need = need or "",
 			typed = calcs.getActiveSkillCount(skill), level = minion.level, dps = out.TotalDPS or 0, combined = out.CombinedDPS or 0,
 			speed = out.Speed or 0, cooldown = out.Cooldown or 0, range = minion.minionData.attackRange or 0,
 			melee = using.skillTypes[SkillType.Melee] and true or false, onlyAverage = used.skillData.showAverage and true or false,
@@ -1205,6 +1211,7 @@ local function facts(env)
 		sources = sources, ehp = n("TotalEHP"), maxHits = hits, life = n("Life"), mana = n("Mana"), energyShield = n("EnergyShield"),
 		-- a burst like Eviscerate costs mana once, but PoB counts its strikes as uses
 		manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) / (data.averageBurstHits or 1) * (1 - busy) + besideMana,
+		besideMana = besideMana,
 		manaGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
 		flaskMana = flaskRate("mana", build.characterLevel),
 		-- who loses more life than comes back has to pay for that too, for example with Berserk
@@ -1257,7 +1264,7 @@ local infusing = 0			-- infusions that the main skill consumes per second, if it
 local infusedFlag			-- the setting for a skill that has just taken one
 local states = {}			-- what PoB wants to be told: modifier -> how much, or true. See statesOf
 local RECENTLY = 4			-- seconds
-local function calculate(conditions)
+local function calculate(conditions, onlyDamage)
 	wipeGlobalCache()
 	build.outputRevision = (build.outputRevision or 0) + 1
 	local env = calcs.initEnv(build, "CALCULATOR", conditions and { conditions = conditions } or nil)
@@ -1285,7 +1292,7 @@ local function calculate(conditions)
 		env.modDB:NewMod("Multiplier:RemovablePowerCharge", "BASE", staff.charges, "Finder")
 	end
 	if env.player.mainSkill.minion then prepareMinions(env) end
-	calcs.perform(env)
+	calcs.perform(env, onlyDamage)
 	return env
 end
 
@@ -1749,6 +1756,12 @@ local function withCharges()
 	return result
 end
 
+local function damageOf(f)
+	local sum = 0
+	for _, source in ipairs(f.sources) do sum = sum + source.dps end
+	return sum
+end
+
 local function realFacts()
 	local groups, partial = build.skillsTab.socketGroupList, {}
 	for i, group in ipairs(groups) do
@@ -1767,9 +1780,7 @@ local function realFacts()
 			local whole, without = result, withCharges()
 			helper.group.enabled = true
 			local function worth(f)
-				local sum = 0
-				for _, source in ipairs(f.sources) do sum = sum + source.dps end
-				return sum * math.sqrt(f.ehp) * (1 - f.busy)
+				return damageOf(f) * math.sqrt(f.ehp) * (1 - f.busy)
 			end
 			local old = worth(without)
 			result = mix(whole, without, share)
@@ -1779,12 +1790,13 @@ local function realFacts()
 			if share == 0 then helper.group.enabled = false; result = withCharges(); helper.group.enabled = true end
 		elseif helper.rule and share < 1 then
 			helper.group.enabled = false
-			local whole = result
-			result = mix(whole, withCharges(), share)
+			local whole, without = result, withCharges()
+			helper.lasting = share + (1 - share) * (damageOf(whole) > 0 and damageOf(without) / damageOf(whole) or 0)
+			result = mix(whole, without, share)
 			for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes" }) do result[key] = whole[key] end
 			helper.group.enabled = true
 		end
-		if helper.rule then t_insert(used, { name = helper.name, share = share }) end
+		if helper.rule then t_insert(used, { name = helper.name, share = share, lasting = helper.lasting }) end
 	end
 	for _, helper in ipairs(partial) do helper.group.enabled = true end
 	-- With its armour broken the enemy takes more physical damage.
@@ -1832,6 +1844,10 @@ local function infusions(env, f)
 	return have, m_min(keep, 0.9)
 end
 
+-- An infusion lies on the ground, under the boss, and somebody has to walk there and back to a
+-- safe place. A character can carry three of them, for 20 seconds.
+local WALK, CARRIED = 2, 3		-- seconds, estimated
+
 local function infusedFacts()
 	local first = realFacts()
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
@@ -1839,7 +1855,7 @@ local function infusedFacts()
 	local env, uses = lastEnv, (first.speed or 0) * (1 - first.busy)
 	if not rules or uses <= 0 or env.player.mainSkill.activeEffect.statSet.skillFlags.totem then return first end
 	local have, keep = infusions(env, first)
-	local plan, best = {}, 0
+	local plan, best, collected = {}, 0, 0
 	for _, rule in ipairs(rules) do
 		local need = uses
 		for _, source in ipairs(first.sources) do		-- one storm needs one, however often it is cast again
@@ -1847,6 +1863,7 @@ local function infusedFacts()
 		end
 		local share = m_min(1, (have[rule[1]] + have.any) / (1 - keep) / need)
 		if share > 0 then
+			collected = collected + m_min(have[rule[1]], share * need * (1 - keep))		-- per second
 			have.any = have.any - m_max(share * need * (1 - keep) - have[rule[1]], 0)
 			infusing, best = infusing + share * need, m_max(best, share)
 			t_insert(plan, { rule = rule, share = share })
@@ -1896,6 +1913,8 @@ local function infusedFacts()
 		end
 	end
 	lastEnv, result.infused = env, best
+	local slower = 1 / (1 + collected * WALK / CARRIED)
+	result.busy, result.manaCost, result.walking = 1 - (1 - result.busy) * slower, result.manaCost * slower, 1 - slower
 	return result
 end
 
@@ -2087,7 +2106,7 @@ local function totemFacts(blend)
 		end
 		paid = all
 	end
-	result.busy = 0		-- a totem does not wait for the player
+	result.busy, result.besideMana = 0, 0		-- a totem does not wait for the player
 	result.totems = { count = count, limit = limit, lasts = lasts, place = place, name = totem.name, charges = paid }
 	for _, source in ipairs(result.sources) do
 		if source.hits then source.hits = source.hits * count
@@ -2106,6 +2125,44 @@ local function totemFacts(blend)
 end
 
 -- As many minions as the Spirit that is left pays for, if the build does not say how many.
+-- The other minions of the character, each kind measured as if it were the main skill. What
+-- helps them only for a part of the time does as much for them as for those of the main skill,
+-- which is right within a few percent and saves half of the work.
+-- PoB adds up several skills in the same way: everything they share is only read once.
+local function allyFacts(helpers)
+	local groups, found, lasting = build.skillsTab.socketGroupList, list(), 1
+	for _, helper in ipairs(helpers or {}) do lasting = lasting * (helper.lasting or 1) end
+	local kept = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skills = true, everything = true }
+	wipeGlobalCache()
+	build.outputRevision = (build.outputRevision or 0) + 1
+	local env, player, enemy, minion = calcs.initEnv(build, "CALCULATOR", {})
+	for i, index in ipairs(allies) do
+		if i > 1 then
+			env = calcs.initEnv(build, "CALCULATOR", {}, { cachedPlayerDB = player, cachedEnemyDB = enemy, cachedMinionDB = minion,
+				env = env, accelerate = kept })
+		end
+		build.mainSocketGroup = index
+		env.player.mainSkill = nil
+		for _, skill in ipairs(env.player.activeSkillList) do
+			if skill.socketGroup == groups[index] and skill.minion then env.player.mainSkill = skill; break end
+		end
+		if env.player.mainSkill then
+			prepareMinions(env)
+			calcs.perform(env, true)
+			local f, own = facts(env), list()
+			for _, source in ipairs(f.sources) do
+				if source.minion then
+					source.dps = source.dps * lasting
+					t_insert(own, source)
+				end
+			end
+			t_insert(found, { sources = own, minions = f.minions, problem = f.problems[1] or "" })
+		end
+	end
+	build.mainSocketGroup = 1
+	return found
+end
+
 local function fillSpirit(want)
 	if not want.groups[1] or want.groups[1].count ~= 0 then return end
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
@@ -2139,6 +2196,7 @@ function bf_measure(text)
 	playerEnv = nil
 	local result = totemFacts(want.blend)
 	if not handsFit() then t_insert(result.problems, "nobody can hold both of these weapons") end
+	if #allies > 0 then result.allies = allyFacts(result.helpers) end
 	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
 	return toJson(result)
 end
@@ -2170,6 +2228,7 @@ end
 
 -- foreign builds ---------------------------------------------------------------------
 local function forget()
+	allies = {}
 	-- An empty build again, or the next one would wear the stranger's items.
 	for _, node in pairs(build.spec and build.spec.allocNodes or {}) do
 		-- PoB writes the weapon set into modifiers that all trees share
@@ -2202,15 +2261,21 @@ end
 
 -- The same treatment as our own builds get: the main skill comes first, and skills
 -- of items and passives count if they are always on, see above.
-local function useAsMain(groups, main, enemy)
+-- army: the gems whose minions count too, like ",Wolf Pack,@Skeletal Warrior,". The second comes from an item.
+local function useAsMain(groups, main, enemy, army)
 	local list = { main.group }
 	playerGroup = nil
 	main.group.enabled = true
+	allies = {}
 	for _, entry in ipairs(groups) do
 		local group = entry.group
 		local gem = group.gemList[1]
-		if entry ~= main and group.enabled and (not group.source or group.source ~= "Default Attack" and gem and isPersistent(gem.skillId)) then
+		local minion = army and gem and leader(group) and leader(group).grantedEffect.minionList
+			and army:find("," .. (group.source and "@" or "") .. leader(group).name .. ",", 1, true)
+		if entry ~= main and group.enabled and (not group.source or minion
+				or group.source ~= "Default Attack" and gem and isPersistent(gem.skillId)) then
 			t_insert(list, group)
+			if minion then t_insert(allies, #list) end
 		end
 	end
 	local items = build.itemsTab
@@ -2264,10 +2329,10 @@ local function loadForeign(text)
 	return foreignGroups(), ignored, old
 end
 
--- how: the enemy, the key of the group that counts as main skill (or nothing) and the
--- parts of the skill that count together, as in bf_measure, with "|" between them
+-- how: the enemy, the gems whose minions count too with "," between, the parts of the skill that count together as
+-- in bf_measure, and the key of the group that is the main skill (or nothing), with "|" between
 function bf_measure_xml(text, how)
-	local enemy, blend, key = how:match("^([^|]*)|([^|]*)|(.*)$")
+	local enemy, army, blend, key = how:match("^([^|]*)|([^|]*)|([^|]*)|(.*)$")
 	blend = assert(loadstring("return " .. (blend ~= "" and blend or "nil")))()
 	local ok, result = pcall(function()
 		local groups = loadForeign(text)
@@ -2276,8 +2341,10 @@ function bf_measure_xml(text, how)
 			if key == "" and entry.main or entry.key == key then main = main or entry end
 		end
 		playerEnv = nil
-		if main then useAsMain(groups, main, enemy) else setGoal({ enemy = enemy }, build.characterLevel, false) end
-		return toJson(totemFacts(blend))
+		if main then useAsMain(groups, main, enemy, "," .. army .. ",") else setGoal({ enemy = enemy }, build.characterLevel, false) end
+		local result = totemFacts(blend)
+		if #allies > 0 then result.allies = allyFacts(result.helpers) end
+		return toJson(result)
 	end)
 	forget()
 	if not ok then error(result, 0) end

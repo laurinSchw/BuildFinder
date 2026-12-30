@@ -138,6 +138,9 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
         if group not in theirs:
             old = next((g for g in theirs if g.skill == group.skill), None)
             yield from _group(data, build.level, goal, group, old, bought)
+    gems = [sum(not re.match(r"[^>]*source=", g.raw) for g in groups) for groups in (build.groups, theirs)]
+    if gems[0] > max(9, gems[1]):
+        yield f"{gems[0]} skill gems, a character has nine places"
     sources = [g.skill for g in build.groups if g.role == "source"]
     if sum(g.trigger == "Blasphemy" for g in build.groups) > 1:
         yield "two Blasphemy gems"

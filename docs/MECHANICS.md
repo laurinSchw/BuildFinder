@@ -24,6 +24,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Siphon Elements | 7 % chance of an infusion for each freeze, shock and ignite |
 | Skills that use infusions | Comet, Spark, Ice Nova, Ball Lightning, Arc, Frost Darts, Ember Fusillade and Firestorm. A storm needs only one of each kind. Passives that keep or add infusions count |
 | Living Bomb beside Comet or Ball Lightning | A fire infusion each time it goes off. For that the boss must take twice its ailment threshold in hits first |
+| Collecting infusions | Two seconds of walking for three of them, estimated. Those from Runic Ward need none |
 | Skills that spend a charge for a stronger version | Rain of Arrows, Spiral Volley, Explosive Spear, Storm Lance, Glacial Lance, Bloodied Blade, Gladiator's Prowess, Sand Scour, Flicker Strike, Falling Thunder and Oil Barrage. Only as many uses are stronger as the build makes charges |
 | Sniper's Mark | Not offered. It helps one critical hit, Path of Building counts all of them |
 | Supports for buffs, curses and heralds | Chosen like those of the main skill. The same bonus from two buffs counts once |
@@ -31,6 +32,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Heralds | They are there with their supports. Their explosions need kills |
 | Infernal Cry | With the time it takes to shout |
 | Charges | As many as critical hits, stuns or Combat Frenzy really bring, and none that something spends |
+| Engage beside Eviscerate | Three Frenzy Charges for every parry, one chance every 4 seconds. Eviscerate takes all charges at once and strikes three times for each |
+| Skills from items | 33 of them can be the main skill, for example Fangs of Agnar, Blazing Vortex or Chaos Bolt. The item stays on, whatever else the search changes |
 | Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
 | Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
 | Pain Offering, Soul Offering | 70 % of the time, and only with skeletons. Those that a sceptre brings are enough. Casting them again takes time |
@@ -58,9 +61,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Order | Mechanic | Why it matters |
 |---|---|---|
 | 1 | The other skills that a class brings along, like Unbound Avatar or Temper Weapon | Path of Building calculates few of them |
-| 1 | Frenzied Riposte with Greentusk | That is how most players of Eviscerate get their charges |
 | 2 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
-| 3 | Skills from items and supports as main skill | For example Doedre's Undoing |
+| 3 | Skills from supports and ascendancies as main skill | For example Doedre's Undoing or the concoctions of the Pathfinder |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
 ## Stays out, and why
@@ -72,10 +74,16 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 - **Infusions from Orb of Storms and Snap.** An orb brings one every 12 seconds and costs more time than it gives
   back, Snap needs an ailment that it takes away.
 - **Everything that needs corpses or kills** when the enemy is a lone boss, like Detonate Dead.
+- **Eight skills from items** that need a minion to give up, a dying enemy or another skill first, like Power Siphon.
+- **Frenzied Riposte with the sword Greentusk.** It brings even more charges than Engage, but nobody knows how many
+  hits fit into the time that an enemy is parried.
 - **Cast on Dodge.** Path of Building counts as if somebody rolled without a pause.
 - **Charms and unique flasks.** They work for a moment when something happens, not all the time.
 - **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.
 - **Runeforged bases and properties from the Genesis tree.** Too hard to get, this was decided on purpose.
 
-Two gaps belong to the mode that improves an existing build: it counts the damage of only one minion skill, and it
-does not use free Spirit.
+## Improving an existing build
+
+If the main skill summons, the damage of all minions of the character counts together, and free Spirit goes to more
+minions or another kind. They share one command per second and the place around the boss, and of the same ailment only
+the strongest counts. A search for a new build still counts the minions of one skill.

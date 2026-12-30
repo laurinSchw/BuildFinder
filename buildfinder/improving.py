@@ -85,6 +85,13 @@ def _worse(before, after, goal) -> list[str]:
     return found
 
 
+def _debt(engine, own, goal) -> float:
+    """Files from the game list every gem, also auras that are switched off."""
+    facts = engine.measure(own, goal)
+    missing = facts.spirit_used - facts.spirit
+    return missing if missing > 0.5 else 0.0
+
+
 def run(folder: Path) -> str:
     """Improve the build of one folder, from its code to the guide."""
     from .importer import read              # only here, a search does not need it
@@ -102,7 +109,14 @@ def run(folder: Path) -> str:
             asked = replace(asked, skill=own.main.skill, level=own.level)
             jobs.write_json(folder / "request.json", {**raw, "skill": asked.skill, "level": asked.level})
             jobs.write_json(folder / "start.json", own.to_json())
-            evaluate = Evaluator(backend.engines, asked.goal())
+            goal, notes = asked.goal(), imported.notes
+            debt = _debt(backend.engines[0], own, goal)
+            if debt:
+                goal = replace(goal, spirit_debt=debt)
+                notes = (*notes, f"The file reserves {debt:.0f} more Spirit than your character has, so some of these skills are "
+                                 "switched off in the game. The file does not say which, so all of them count. "
+                                 "No change makes this worse.")
+            evaluate = Evaluator(backend.engines, goal)
             try:
                 result = search.improve(backend.data, evaluate, own, effort=asked.effort, seed=asked.seed, log=say,
                                         stopped=(folder / "stop").exists)
@@ -116,7 +130,7 @@ def run(folder: Path) -> str:
                             *jobs.verify(backend, evaluate, best, code)]
             finally:
                 evaluate.release()
-            text = guide.write_improvement(backend.data, evaluate.goal, result, notes=imported.notes,
+            text = guide.write_improvement(backend.data, evaluate.goal, result, notes=notes,
                                            shown=imported.shown, drift=imported.drift, code=code, problems=problems,
                                            unseen=unseen)
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")

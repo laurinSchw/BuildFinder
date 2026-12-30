@@ -5,9 +5,9 @@ from dataclasses import dataclass, replace
 
 from ..model import Build, SLOTS
 from .core import State
-from .home import Home, loose, same_item
+from .home import Home, loose, minions, same_item
 
-KINDS = ("item", "supports", "gem", "buffs", "ascendancy", "tree", "jewel", "anoint", "runes")
+KINDS = ("item", "supports", "minions", "gem", "buffs", "ascendancy", "tree", "jewel", "anoint", "runes")
 
 
 @dataclass(frozen=True)
@@ -78,6 +78,7 @@ def _jewels(now: Build, aim: Build):
 def _gems(now: Build, aim: Build):
     if not now.main.raw and set(now.main.supports) != set(aim.main.supports):
         yield Change("supports", now.main.skill, now.with_main(now.main.with_supports(aim.main.supports)))
+    yield from _minions(now, aim)
     old, new = loose(now), loose(aim)
     gone, more = [g for g in old if g not in new], [g for g in new if g not in old]
     for add in more:
@@ -86,6 +87,24 @@ def _gems(now: Build, aim: Build):
             yield Change("buffs", add.skill, now.with_buffs(add if g == drop else g for g in now.buffs))
     for drop in gone:
         yield Change("buffs", drop.skill, now.with_buffs(g for g in now.buffs if g != drop))
+
+
+def _minions(now: Build, aim: Build):
+    """Their number is one change for all kinds, because they share the Spirit. New ones
+    come with it, and so do their supports."""
+    mine, theirs = minions(now), {kind: aim.groups[i] for kind, i in minions(aim).items()}
+    groups, gone = list(now.groups), []
+    for kind, i in mine.items():
+        group, other = now.groups[i], theirs.get(kind)
+        if other is None:
+            gone.append(i)
+            continue
+        groups[i] = replace(group, count=other.count)
+        if i and not group.raw and set(group.supports) != set(other.supports):
+            yield Change("supports", group.skill, now.with_group(i, group.with_supports(other.supports)))
+    groups = tuple(g for i, g in enumerate(groups) if i not in gone) + tuple(g for kind, g in theirs.items() if kind not in mine)
+    if groups != now.groups:
+        yield Change("minions", "", replace(now, groups=groups))
 
 
 # -- passives --------------------------------------------------------------------

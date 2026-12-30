@@ -186,7 +186,8 @@ def verify(backend, evaluate: Evaluator, best, code: str) -> list[str]:
     if abs(again.score - best.score) > 1e-6 * max(1.0, best.score):
         problems.append(f"measured again it scores {again.score:,.0f} instead of {best.score:,.0f}")
     if backend.reimport:
-        after = judge(backend.reimport(code, evaluate.goal, best.build.main.skill), evaluate.goal)
+        army = (best.build.army,) if best.build.army else ()
+        after = judge(backend.reimport(code, evaluate.goal, best.build.main.skill, *army), evaluate.goal)
         if abs(after.dps - verdict.dps) > 1e-3 * verdict.dps or abs(after.ehp - verdict.ehp) > 1e-3 * verdict.ehp:
             problems.append(f"the import code gives {after.dps:,.0f} DPS and {after.ehp:,.0f} EHP instead")
     return problems

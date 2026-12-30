@@ -145,6 +145,9 @@ class Gems(Case):
         weak["skill"]["info"]["minion"] = True
         self.said(self.convert(groups=[weak])[1], "minions of Bolt")
         self.said(self.convert(weaponSet=2)[1], "Bolt uses weapon set 2")
+        turning = [gems("Bolt", importer.TURNS, main=True)]
+        self.said(self.convert(weaponSet=2, groups=turning)[1], importer.TURNS, "not that of your file")
+        self.assertFalse(any(importer.TURNS in note and "file" in note for note in self.convert(groups=turning)[1]))
 
     def test_granted_skills_are_only_kept_if_the_player_changed_them(self):
         plain = gems("Mana Song", key="a", granted=True)

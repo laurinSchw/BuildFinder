@@ -60,6 +60,18 @@ def loose(build: Build) -> list:
     return [g for g in build.buffs if g.role == "buff" and not g.raw]
 
 
+def minions(build: Build) -> dict[tuple, int]:
+    """Which minions are in which group. Two gems can call the same ones: (skill, monster, first
+    or second of them) -> number of the group."""
+    found, seen = {}, Counter()
+    for i, group in enumerate(build.groups):
+        if group.role in ("main", "minion"):
+            kind = group.skill, group.monster
+            found[(*kind, seen[kind])] = i
+            seen[kind] += 1
+    return found
+
+
 class Home:
     def __init__(self, data: GameData, goal: Goal, build: Build):
         self.data, self.goal, self.build = data, goal, build
@@ -69,6 +81,9 @@ class Home:
         self.jewels = dict(build.jewels)
         self.choices = dict((*build.attributes, *build.options))
         self.buffs = {g.skill: g for g in loose(build)}
+        self.minions = {kind: build.groups[i] for kind, i in minions(build).items()}
+        # A new gem is no better than those the player has levelled.
+        self.gem_level = min(20, max((g.level for g in build.groups if g.exact), default=20))
         self.points = tuple(data.tree.cost(part) for part in data.split(build))
         self.locks = self._locks()
         self.rules = self.broken(build)
@@ -87,6 +102,12 @@ class Home:
         count += sum((i.raw or i) not in yours for _, i in build.jewels)
         count += len(set(build.main.supports) ^ set(self.build.main.supports)) / 4
         count += len({g.skill for g in loose(build)} ^ set(self.buffs)) / 2
+        out = minions(build)
+        for kind, i in out.items():
+            old, group = self.minions.get(kind), build.groups[i]
+            if i:
+                count += len(set(group.supports) ^ set(old.supports)) / 4 if old else 0.5
+        count += any(build.groups[i].count != self.minions[kind].count for kind, i in out.items() if kind in self.minions) / 2
         refunds = len(self.build.nodes - build.nodes)
         refunds += sum(self.choices.get(n, c) != c for n, c in (*build.attributes, *build.options))
         return count + REFUND * refunds
@@ -103,7 +124,7 @@ class Home:
         if verdict.score > 0:
             return verdict.score
         facts = verdict.facts
-        broken = (max(0.0, facts.spirit_used - facts.spirit) / 3
+        broken = (max(0.0, facts.spirit_used - facts.spirit - self.goal.spirit_debt) / 3
                   + 10 * max(0, facts.curses - facts.curse_limit) + 20 * len(facts.problems))
         return (MENDING * max(verdict.dps, 1e-3) * max(1.0, defence_value(verdict.ehp))
                 * defence_factor(facts, self.goal, verdict.ehp) * 0.8 ** broken)

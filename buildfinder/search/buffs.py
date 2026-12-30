@@ -18,7 +18,7 @@ MAX_BUFFS = 4
 def group(search: Search, name: str) -> Group:
     """The buff as the player has it, otherwise a new one."""
     yours = search.home.buffs if search.home else {}
-    return yours.get(name) or Group(name, role="buff")
+    return yours.get(name) or Group(name, role="buff", level=search.home.gem_level if search.home else 20)
 
 
 def offered(search: Search, build: Build) -> list[str]:

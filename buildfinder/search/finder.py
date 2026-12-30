@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from ..evaluator import Evaluator
 from ..gamedata import MAKE_CHARGES, NEED_CHARGES, GameData, Plan
 from ..model import Build, Group
-from . import buffs, changes, gear, supports, tree
+from . import army, buffs, changes, gear, supports, tree
 from .core import MIN_GAIN, Locks, Search, State, Stop, better, gain
 from .home import loose
 
@@ -302,6 +302,7 @@ class Finder:
                 if not isinstance(where, int) or where in state.build.nodes:
                     state = gear.fit(search, state, where)
             state = supports.for_source(search, supports.optimise(search, state, quick=True))
+            state = army.optimise(search, supports.for_minions(search, state))
             state = supports.for_buffs(search, buffs.optimise(search, state))
             search.memo.pop("jewel", None)
             state = tree.rebuild(search, state, 0.3) if better(state, before) else state
@@ -394,7 +395,8 @@ class Moves:
 
     def __init__(self, data: GameData, search: Search, skill: str = "", triggered: bool = False):
         self.data, self.rng = data, search.rng
-        self.kinds = data.skills[skill].monsters if skill in data.skills else ()
+        # A player keeps the monster that was caught.
+        self.kinds = data.skills[skill].monsters if skill in data.skills and not search.home else ()
         self.all = {
             "supports": lambda s, st: supports.optimise(s, st),
             "gear": self.gear,
@@ -413,6 +415,8 @@ class Moves:
         }
         if search.home:
             self.all["back to your own"] = changes.back
+            if skill in data.skills and data.skills[skill].minion:
+                self.all["minions"] = self.minions
         else:
             self.all["supports of buffs"] = supports.for_buffs
             if data.rewards:
@@ -557,6 +561,12 @@ class Moves:
         forced = max(search.states(ideas), key=lambda s: s.score)
         return self._forced(search, forced.build, state, search.data.skills[name].text,
                             skills=frozenset({name}))
+
+    @staticmethod
+    def minions(search: Search, state: State) -> State:
+        """Numbers, new kinds and their supports. A kind without supports looks weak."""
+        now = army.optimise(search, supports.for_minions(search, state, quick=False))
+        return army.optimise(search, supports.for_minions(search, now))
 
     def other_monster(self, search: Search, state: State) -> State:
         main = state.build.main

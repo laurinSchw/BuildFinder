@@ -154,7 +154,7 @@ class Import(unittest.TestCase):
     def saved(self, build: Build) -> dict:
         """What Path of Building makes of our export of this build."""
         code = pobcode.encode(self.engine.save(build, self.goal))
-        return self.engine.measure_xml(pobcode.decode(code), self.goal, build.main.skill).extra
+        return self.engine.measure_xml(pobcode.decode(code), self.goal, build.main.skill, army=build.army).extra
 
     def same(self, file) -> importer.Imported:
         """Reads it and makes sure that nothing changed, also after an export and a second import."""
@@ -401,9 +401,13 @@ class Minions(Import):
             Group("Summon Spectre", monster=WOLF, count=2), Group("Skeletal Warrior", role="kept", count=3),
             Group("Tamed Companion", role="kept", monster=WOLF), Group("Summon Spectre", role="kept", monster=CROW))
         done = self.same(self.engine.save(spectres, self.goal))
-        self.assertEqual([(g.skill, g.monster, g.count, g.role, bool(g.raw)) for g in done.build.groups],
-                         [(g.skill, g.monster, g.count, g.role, False) for g in spectres.groups])
-        self.assertEqual(self.raw(done.build), self.raw(spectres))
+        found = [(g.skill, g.monster, g.count, bool(g.raw)) for g in done.build.groups]
+        self.assertEqual(found, [(g.skill, g.monster, g.count, False) for g in spectres.groups] + [("Skeletal Warrior", "", 2, True)],
+                         "the sceptre calls some as well")
+        self.assertEqual([g.role for g in done.build.groups], ["main", "minion", "minion", "kept", "minion"], "the crow deals nothing")
+        self.assertEqual(done.build.army, ("Skeletal Warrior", "Tamed Companion", "@Skeletal Warrior"))
+        alone = replace(done.build, groups=tuple(replace(g, role="kept") if g.role == "minion" else g for g in done.build.groups))
+        self.assertEqual(self.raw(alone)["minions"], self.raw(spectres)["minions"])
         self.assertGreater(self.raw(done.build)["minions"]["dps"], 0)
 
     def test_a_companion_as_the_main_skill(self):

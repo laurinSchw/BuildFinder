@@ -63,7 +63,7 @@ class RuleCheck(unittest.TestCase):
                 self.assertNotEqual(check(self.data, cheat, Goal()), [])
 
     def test_skill_from_an_item_needs_the_item(self):
-        self.data.skills["Bolt"] = replace(self.data.skills["Bolt"], granted_by="Twin Band")
+        self.data.skills["Bolt"] = replace(self.data.skills["Bolt"], granted_by=("Twin Band",))
         self.assertTrue(any("Twin Band" in p for p in check(self.data, self.build)))
 
     def test_budget_and_ban_list(self):
@@ -228,7 +228,7 @@ class PlayersBuild(unittest.TestCase):
                          ["Helmet: unknown base Odd Cap"])
 
     def test_skill_of_an_own_unique_goes_with_it(self):
-        self.data.skills["Raise Thing"] = replace(self.data.skills["Raise Thing"], granted_by="Rich Belt")
+        self.data.skills["Raise Thing"] = replace(self.data.skills["Raise Thing"], granted_by=("Rich Belt",))
         self.assertEqual(self.check(self.own), [])
         self.assertTrue(any("not worn" in p for p in self.check(self.own.with_item("Belt", None))))
 

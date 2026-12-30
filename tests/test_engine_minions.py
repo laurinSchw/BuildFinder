@@ -7,6 +7,7 @@ import random
 import subprocess
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from buildfinder import pobcode
@@ -269,6 +270,42 @@ class Data(Minions):
         self.assertNotIn("Rapid Casting I", fits["Skeletal Sniper"])
         self.assertNotIn("Muster", fits["Tamed Companion"])                 # a beast is not undead
         self.assertNotIn("Kurgal's Leash", self.data.supports)              # works only while orders are given
+
+
+class Army(Minions):
+    """All kinds of minions together, see allyFacts in bridge.lua."""
+
+    def army(self, *more) -> Build:
+        return summoner(Group("Skeletal Sniper", ("Rapid Attacks I",), count=2), Group("Skeletal Storm Mage", role="minion", count=2),
+                        spectre(NECROMANCER, "Feeding Frenzy I", role="minion"), *more)
+
+    def test_each_kind_deals_as_much_as_alone(self):
+        for more in ((), (Group("Pain Offering", role="kept"),)):
+            build = self.army(*more)
+            together = {s.name: s.dps for s in self.engine.measure(build, self.goal).sources}
+            self.assertEqual(len([n for n in together if n.endswith(": hit")]), 3, together)
+            for i, group in enumerate(build.groups[:3]):
+                rest = [replace(g, role="kept") for j, g in enumerate(build.groups) if j != i]
+                alone = self.engine.measure(replace(build, groups=(replace(group, role="main"), *rest)), self.goal)
+                for source in alone.sources:
+                    if source.by_minion and source.kind == "minion":
+                        self.assertAlmostEqual(together[source.name] / source.dps, 1, delta=0.05 if more else 1e-6, msg=source.name)
+
+    def test_more_minions_need_more_spirit(self):
+        few, many = (self.evaluate(self.army(*more)) for more in ((), (Group("Skeletal Arsonist", role="minion"),)))
+        self.assertEqual((few.problems, bool(few.score)), ((), True))
+        self.assertTrue(any("Spirit" in p for p in many.problems), many.problems)
+
+    def test_the_code_gives_the_same_and_the_next_build_is_clean(self):
+        plain = summoner(Group("Skeletal Sniper", count=2))
+        before, build = self.raw(plain), self.army(Group("Pain Offering", role="kept"))
+        direct = self.engine.measure(build, self.goal)
+        code = pobcode.encode(self.engine.save(build, self.goal))
+        again = BACKEND.reimport(code, self.goal, "Skeletal Sniper", build.army)
+        self.assertEqual({s.name: round(s.dps, 4) for s in again.sources}, {s.name: round(s.dps, 4) for s in direct.sources})
+        self.assertEqual(direct.allies, (("Skeletal Storm Mage", 2), ("Summon Spectre", 1)))
+        self.assertEqual(self.raw(plain), before)
+        self.assertEqual(len(BACKEND.reimport(code, self.goal, "Skeletal Sniper").allies), 0)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from __future__ import annotations
 from itertools import combinations, islice
 
 from .core import Search, State, better, gain
+from .home import minions
 
 WIDTH = 4
 SHORTLIST = 14
@@ -51,7 +52,11 @@ def offered(search: Search, build, index: int) -> list[str]:
     """What anybody can get, and what the player has in this gem already."""
     group = build.groups[index]
     names = search.data.supports_for(group.skill, build.level, search.evaluate.goal, group.trigger)
-    yours = search.home.build.main.supports if search.home and index == 0 else ()
+    yours = ()
+    if search.home and group.role in ("main", "minion"):
+        kinds = {i: kind for kind, i in minions(build).items()}
+        own = search.home.build.main if index == 0 else search.home.minions.get(kinds[index])
+        yours = own.supports if own else ()
     return names + [n for n in yours if n not in names]
 
 
@@ -78,6 +83,14 @@ def for_source(search: Search, state: State, *, quick: bool = True) -> State:
     """Supports of the skill that the player uses to trigger the main one."""
     for index, group in enumerate(state.build.groups):
         if group.role == "source":
+            state = optimise(search, state, index, quick=quick)
+    return state
+
+
+def for_minions(search: Search, state: State, *, quick: bool = True) -> State:
+    """Supports of the minions beside the main skill."""
+    for index, group in enumerate(state.build.groups):
+        if index and group.role == "minion":
             state = optimise(search, state, index, quick=quick)
     return state
 

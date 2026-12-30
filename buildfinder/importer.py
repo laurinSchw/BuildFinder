@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import pobcode
 from .backend import Backend
@@ -19,6 +19,9 @@ from .gamedata import Base, GameData, Skill, Support, Unique
 from .model import Build, Goal, Group, Item
 from .realism import judge
 from .treegraph import Node, TreeGraph
+
+
+TURNS = "Rigwald's Ferocity"         # the only support that asks for the number of the weapon set
 
 
 @dataclass(frozen=True)
@@ -44,7 +47,9 @@ def read(backend: Backend, text: str) -> Imported:
     rewards = tuple(sorted(set(CAMPAIGN) & {n["id"] for n in found["nodes"]}))
     try:
         ours = judge(engine.measure(build, goal, rewards), goal)
-        file = judge(engine.measure_xml(xml, goal, build.main.skill, main), goal)
+        army = (build.army,) if build.army else ()
+        file = judge(engine.measure_xml(xml, goal, build.main.skill, main, *army), goal)
+        build = _minions(engine, data, goal, build, found["selected"] == main, notes)
     except EngineError as error:
         raise ValueError(f"This build cannot be calculated. {_short(error)}") from error
     if ours.dps == file.dps == 0:                 # say something about damage that no boss would suffer, too
@@ -52,6 +57,40 @@ def read(backend: Backend, text: str) -> Imported:
     else:
         dps = _ratio(ours.dps, file.dps)
     return Imported(build, tuple(notes), pobcode.stats(root), (dps, _ratio(ours.ehp, file.ehp)))
+
+
+def _minions(engine, data: GameData, goal: Goal, build: Build, chosen: bool, notes: list[str]) -> Build:
+    """What a file from the game does not say about minions. ``chosen``: the player picked the main skill."""
+    def damage(first: int, group: Group) -> float:
+        rest = (g if g.role != "minion" else replace(g, role="kept") for i, g in enumerate(groups) if i != first)
+        facts = engine.measure(replace(build, groups=(replace(group, role="main"), *rest)), goal)
+        return judge(replace(facts, sources=tuple(s for s in facts.sources if s.by_minion)), goal).dps
+
+    groups = list(build.groups)
+    for i, group in enumerate(groups):
+        skill = data.skills.get(group.skill)
+        if group.role in ("main", "minion") and skill and skill.monsters and not group.monster and not group.raw:
+            kinds = [replace(group, monster=monster, part=part) for monster, part in skill.monsters]
+            groups[i] = max(kinds, key=lambda g: damage(i, g))
+            notes.append(f"The file does not say which monster {group.skill} calls, files from the game never do. "
+                         f"{data.monsters.get(groups[i].monster, groups[i].monster)} counts, the strongest one for this build. "
+                         "If you have another one, choose it in Path of Building and export again.")
+            chosen = False
+    alone = {i: damage(i, g) for i, g in enumerate(groups) if g.role in ("main", "minion")}
+    for i, dps in alone.items():
+        if i and dps <= 0:                          # like those that need corpses. Asking every time takes time
+            groups[i] = replace(groups[i], role="kept")
+    army = [i for i in alone if groups[i].role != "kept"]
+    if len(army) == 1:
+        return replace(build, groups=tuple(groups))
+    if not chosen:                                  # the strongest gives the build its name
+        first = max(army, key=alone.get)
+        groups[0], groups[first] = replace(groups[first], role="main"), replace(groups[0], role="minion" if first else "main")
+    notes.append("The damage of all your minions counts together.")
+    if all(groups[i].count == 1 for i in army):
+        notes.append("Files from the game always say one minion of each kind. If you have more of them, "
+                     "enter the numbers in Path of Building and export again.")
+    return replace(build, groups=tuple(groups))
 
 
 def _open(text: str):
@@ -108,6 +147,9 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
     if found["weaponSet"] != 1:
         notes.append(f"{main_name} uses weapon set {found['weaponSet']}. "
                      "It is the first set here, and the first one takes its place.")
+        if any(s["name"] == TURNS for s in main["supports"]):
+            notes.append(f"{TURNS} does something else in each weapon set. It counts as in the first one here, "
+                         "so the damage is not that of your file.")
 
     result, off, empty, unsure = [_group(data, main, "main")], 0, 0, set()
     if main["granted"]:
@@ -115,7 +157,8 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
     # Heralds, marks and the like also help outside of a boss fight. Nobody shall lose them.
     buffs = {n for n in data.buffs(found["level"]) if not data.skills[n].helper}
     for g in found["groups"]:
-        if g is main or (g["granted"] and not g["changed"]):
+        ally = g["skill"]["name"] and main["skill"]["info"]["minion"] and g["skill"]["info"]["minion"] and g["enabled"]
+        if g is main or (g["granted"] and not g["changed"] and not ally):
             continue                          # Path of Building adds what items and passives grant by itself
         if not g["granted"] and not g["enabled"]:
             off += 1
@@ -123,6 +166,9 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
             empty += not g["unknown"]
         else:
             name = g["skill"]["name"]
+            if ally:
+                result.append(_group(data, g, "minion"))
+                continue
             free = name in buffs and not (g["odd"] or g["granted"] or g["skill"]["monster"])
             # Nobody wants to lose the skill they move with for a bit more damage.
             result.append(_group(data, g, "buff" if free and "travel" not in data.skills[name].tags else "kept"))

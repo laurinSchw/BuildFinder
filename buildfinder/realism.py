@@ -63,8 +63,10 @@ class Source:
     # (how much stronger, seconds until the next time, seconds it takes, uses per second)
     empowered: tuple[float, float, float, float] | None = None
     # minions
+    by_minion: bool = False
     count: int = 1
     melee_minion: bool = False
+    crowd: int = 0                    # short-range minions of all kinds together
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,7 @@ class Facts:
     helpers: tuple[tuple[str, float], ...] = ()    # skills that only work for this share of the time
     charges: tuple[tuple[str, int], ...] = ()      # (Power, 3): what the character has on average
     minions: float = 0.0                   # how many are out, if they are the main skill
+    allies: tuple[tuple[str, float], ...] = ()     # (Skeletal Sniper, 2): the other minions that count
     infused: float = 0.0                   # share of the casts that find an infusion
     charged: float = 0.0                   # share of the uses that find a charge to spend
     busy: float = 0.0                      # share of the time that goes into warcries and the like
@@ -189,8 +192,9 @@ def rule_empowered(s: Source, goal: Goal):
 
 def rule_crowd(s: Source, goal: Goal):
     """Only so many short-range minions fit around one enemy."""
-    if s.melee_minion and s.count > MELEE_MINIONS_AROUND_BOSS and goal.enemy != "None":
-        return MELEE_MINIONS_AROUND_BOSS / s.count, f"only {MELEE_MINIONS_AROUND_BOSS} fit around a boss"
+    crowd = max(s.count, s.crowd)
+    if s.melee_minion and crowd > MELEE_MINIONS_AROUND_BOSS and goal.enemy != "None":
+        return MELEE_MINIONS_AROUND_BOSS / crowd, f"only {MELEE_MINIONS_AROUND_BOSS} fit around a boss"
 
 
 def rule_side_effect(s: Source, goal: Goal):
@@ -238,7 +242,7 @@ def defence_value(ehp: float) -> float:
 
 def problems(facts: Facts, goal: Goal) -> tuple[str, ...]:
     found = list(facts.problems)
-    if facts.spirit_used > facts.spirit + 0.5:
+    if facts.spirit_used > facts.spirit + goal.spirit_debt + 0.5:
         found.append(f"reserves {facts.spirit_used:.0f} Spirit but has {facts.spirit:.0f}")
     if facts.curses > facts.curse_limit:
         found.append(f"{facts.curses} curses, allowed are {facts.curse_limit}")
@@ -298,7 +302,7 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
                     for name, share in facts.helpers if share < 0.995]
 
     if facts.busy and not facts.minions:        # minions do not wait for the player
-        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into curses, warcries and the like"))
+        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into curses, warcries, collecting infusions and the like"))
         total *= 1 - facts.busy
 
     share, why = sustain(facts)

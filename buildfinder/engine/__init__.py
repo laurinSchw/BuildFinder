@@ -156,8 +156,41 @@ class Worker:
             self._stop()
 
 
-def minion_source(s: dict, m: dict) -> Source:
-    """One part of the damage of all minions of the main skill together."""
+def army(kinds: list[tuple[dict, list[dict]]]) -> list[Source]:
+    """The damage of all minions, given as (minions, parts of their damage) for each kind.
+
+    The player's orders go where they do the most, short-range minions share the place
+    around the enemy, and of the same ailment an enemy only suffers from the strongest."""
+    left, orders = COMMANDS, {}
+    for i, (m, parts) in sorted(enumerate(kinds), key=lambda k: -_per_use(*k[1])):
+        if m["commanded"]:
+            orders[i] = min(left, m["speed"] * m["count"])
+            left -= orders[i]
+    crowd = sum(m["count"] for m, _ in kinds if _short_range(m) and not m["need"])
+    found, strongest = [], {}
+    for i, (m, parts) in enumerate(kinds):
+        for s in parts:
+            if s["dps"] <= 0:
+                continue
+            source = replace(minion_source(s, m, orders.get(i, 0.0)), crowd=crowd, by_minion=True)
+            if s.get("kind") not in ("ailment", "dot"):
+                found.append(source)
+            elif s["name"] not in strongest or source.dps > strongest[s["name"]].dps:
+                strongest[s["name"]] = source
+    return found + list(strongest.values())
+
+
+def _per_use(m: dict, parts: list[dict]) -> float:
+    uses = m["speed"] * m["count"]
+    return sum(s["dps"] for s in parts) / uses if uses else 0.0
+
+
+def _short_range(m: dict) -> bool:
+    return m["melee"] and m["range"] < 40
+
+
+def minion_source(s: dict, m: dict, orders: float = COMMANDS) -> Source:
+    """One part of the damage of all minions of one kind together."""
     needs = tuple(filter(None, (m["need"], *(name for name, pattern in MINION_NEEDS if pattern.search(m["id"])))))
     each = [m["speed"]]                                         # uses of one minion per second
     if m["later"] and not m["cooldown"] and not m["commanded"] and not m["skill"].startswith("Basic"):
@@ -172,7 +205,7 @@ def minion_source(s: dict, m: dict) -> Source:
     all_uses = m["speed"] * count
     most = min(each) * count
     if m["commanded"]:
-        most = min(most, COMMANDS)
+        most = min(most, orders)
     share = most / all_uses if all_uses else 1.0
     name, kind = f"{m['name']}: {s['name']}", s.get("kind", "minion")
     if kind == "ailment":                                       # fewer hits only make it less sure
@@ -182,7 +215,7 @@ def minion_source(s: dict, m: dict) -> Source:
     interval = s["interval"] / share if s.get("interval") else None
     return Source(name, s["dps"], kind=kind, needs=needs, duration=s.get("duration"), interval=interval,
                   counted_as_lasting=bool(s.get("lasting")), count=s.get("count", 1),
-                  melee_minion=m["melee"] and m["range"] < 40 and "count" in s,
+                  melee_minion=_short_range(m) and "count" in s,
                   uses_per_second=all_uses if limited else None, max_uses_per_second=most if limited else None)
 
 
@@ -211,10 +244,11 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             limits.append(hits * max(EARNED, raw["chargeRates"].get(kind, 0)) * raw.get("kept", 1))
         # Whoever has to wait for the next use can do something else in the meantime.
         limits = [limit / (1 - raw["busy"]) for limit in limits]
+    allies = [a for a in raw.get("allies") or () if a.get("minions") and not a["problem"]]
+    kinds = [(raw["minions"], [s for s in raw["sources"] if s.get("minion")])] if raw.get("minions") else []
     sources = []
     for s in raw["sources"]:
         if s.get("minion"):
-            sources.append(minion_source(s, raw["minions"]))
             continue
         most = [*limits, *([ONLY_AVERAGE] if skill and s["average"] and s.get("kind") != "dot" else [])]
         if skill and s.get("part") and (skill.name, skill.parts[s["part"] - 1]) in ON_STUN:
@@ -235,6 +269,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             chance=s.get("chance"), hits_per_second=hits, roll=(s["least"], s["roll"]) if s.get("roll") else None,
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
+    sources += army(kinds + [(a["minions"], a["sources"]) for a in allies])
     if skill and skill.granted_by and build.character:         # a foreign build is loaded as it is
         if {i.unique or i.base for _, i in build.items if not i.own}.isdisjoint(skill.granted_by) and not any(
                 skill.name in line for _, i in build.items if i.own for line in GRANTS.findall(i.raw)):
@@ -242,7 +277,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
     # Path of Building's costs are for using the skill without a pause.
     used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else 1.0
-    mana, life, trigger = used * raw["manaCost"], used * raw["lifeCost"], raw.get("trigger")
+    beside = min(raw.get("besideMana", 0), raw["manaCost"])             # goes on while the main skill waits
+    mana, life, trigger = used * (raw["manaCost"] - beside) + beside, used * raw["lifeCost"], raw.get("trigger")
     if trigger:                                 # somebody uses another skill all the time and pays for it
         mana, life = mana + trigger["mana"], life + trigger["life"]
     if build.main.trigger in BY_TOTEM:
@@ -261,7 +297,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         curse_limit=raw["curseLimit"], resists=tuple(raw["resists"]), chaos_resist=raw["chaosResist"],
         chaos_immune=raw["chaosImmune"], missing_attributes=raw["missingAttributes"],
         problems=tuple(problems), helpers=helpers,
-        minions=(raw.get("minions") or {}).get("count", 0), infused=raw.get("infused", 0.0),
+        minions=(raw.get("minions") or {}).get("count", 0),
+        allies=tuple((a["minions"]["gem"], a["minions"]["count"]) for a in allies), infused=raw.get("infused", 0.0),
         charged=raw.get("charged", 0.0), busy=raw["busy"], charges=tuple(sorted((raw["charges"] or {}).items())), extra=raw)
 
 
@@ -286,10 +323,12 @@ class Engine:
         """What a foreign build consists of, as Path of Building understands it. See importer.py."""
         return self._foreign("read_xml", xml)
 
-    def measure_xml(self, xml: str, goal: Goal, skill: str, main: str = "") -> Facts:
+    def measure_xml(self, xml: str, goal: Goal, skill: str, main: str = "", army=()) -> Facts:
         """A foreign build with its own items and tree, but our enemy and settings.
-        ``main`` is the key of a gem group from ``read_xml``, "" = the one selected in the file."""
-        raw = self._foreign("xml", f"{goal.enemy}|{blend_table(self.data, skill)}|{main}\n{xml}")
+        ``main`` is the key of a gem group from ``read_xml``, "" = the one selected in the file.
+        ``army`` are the skills whose minions count, too."""
+        how = f"{goal.enemy}|{','.join(army)}|{blend_table(self.data, skill)}|{main}"
+        raw = self._foreign("xml", f"{how}\n{xml}")
         from ..model import Group
         return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
 
@@ -327,5 +366,6 @@ def backend(count: int) -> Backend:
     data = prices.apply(load_data(folder), prices.load(HOME / "cache" / "prices.json"))
     engines = [Engine(folder, data) for _ in range(count)]
     return Backend(data, engines, lambda build, goal: pobcode.encode(engines[0].save(build, goal)),
-                   reimport=lambda code, goal, skill: engines[0].measure_xml(pobcode.decode(code), goal, skill),
+                   reimport=lambda code, goal, skill, army=(): engines[0].measure_xml(
+                       pobcode.decode(code), goal, skill, army=army),
                    picture=lambda code: view.picture(folder, code))
