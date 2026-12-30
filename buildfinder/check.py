@@ -142,7 +142,11 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
     if gems[0] > max(9, gems[1]):
         yield f"{gems[0]} skill gems, a character has nine places"
     sources = [g.skill for g in build.groups if g.role == "source"]
-    if len(sources) != build.main.trigger.startswith(("Cast on", "Elemental Invocation")) or any(not data.skills[s].charges for s in sources):
+    if sum(g.trigger == "Blasphemy" for g in build.groups) > 1:
+        yield "two Blasphemy gems"
+    totem = build.main.trigger in ("Spell Totem", "Ancestral Warrior Totem")
+    if len(sources) != (totem or build.main.trigger.startswith(("Cast on", "Elemental Invocation"))) \
+            or any(not (data.skills[s].charges or totem and data.skills[s].fuels) for s in sources):
         yield "nobody knows what triggers the main skill"
     lineage, twice = (Counter(s for g in groups for s in g.supports if s in data.supports and data.supports[s].lineage)
                       for groups in (build.groups, theirs))
@@ -165,7 +169,7 @@ def _group(data: GameData, level: int, goal, group, old, bought):
     if old and skill and group.part != old.part and group.part not in skill.usable:
         yield f"{group.skill} is counted with a part that does not hit in normal use"
     before = old.supports if old else ()
-    if group.trigger and (group.role != "main" or not skill or group.trigger not in skill.triggers):
+    if group.trigger and (group.role != ("buff" if group.trigger == "Blasphemy" else "main") or not skill or group.trigger not in skill.triggers):
         yield f"{group.trigger} cannot trigger {group.skill}"
     if len(group.supports) > max(4 if group.trigger else 5, len(before)):
         yield f"{group.skill} has {len(group.supports)} supports"
@@ -361,7 +365,7 @@ def _weapons(data: GameData, build: Build):
     if main and main.base in data.bases:
         weapon = data.bases[main.base]
         for group in build.groups:
-            wanted = data.skills[group.skill].weapons if group.role in ("main", "source") and group.skill in data.skills else ()
+            wanted = data.skills[group.skill].weapons if group.role in ("main", "source", "buff") and group.skill in data.skills else ()
             if wanted and weapon.weapon not in wanted:
                 yield f"{group.skill} does not work with a {weapon.weapon}"
         if other and other.base in data.bases:

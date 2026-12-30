@@ -406,7 +406,9 @@ class Minions(Mechanics):
     def test_an_offering_needs_a_skeleton(self):
         share = lambda skill, **more: self.engine.measure(self.summoner(skill, "Pain Offering", **more), self.goal).helpers
         self.assertEqual(share("Skeletal Sniper"), (("Pain Offering", 0.7),))
-        self.assertEqual(share("Wolf Pack"), (("Pain Offering", 0),))
+        wolves = self.summoner("Wolf Pack", "Pain Offering")            # the sceptre brings its own skeletons
+        self.assertEqual(self.engine.measure(wolves, self.goal).helpers, (("Pain Offering", 0.7),))
+        self.assertEqual(self.engine.measure(wolves.with_item("Weapon 1", None), self.goal).helpers, (("Pain Offering", 0),))
 
     def test_the_search_starts_with_a_monster(self):
         finder = Finder(self.data, Evaluator([self.engine], self.goal), "Tamed Companion", 90, ascendancies=["Infernalist"])

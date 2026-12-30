@@ -70,6 +70,7 @@ def build_table(data: GameData, build: Build, goal: Goal, campaign=()) -> str:
         groups.append(f"{{skill={quote(g.skill)},level={g.level},quality={g.quality},count={g.count},"
                       f"monster={quote(g.monster)},part={g.part},supports={{{supports}}}"
                       f"{f',trigger={quote(g.trigger)}' if g.trigger else ''}{',ally=true' if g.role == 'minion' else ''}"
+                      f"{',source=true' if g.role == 'source' else ''}"
                       f"{',exact=true' if g.exact else ''}{f',raw={quote(g.raw)}' if g.raw else ''}}}")
     choices = ",".join(f"[{n}]={quote(v)}" for n, v in (*build.attributes, *build.options))
     items = [f"[{quote(slot)}]={item_table(data, item)}" for slot, item in build.items]

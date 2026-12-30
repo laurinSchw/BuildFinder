@@ -26,7 +26,9 @@ BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(10
            "none": Budget(10.0, 2)}         # none = no uniques
 BY_THE_WAY = frozenset({"Sceptre", "Wand"})      # held beside another weapon although the skill does not use them
 GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
-NEED_A_SOURCE = ("Cast on", "Elemental Invocation")     # gems that do something when another skill does something
+NEED_A_SOURCE = ("Cast on", "Elemental Invocation", "Spell Totem", "Ancestral Warrior Totem")     # gems that do something when another skill does something
+NEED_CHARGES = ("Spell Totem", "Ancestral Warrior Totem")       # for these the other skill makes charges
+MAKE_CHARGES = ("Perfected Endurance", "Enduring Impact II", "Enduring Impact I")      # supports the other skill starts with
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
 
@@ -52,6 +54,7 @@ class Skill:
     in_turn: bool = False                   # ... or how often in a row of uses, like every third strike
     triggers: tuple[str, ...] = ()          # gems like Cast on Critical that can use it, or totems
     charges: bool = False                   # good enough to fill such a gem with energy
+    fuels: bool = False                     # makes charges, for totems that cost some
     beside: bool = False                    # a damage skill that also helps others when it is cast beside them
     helper: bool = False                    # a buff that somebody has to use, or that does more than its numbers say
 
@@ -266,14 +269,16 @@ class GameData:
         return [s.name for s in found if s.level_req <= level
                 and (not s.lineage or self.affordable(s.price, goal))]
 
-    def buffs(self, level: int, taken=()) -> list[str]:
+    def buffs(self, level: int, taken=(), weapon: str = "") -> list[str]:
+        """What can be used beside the main skill, with this kind of weapon if one is given."""
         return sorted(n for n, s in self.skills.items()
-                      if (s.buff or s.beside) and s.level_req <= level and n not in taken and not s.granted_by)
+                      if (s.buff or s.beside) and s.level_req <= level and n not in taken and not s.granted_by
+                      and (not weapon or not s.weapons or weapon in s.weapons))
 
     def sources(self, build: Build) -> list[str]:
-        """Skills a player can use to trigger the main skill of the build."""
-        main = self.skills[build.main.skill].weapons
-        return sorted(n for n, s in self.skills.items() if s.charges and n != build.main.skill
+        """Skills a player can use to trigger the main skill of the build, or to pay for its totems."""
+        main, totem = self.skills[build.main.skill].weapons, build.main.trigger in NEED_CHARGES
+        return sorted(n for n, s in self.skills.items() if (s.charges or totem and s.fuels) and n != build.main.skill
                       and s.level_req <= build.level and (not main or not s.weapons or main & s.weapons))
 
     # -- items ----------------------------------------------------------------

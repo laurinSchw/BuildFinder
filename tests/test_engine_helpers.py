@@ -1,0 +1,258 @@
+"""What a player does beside the main skill: charges for totems, curses, buffs that have to be renewed.
+
+Skipped when Path of Building is not there.
+"""
+import unittest
+from dataclasses import replace
+
+from buildfinder.backend import BackendMissing
+from buildfinder.check import check
+from buildfinder.engine import backend
+from buildfinder.evaluator import Evaluator
+from buildfinder.model import Build, Goal, Group, Item
+from buildfinder.search import buffs
+from buildfinder.search.core import Search
+from tests.test_engine_mechanics import Mechanics
+
+BACKEND = None
+
+
+def setUpModule():
+    global BACKEND
+    try:
+        BACKEND = backend(1)
+    except BackendMissing as error:
+        raise unittest.SkipTest(str(error))
+
+
+def tearDownModule():
+    if BACKEND:
+        BACKEND.engines[0].close()
+
+
+class Helpers(Mechanics):
+    def setUp(self):
+        self.data, self.engine, self.goal = BACKEND.data, BACKEND.engines[0], Goal()
+
+    def measure(self, build):
+        return self.engine.measure(build, self.goal)
+
+    def wearing(self, build, name, slot="Body Armour"):
+        return build.with_item(slot, Item(self.data.uniques[name].base, "UNIQUE", name))
+
+
+class ChargeTotems(Helpers):
+    def totem(self, skill, by, source, supports=(), more=()):
+        build = self.user(skill)
+        return build.with_main(replace(build.main, trigger=by, supports=tuple(more))).with_buffs(
+            (Group(source, tuple(supports), role="source"),))
+
+    def test_without_charges_there_is_almost_no_totem(self):
+        build = self.totem("Earthquake", "Ancestral Warrior Totem", "Perfect Strike")
+        self.assertLess(self.measure(build).extra["totems"]["count"], 0.1)
+
+    def test_every_totem_costs_three_charges(self):
+        build = self.totem("Earthquake", "Ancestral Warrior Totem", "Perfect Strike", ["Perfected Endurance"])
+        raw = self.measure(build).extra
+        totems, rate = raw["totems"], raw["chargeRates"]["Endurance"]
+        self.assertGreater(rate, 0.1)
+        self.assertLessEqual(rate, 0.5 * 0.75 + 1e-6)               # half a strike a second, three of four in time
+        self.assertAlmostEqual(totems["count"], totems["lasts"] * rate / 3 / (1 + rate / 3 * totems["place"]), 4)
+
+    def test_warriors_rest_after_their_strike(self):
+        alone = self.user("Earthquake")
+        build = self.totem("Earthquake", "Ancestral Warrior Totem", "Perfect Strike", ["Perfected Endurance"])
+        raw = self.measure(build).extra
+        one = sum(s["dps"] for s in raw["sources"]) / raw["totems"]["count"]
+        self.assertLess(one, 0.7 * sum(s["dps"] for s in self.measure(alone).extra["sources"]))
+
+    def test_supports_can_keep_or_double_charges(self):
+        plain = self.totem("Earthquake", "Ancestral Warrior Totem", "Perfect Strike", ["Perfected Endurance"])
+        more = self.totem("Earthquake", "Ancestral Warrior Totem", "Perfect Strike",
+                          ["Perfected Endurance", "Charge Profusion I"])
+        kept = self.totem("Earthquake", "Ancestral Warrior Totem", "Perfect Strike", ["Perfected Endurance"],
+                          ["Perpetual Charge"])
+        count = self.measure(plain).extra["totems"]["count"]
+        for build in (more, kept):
+            self.assertGreater(self.measure(build).extra["totems"]["count"], 1.2 * count)
+
+    def test_hits_of_the_totem_bring_no_charges(self):
+        build = self.wearing(self.totem("Comet", "Spell Totem", "Arc"), "Voll's Protector")
+        with_arc = self.measure(build).extra["chargeRates"]["Power"]
+        self.assertGreater(with_arc, 0)
+        self.assertGreater(with_arc, self.measure(build.with_buffs(())).extra["chargeRates"]["Power"])
+        self.assertEqual(self.measure(build.with_buffs(())).extra["chargeRates"]["Power"], 0)
+
+    def test_the_player_pays_for_both(self):
+        build = self.totem("Comet", "Spell Totem", "Arc")
+        alone = self.user("Arc").with_item("Weapon 1", build.item("Weapon 1"))
+        self.assertGreater(self.measure(build).mana_cost, 0.9 * self.measure(alone).mana_cost)
+
+    def test_only_what_the_totem_can_use(self):
+        for name, skill in self.data.skills.items():
+            for totem in ("Spell Totem", "Ancestral Warrior Totem"):
+                if totem in skill.triggers:
+                    with self.subTest(skill=name, totem=totem):
+                        self.assertTrue(skill.shown)
+        self.assertIn("Spell Totem", self.data.skills["Comet"].triggers)
+        self.assertNotIn("Spell Totem", self.data.skills["Frost Bomb"].triggers)        # has a cooldown
+        self.assertNotIn("Ancestral Warrior Totem", self.data.skills["Perfect Strike"].triggers)    # is channelled
+
+    def test_the_rules_allow_it_only_with_a_source(self):
+        build = self.totem("Earthquake", "Ancestral Warrior Totem", "Perfect Strike", ["Perfected Endurance"])
+        self.assertFalse([p for p in check(self.data, build) if "trigger" in p or "Totem" in p])
+        self.assertTrue([p for p in check(self.data, build.with_buffs(())) if "trigger" in p])
+        wrong = self.totem("Earthquake", "Ancestral Warrior Totem", "Eviscerate")
+        self.assertTrue([p for p in check(self.data, wrong) if "trigger" in p])
+
+
+class Curses(Helpers):
+    def test_a_curse_by_hand_costs_time_and_mana(self):
+        plain, cursed = self.user("Comet"), self.user("Comet", "Elemental Weakness")
+        one, two = self.judge(plain), self.judge(cursed)
+        self.assertGreater(two.facts.busy, 0.03)
+        self.assertLess(two.facts.busy, 0.12)
+        self.assertGreater(two.facts.mana_cost, one.facts.mana_cost)
+        self.assertGreater(two.dps, 1.2 * one.dps)
+
+    def test_blasphemy_costs_spirit_instead(self):
+        build = self.user("Comet")
+        build = build.with_buffs((Group("Elemental Weakness", role="buff", trigger="Blasphemy"),))
+        facts = self.measure(build)
+        self.assertEqual(facts.busy, 0)
+        self.assertGreater(facts.spirit_used, 40)
+        self.assertEqual(facts.curses, 1)
+        self.assertGreater(self.judge(build).raw_dps, 1.1 * self.judge(self.user("Comet")).raw_dps)
+
+    def test_both_together_are_two_curses(self):
+        build = self.user("Comet").with_buffs((Group("Elemental Weakness", role="buff", trigger="Blasphemy"),
+                                               Group("Despair", role="buff")))
+        self.assertEqual(self.measure(build).curses, 2)
+        self.assertTrue(self.judge(build).problems)
+
+    def test_one_blasphemy_is_enough(self):
+        aura = Group("Elemental Weakness", role="buff", trigger="Blasphemy")
+        build = self.user("Comet").with_buffs((aura, replace(aura, skill="Despair")))
+        self.assertIn("two Blasphemy gems", check(self.data, build))
+        self.assertFalse([p for p in check(self.data, build.with_buffs((aura,))) if "Blasphemy" in p])
+        for skill in ("Archmage", "Freezing Mark"):
+            self.assertTrue(check(self.data, build.with_buffs((replace(aura, skill=skill),))))
+
+    def test_the_search_offers_both_ways(self):
+        search = Search(self.data, Evaluator([self.engine], self.goal))
+        by_hand = Group("Despair", ("Heightened Curse",), role="buff")
+        build = self.user("Comet").with_buffs((by_hand,))
+        aura, = buffs.as_aura(search, build, by_hand)
+        self.assertEqual((aura.trigger, aura.supports), ("Blasphemy", ("Heightened Curse",)))
+        self.assertEqual(buffs.as_aura(search, build.with_buffs((aura,)), aura), [by_hand])
+        self.assertFalse(buffs.as_aura(search, build.with_buffs((aura,)), Group("Enfeeble", role="buff")))
+        self.assertFalse(buffs.as_aura(search, build, Group("Archmage", role="buff")))
+
+    def test_minions_do_not_wait_for_the_player(self):
+        build = self.user("Skeletal Sniper", "Despair", ascendancy="Infernalist")
+        verdict = self.judge(build)
+        self.assertGreater(verdict.facts.busy, 0)
+        self.assertNotIn("busy", {c.rule for c in verdict.corrections})
+
+
+class Renewed(Helpers):
+    def test_a_mana_tempest_eats_mana(self):
+        one, two = self.judge(self.user("Comet")), self.judge(self.user("Comet", "Mana Tempest"))
+        self.assertGreater(two.raw_dps, 1.5 * one.raw_dps)
+        self.assertGreater(two.facts.mana_cost, 1.5 * one.facts.mana_cost)
+        self.assertGreater(two.facts.busy, 0.05)
+
+    def test_soul_offering_needs_a_skeleton(self):
+        build = self.user("Comet", "Soul Offering")
+        self.assertEqual(dict(self.measure(build).helpers)["Soul Offering"], 0)
+        sceptre = next(b for b in self.data.bases.values() if b.weapon == "Sceptre" and "Skeletal Warrior" in b.implicit)
+        wand = replace(build, items=(("Weapon 1", Item(self.base("Wand"))), ("Weapon 2", Item(sceptre.name))))
+        self.assertGreater(dict(self.measure(wand).helpers)["Soul Offering"], 0.5)
+
+    def test_charged_staff_holds_what_critical_hits_bring(self):
+        build = self.wearing(self.user("Ice Strike", "Charged Staff"), "Voll's Protector")
+        facts = self.measure(build)
+        rate, share = facts.extra["chargeRates"]["Power"], dict(facts.helpers)["Charged Staff"]
+        self.assertGreater(rate, 0)
+        self.assertAlmostEqual(share, min(1, rate * 7.2), 2)        # six seconds each, 20 % quality
+        self.assertEqual(facts.charges, ())                         # the staff took them all
+        self.assertGreater(facts.extra["sources"][0]["dps"], self.measure(self.wearing(self.user("Ice Strike"), "Voll's Protector")).extra["sources"][0]["dps"])
+
+    def test_without_charges_the_staff_stays_empty(self):
+        self.assertEqual(dict(self.measure(self.user("Ice Strike", "Charged Staff")).helpers)["Charged Staff"], 0)
+
+    def test_siphoning_strike_needs_a_shocked_enemy(self):
+        cold, shock = (self.measure(self.user(s, "Siphoning Strike")).extra["chargeRates"]["Power"]
+                       for s in ("Ice Strike", "Falling Thunder"))
+        self.assertEqual(cold, 0)
+        self.assertGreater(shock, 0)
+        self.assertLessEqual(shock, 0.25)
+
+    def test_the_weapon_decides_what_is_offered(self):
+        self.assertIn("Charged Staff", self.data.buffs(90, (), "Quarterstaff"))
+        self.assertNotIn("Charged Staff", self.data.buffs(90, (), "Wand"))
+        build = self.user("Comet", "Charged Staff").with_item("Weapon 1", Item(self.base("Wand")))
+        self.assertIn("Charged Staff does not work with a Wand", check(self.data, build))
+
+
+class Infusions(Helpers):
+    RUNE = "Perfect Ward Rune"
+
+    def warded(self, skill, *helpers, nodes=()):
+        """With Runic Ward from runes in the armour."""
+        build = self.user(skill, *helpers, ascendancy="Stormweaver")
+        for slot in ("Helmet", "Body Armour", "Gloves", "Boots"):
+            base = max((b for b in self.data.bases.values() if b.slot == slot and b.craftable and b.level_req <= 90),
+                       key=lambda b: (b.level_req, b.name))
+            build = build.with_item(slot, Item(base.name, runes=(self.RUNE,) * base.sockets))
+        return build.with_nodes({n.id for n in self.data.tree.nodes.values() if n.name in nodes})
+
+    def test_verisium_costs_runic_ward(self):
+        without = self.measure(self.user("Comet", "Powered by Verisium"))
+        self.assertEqual((without.infused, without.extra["beside"]), (0, []))
+        facts = self.measure(self.warded("Comet", "Powered by Verisium"))
+        one, = facts.extra["beside"]
+        self.assertEqual(one["makes"], "any")
+        self.assertGreater(4 * one["every"], 5)                 # cannot be used more often than its cooldown
+        self.assertAlmostEqual(facts.infused, 1 / one["every"] / (facts.extra["speed"] * (1 - facts.busy)), 3)
+
+    def test_spent_ward_protects_nobody(self):
+        self.assertLess(self.measure(self.warded("Comet", "Powered by Verisium")).ehp,
+                        0.95 * self.measure(self.warded("Comet")).ehp)
+
+    def test_it_helps_every_infused_spell(self):
+        for skill in ("Comet", "Spark", "Ice Nova", "Ball Lightning", "Arc", "Frost Darts", "Ember Fusillade", "Firestorm"):
+            with self.subTest(skill=skill):
+                plain, infused = (self.judge(self.warded(skill, *more)) for more in ((), ("Powered by Verisium",)))
+                self.assertGreater(infused.facts.infused, 0.03)
+                self.assertGreater(infused.raw_dps, 1.01 * plain.raw_dps)
+
+    def test_a_storm_needs_one_of_each_kind(self):
+        facts = self.measure(self.warded("Firestorm", "Powered by Verisium"))
+        self.assertEqual({s.name.split(":")[0] for s in facts.sources} & {"Ice Bolts", "Lightning Bolts"},
+                         {"Ice Bolts", "Lightning Bolts"})
+        cold = self.measure(self.warded("Firestorm", "Frost Bomb"))
+        self.assertNotIn("Lightning Bolts: hit", {s.name for s in cold.sources})
+
+    def test_passives_for_infusions(self):
+        plain = self.measure(self.warded("Comet", "Powered by Verisium"))
+        kept = self.measure(self.warded("Comet", "Powered by Verisium", nodes=("Everlasting Infusions",)))
+        self.assertAlmostEqual(kept.infused, plain.infused / 0.9, 3)
+        self.assertGreater(sum(s.dps for s in self.measure(self.warded(
+            "Comet", "Powered by Verisium", nodes=("Empowering Infusions",))).sources), 1.1 * sum(s.dps for s in plain.sources))
+        other = self.measure(self.warded("Comet", "Frost Bomb", nodes=("Refracted Infusion",)))
+        self.assertGreater(other.infused, 0)                    # every second time it is a fire infusion as well
+        self.assertEqual(self.measure(self.warded("Comet", "Frost Bomb")).infused, 0)
+
+    def test_consumed_infusions_make_power_charges(self):
+        rate = self.measure(self.warded("Comet", "Powered by Verisium", nodes=("Infusion of Power",))).extra["chargeRates"]["Power"]
+        self.assertGreater(rate, 0.1)
+        self.assertEqual(self.measure(self.warded("Comet", nodes=("Infusion of Power",))).extra["chargeRates"]["Power"], 0)
+
+    def test_siphon_elements_needs_an_ailment(self):
+        makes = {one["makes"] for one in self.measure(self.warded("Fireball", "Siphon Elements")).extra["beside"]}
+        self.assertEqual(makes, {"fire"})
+
+
+if __name__ == "__main__":
+    unittest.main()
