@@ -48,6 +48,7 @@ class Skill:
     level_req: int = 0
     granted_by: tuple[str, ...] = ()        # uniques or bases that grant it, () = ordinary gem
     granted_slot: str = ""                  # where such an item is worn
+    granted_at: tuple[tuple[int, str], ...] = ()    # passives that grant it, with the option to choose there
     shown: bool = True                      # can be searched as main skill
     parts: tuple[str, ...] = ("",)          # damage parts Path of Building tells apart
     text: str = ""
@@ -331,6 +332,14 @@ class GameData:
                 continue
             result.append(base)
         return result if every else self._strongest([b for b in result if b.craftable])
+
+    def granted(self, build: Build) -> bool:
+        """Is the main skill there? Items and passives can grant it."""
+        skill, options = self.skills.get(build.main.skill), dict(build.options)
+        if not skill or not (skill.granted_by or skill.granted_at):
+            return True
+        return any((i.unique or i.base) in skill.granted_by or i.own and skill.name in i.raw for _, i in build.items) \
+            or any(node in build.nodes and options.get(node, "") == option for node, option in skill.granted_at)
 
     def givers(self, slot: str, build: Build) -> tuple[str, ...]:
         """The items of which one has to be worn there, or the main skill is gone."""

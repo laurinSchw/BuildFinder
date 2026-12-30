@@ -117,13 +117,22 @@ class Finder:
         data = self.data
         build = Build(data.classes[ascendancy], ascendancy, self.level,
                       (Group(self.skill, trigger=plan.trigger, count=0 if data.skills[self.skill].minion else 1),) + tuple(Group(b, role="buff") for b in plan.buffs))
-        keystones = needed(data, plan, ascendancy)
+        keystones, granting = needed(data, plan, ascendancy), []
         if len(keystones) < len(plan.keystones):
             return None
+        if data.skills[self.skill].granted_at and not data.skills[self.skill].granted_by:
+            granting = [(n, o) for n, o in data.skills[self.skill].granted_at
+                        if data.tree.nodes[n].ascendancy in ("", data.world(ascendancy))][:1]
+            if not granting:                # only another class has this skill
+                return None
+            keystones = [*keystones, granting[0][0]]
         if keystones:
             build = tree.force(self.search, build, keystones)
             if build is None:
                 return None
+        for node, option in granting:
+            if option:
+                build = build.with_choice("options", node, option)
         return build, Locks(nodes=frozenset(keystones), skills=frozenset(plan.buffs))
 
     def dress(self, build: Build, plan: Plan) -> Build:

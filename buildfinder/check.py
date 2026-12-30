@@ -147,7 +147,11 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
         skill = data.skills.get(group.skill)
         if skill and skill.granted_by and worn.isdisjoint(skill.granted_by) \
                 and (group not in theirs or not had.isdisjoint(skill.granted_by)):
-            yield f"{group.skill} only comes from {' or '.join(skill.granted_by)}, which is not worn"
+            if not any(n in build.nodes and dict(build.options).get(n, "") == option for n, option in skill.granted_at):
+                yield f"{group.skill} only comes from {' or '.join(skill.granted_by)}, which is not worn"
+        if skill and skill.granted_at and not skill.granted_by and group not in theirs and not any(
+                n in build.nodes and dict(build.options).get(n, "") == option for n, option in skill.granted_at):
+            yield f"no passive grants {group.skill}"
         if group not in theirs:
             old = next((g for g in theirs if g.skill == group.skill), None)
             yield from _group(data, build.level, goal, group, old, bought)
@@ -389,7 +393,7 @@ def _weapons(data: GameData, build: Build):
             if not _hold(weapon, data.bases[other.base], "\n".join(
                     line for n in build.nodes if n in data.tree.nodes for line in data.tree.nodes[n].stats)):
                 yield f"{other.base} cannot be held beside {main.base}"
-    elif data.skills.get(build.main.skill) and data.skills[build.main.skill].weapons:
+    elif data.skills.get(build.main.skill) and data.skills[build.main.skill].weapons - {"None"}:
         yield f"{build.main.skill} needs a weapon"
 
 

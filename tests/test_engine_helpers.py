@@ -547,6 +547,53 @@ class Jewels(Helpers):
         self.assertFalse(check(self.data, jewel, Goal(budget="medium")))
 
 
+class FromPassives(Helpers):
+    """Skills that only one ascendancy has."""
+
+    def finder(self, skill, *ascendancies):
+        return Finder(self.data, Evaluator([self.engine], self.goal), skill, 90, ascendancies=ascendancies)
+
+    def test_they_know_their_passive(self):
+        node, option = self.data.skills["Explosive Concoction"].granted_at[0]
+        self.assertEqual(self.data.tree.nodes[node].name, "Brew Concoction")
+        self.assertIn(option, self.data.tree.nodes[node].options)
+        five = {self.data.skills[f"{kind} Concoction"].granted_at for kind in
+                ("Explosive", "Shattering", "Fulminating", "Acidic", "Bleeding")}
+        self.assertEqual(len(five), 5)
+
+    def test_only_the_right_class_can_have_them(self):
+        plan = self.data.plans[0]
+        for skill, owner in (("Explosive Concoction", "Pathfinder"), ("Summon Infernal Hound", "Infernalist"),
+                             ("Wild Protector", "Spirit Walker"), ("Manifest Weapon", "Smith of Kitava")):
+            with self.subTest(skill=skill):
+                finder = self.finder(skill, owner, "Titan")
+                self.assertIsNone(finder.start("Titan", plan))
+                build, locks = finder.start(owner, plan)
+                self.assertTrue(self.data.granted(build))
+                self.assertTrue(locks.nodes)
+                self.assertFalse([p for p in check(self.data, build) if "grants" in p])
+                bare = build.with_nodes(())
+                self.assertIn(f"nothing grants {skill}", self.judge(bare).problems)
+                self.assertIn(f"no passive grants {skill}", check(self.data, bare))
+                armed = finder._armed(finder.search, build, plan)
+                self.assertGreater(armed.verdict.raw_dps, 0)
+
+    def test_the_wrong_choice_grants_something_else(self):
+        build, _ = self.finder("Explosive Concoction", "Pathfinder").start("Pathfinder", self.data.plans[0])
+        node, option = self.data.skills["Bleeding Concoction"].granted_at[0]
+        self.assertFalse(self.data.granted(build.with_choice("options", node, option)))
+
+    def test_a_flask_has_only_so_many_charges(self):
+        build, _ = self.finder("Explosive Concoction", "Pathfinder").start("Pathfinder", self.data.plans[0])
+        plain = self.judge(build)
+        self.assertAlmostEqual(plain.facts.sources[0].max_uses_per_second, 0.5, 3)      # 15 throws in 30 seconds
+        node = next(n.id for n in self.data.tree.nodes.values() if n.name == "Spring Forest")
+        more = self.judge(build.with_nodes(build.nodes | {node}))
+        self.assertAlmostEqual(more.facts.sources[0].max_uses_per_second, 0.55, 3)
+        self.assertEqual(self.data.bases_for("Weapon 1", build), [])        # thrown with empty hands
+        self.assertFalse([p for p in check(self.data, build) if "needs a weapon" in p])
+
+
 class Uniques(Helpers):
     def test_uniques_on_bases_of_their_own_are_offered(self):
         for name in ("Sable Edge", "Liminal Coil", "The Whispering Ice", "Twisted Empyrean"):

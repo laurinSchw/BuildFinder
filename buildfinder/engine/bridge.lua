@@ -1235,11 +1235,14 @@ local function facts(env)
 			elseif types[SkillType.AppliesCurse] and i > 1 then curses = curses + 1 end
 		end
 	end
+	-- A full mana flask has 75 charges, and they are for a fight of 30 seconds. See FLASK_BOOST in realism.py.
+	local flaskCharges = 75 / 30
+	for _, way in ipairs(allChargeWays(env)) do if way.event == "manaFlask" then flaskCharges = flaskCharges + way.chance end end
 	local breaks, armour = 0, calcLib.val(env.enemyDB, "Armour")
 	if brokenArmour then breaks, armour = nil, nil
 	elseif breaking > 0 and armour > 0 then breaks = 1 / (armour / breaking + BROKEN) end
 	return {
-		breaks = breaks,
+		breaks = breaks, flaskCharges = flaskCharges,
 		sources = sources, ehp = n("TotalEHP"), maxHits = hits, life = n("Life"), mana = n("Mana"), energyShield = n("EnergyShield"),
 		-- a burst like Eviscerate costs mana once, but PoB counts its strikes as uses
 		manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) / (data.averageBurstHits or 1) * (1 - busy) + besideMana + manaLost * (1 - busy),
@@ -1463,9 +1466,11 @@ local WAYS = {		-- pattern, what has to happen
 local function chargeWays(line, found)
 	line = line:lower()
 	if not line:find("charge", 1, true) and not line:find("infusion", 1, true) and not line:find("rage", 1, true) and not line:find("glory", 1, true)
-		and not line:find("armour", 1, true) then return end
+		and not line:find("armour", 1, true) and not line:find("charges per second", 1, true) then return end
 	local breaks = line:match("^break armour equal to (%d+)%% of hit damage dealt$")
 	if breaks then t_insert(found, { event = "breakArmour", chance = tonumber(breaks) / 100 }) end
+	local gained = line:match("^mana flasks gain ([%d%.]+) charges per second$")
+	if gained then t_insert(found, { event = "manaFlask", chance = tonumber(gained) }) end
 	local glory = line:match("^(%d+)%% increased glory generation for banner skills$")
 	if glory then t_insert(found, { event = "bannerGlory", chance = tonumber(glory) / 100 }) end
 	local rage = line:match("^gain (%d+) rage on melee hit$") or line:match("^gain (%d+) rage on hit$")

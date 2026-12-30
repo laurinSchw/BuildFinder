@@ -395,7 +395,8 @@ class Minions(Mechanics):
 
     def test_every_offered_minion_deals_damage(self):
         for name, skill in self.data.skills.items():
-            if skill.minion and skill.shown and name != "Unearth" and not skill.monsters:
+            # those of an ascendancy have a test of their own
+            if skill.minion and skill.shown and name != "Unearth" and not skill.monsters and not skill.granted_at:
                 for part in skill.usable:
                     with self.subTest(name, part=part):
                         self.assertGreater(self.judge(self.summoner(name, part=part)).dps, 0)

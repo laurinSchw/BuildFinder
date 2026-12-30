@@ -40,6 +40,9 @@ USES = {"glory": 1 / 8, "combo": 1 / 4}
 # every 4 seconds, estimated.
 SPENDS = {"Eviscerate": ("Frenzy", 3), "Wind Serpent's Fury": ("Frenzy", 1)}
 EARNED = 1 / 4
+# Charges of the mana flask for one throw.
+FLASKS = dict.fromkeys(("Explosive Concoction", "Shattering Concoction", "Fulminating Concoction",
+                        "Acidic Concoction", "Bleeding Concoction"), 5)
 NEEDS_CORPSE = {"Detonate Dead", "Bitter Dead", "Profane Ritual", "Devour", "Soul Extraction"}
 # Skills whose projectiles land anywhere in an area.
 RAIN = {"Firestorm", "Rain of Arrows", "Thunderstorm", "Siege Cascade", "Rain of Steel",
@@ -65,9 +68,6 @@ USUAL_ATTACK = 1 / 1.5                     # monsters without an attack time, Po
 PRIMED = 1 / 8                             # needs an enemy that is primed for stun
 MINION_NEEDS = (("minion_death", re.compile(r"OnDeath|DeathMortar|DestructiveLink|MinionInstability|DeathStorm")),
                 ("corpse", re.compile(r"DetonateDead")))
-
-
-GRANTS = re.compile(r"Grants Skill: .*")
 
 
 class EngineError(RuntimeError):
@@ -237,6 +237,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         limits = [USES[n] for n in skill.needs if n in USES]
         if skill.name in SLOW:
             limits.append(SLOW[skill.name])
+        if skill.name in FLASKS:                # the charges of the mana flask have to last for the whole fight
+            limits.append(raw["flaskCharges"] / FLASKS[skill.name])
         if raw.get("trapCooldown"):             # PoB throws traps as fast as the hands allow
             limits.append(1 / raw["trapCooldown"])
         if skill.name in SPENDS:
@@ -270,10 +272,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
     sources += army(kinds + [(a["minions"], a["sources"]) for a in allies])
-    if skill and skill.granted_by and build.character:         # a foreign build is loaded as it is
-        if {i.unique or i.base for _, i in build.items if not i.own}.isdisjoint(skill.granted_by) and not any(
-                skill.name in line for _, i in build.items if i.own for line in GRANTS.findall(i.raw)):
-            raw = {**raw, "problems": [*raw["problems"], f"{skill.name} comes from {' or '.join(skill.granted_by)}"]}
+    if build.character and not data.granted(build):            # a foreign build is loaded as it is
+        raw = {**raw, "problems": [*raw["problems"], f"nothing grants {skill.name}"]}
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
     # Path of Building's costs are for using the skill without a pause.
     used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else 1.0

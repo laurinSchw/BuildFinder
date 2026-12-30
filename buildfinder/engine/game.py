@@ -50,6 +50,9 @@ COMMON = {"Parry", "Raise Shield"}          # every weapon or shield of a kind h
 # another skill. Of some nobody knows how the time spent on charging them up counts.
 NOT_ALONE = {"Abyssal Pact", "Bunkerbuster", "Power Siphon", "Volatile Dead", "Runic Tempering", "Crushing Earth",
              "Galvanic Field", "Shattering Spite"}
+# Skills that passives of an ascendancy grant and that work on a boss by themselves.
+FROM_TREE = {"Explosive Concoction", "Shattering Concoction", "Fulminating Concoction", "Acidic Concoction",
+             "Bleeding Concoction", "Summon Infernal Hound", "Wild Protector", "Manifest Weapon"}
 NOT_SEARCHABLE = ("Meta", "Trigger", "Triggered", "Totem", "UsedByTotem", "SummonsTotem", "Persistent", "Buff",
                   "Aura", "Minion", "CreatesMinion", "Warcry", "Herald", "Offering", "Banner", "Companion", "Reservation",
                   "HasReservation", "Mark", "AppliesCurse")
@@ -88,7 +91,8 @@ TOGETHER = {
     "Toxic Growth": {"Explosion": 1, "Pustules": 1},
     "Vine Arrow": {"Vines": 1, "Impact": 1},
     "Volcano": {"Projectiles": 1, "Eruption": 1},
-    # from items
+    # from items and passives
+    "Acidic Concoction": {"Flask": 1, "Gas Cloud": 1},
     "Coiling Bolts": {"Chaos": 1, "Physical": 1},
     "Soulrend": {"Damage over Time": 1, "Projectile": 1},
     "Phantasmal Arrow": {"Explosion": 1, "Arrow": 1},
@@ -114,6 +118,8 @@ MINIONS = {
     "Skeletal Brute": ("Basic Attack", "Bonebreaker"), "Skeletal Frost Mage": ("Ice Shard",),
     "Skeletal Storm Mage": ("Arc",), "Skeletal Arsonist": ("Fire Bomb",), "Wolf Pack": ("Basic Attack",),
     "Ravenous Swarm": ("Attack",), "Rhoa Mount": ("Basic Attack",),
+    "Summon Infernal Hound": ("Basic Attack",), "Wild Protector": ("Maul", "Slam", "Leap Slam"),
+    "Manifest Weapon": ("Basic Attack",),
 }
 # These take a monster that the player has met. Name of the skill -> kind of monster.
 MONSTERS = {"Summon Spectre": "spectre", "Tamed Companion": "beast"}
@@ -192,7 +198,7 @@ def game_data(raw: dict) -> GameData:
     usable = {n.id for n in nodes.values() if not n.ascendancy and n.kind not in ("socket", "start")}
     bases = _bases(raw)
     uniques = _uniques(raw, bases)
-    skills = _skills(raw, _givers(raw, bases, uniques))
+    skills = _skills(raw, _givers(raw, bases, uniques), _granting(raw))
     # All tiers: a higher one is often better, but some also bring a new drawback.
     fits = {skill: tuple(n for n in names if n in supports) for skill, names in raw["fits"].items()}
 
@@ -250,11 +256,24 @@ def _givers(raw, bases, uniques) -> dict[str, tuple[tuple[str, ...], str]]:
     return result
 
 
-def _skills(raw, givers) -> dict[str, Skill]:
+def _granting(raw) -> dict[str, tuple[tuple[int, str], ...]]:
+    """Skill -> the passives that grant it, each with the option that has to be chosen."""
+    found: dict[str, list[tuple[int, str]]] = {}
+    for n in raw["nodes"]:
+        if n["closed"] or n["parent"]:
+            continue
+        for option, text in zip(n["options"], n["labels"]) if n["options"] else [("", "\n".join(n["stats"]))]:
+            for skill in GRANTED.findall(text):
+                found.setdefault(skill, []).append((n["id"], option))
+    return {skill: tuple(places) for skill, places in found.items()}
+
+
+def _skills(raw, givers, granting) -> dict[str, Skill]:
     """Ordinary gems, and behind them what items grant. A name means the gem if there is one."""
     result = {}
     gems = [s for s in raw["skills"] if not s["fromItem"] and not s["fromTree"]]
     granted = [s for s in raw["skills"] if s["fromItem"] and s["name"] in givers and s["name"] not in NOT_ALONE]
+    granted += [s for s in raw["skills"] if s["fromTree"] and s["name"] in granting and s["name"] in FROM_TREE]
     for s in [*gems, *granted]:
         types = s["types"]
         if s["name"] in result:
@@ -270,7 +289,8 @@ def _skills(raw, givers) -> dict[str, Skill]:
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(set(s["weapons"]) - NOT_RELEASED or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
-            s["level"], *(givers[s["name"]] if s["fromItem"] else ((), "")), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
+            s["level"], *(givers.get(s["name"], ((), "")) if s["fromItem"] else ((), "")),
+            granted_at=granting.get(s["name"], ()) if s["fromTree"] or s["fromItem"] else (), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
                            for part in range(1, len(m["parts"]) + 1)),
