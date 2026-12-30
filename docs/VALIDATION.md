@@ -224,3 +224,32 @@ sceptre beats a wand, and went through the kinds of weapons by alphabet. Now eac
 up for what the old weapon gave. A unique and a passive of the ascendancy are also tried together, and a search that started with a trigger may
 end without one. Tornado then reached 36M. All 20 searches are repeated with this version. Tornado itself proves nothing any more for result 3,
 because it was used to correct the search. The first round used `bd50a0c`, except Lightning Arrow and Eviscerate (`21bb179`).
+
+## Result 3: the search against the characters
+
+*Changed again (commit `3ce1779`):* the repeated searches were stopped after twelve of the 20 skills, because they showed three more mistakes.
+Flameblast was counted with one of ten stages. A gem that needs more attributes than the build has was thrown away, so one build ended with a
+single gem and 213 idle Spirit. And a new build could only have one kind of minion. Trying every skill with up to six classes also took too long.
+
+What is compared now is smaller than what was planned: eight skills, each only with the class of the real character, one quick search each
+(level 96, medium budget). Both sides are measured with the same rules. Result 4, whether the search picks the class that people play, is given up.
+
+| Skill | Class | DPS found | DPS character | EHP found | EHP character | Score found | Score character |
+|---|---|---|---|---|---|---|---|
+| Flameblast | Gemling Legionnaire | 7.50M | 1.94M | 21.6k | 13.0k | 1,102M | not valid, 188 of 100 Spirit |
+| Comet | Infernalist | 1.68M | 3.16M | 20.2k | 30.7k | 239M | 115M |
+| Viper Strike | Assassin | 1.92M | 178k | 19.0k | 55.3k | 213M | 37M |
+| Summon Spectre | Infernalist | 526k | not comparable | 34.2k | 32.2k | 97M | not comparable |
+| Summon Infernal Hound | Infernalist | 222k | 364k | 50.1k | 26.4k | **46M** | 59M |
+| Ice Nova | Disciple of Varashta | 272k | 129k | 20.9k | 16.1k | 32M | 0.4M |
+| Tornado | Shaman | 186k | 185k | 22.1k | 42.2k | **28M** | 37M |
+| Shattering Palm | Martial Artist | 72k | 420k | 21.5k | 84.0k | **10M** | 94M |
+
+- **Of six skills with two valid scores the search was better in three.** Tornado and Infernal Hound reach about three quarters. Both were used to
+  correct the search, so they prove little.
+- **Shattering Palm is far behind.** The character wears Mageblood, Kalandra's Touch and two uniques for 34 and 112 divine, more than
+  the budget allows. How much of the gap that explains was not measured.
+- **Files with spectres say one spectre**, a real character has about ten, so the damage cannot be compared.
+- **No build was tried in the game.** The very high numbers of Flameblast and Viper Strike come from one ignite and from poison. No mistake was found
+  in them, but they are the first that should be tried.
+- One class at a time also searches better: Tornado reached 28M with one class and 10M with four, although the version is not the same.
