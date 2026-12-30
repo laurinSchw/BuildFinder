@@ -85,11 +85,12 @@ def _worse(before, after, goal) -> list[str]:
     return found
 
 
-def _debt(engine, own, goal) -> float:
-    """Files from the game list every gem, also auras that are switched off."""
+def _debts(engine, own, goal) -> tuple[float, int]:
+    """Files from the game list every gem, also auras that are switched off and curses
+    that are never used together: Spirit and curses above what the character can have."""
     facts = engine.measure(own, goal)
     missing = facts.spirit_used - facts.spirit
-    return missing if missing > 0.5 else 0.0
+    return missing if missing > 0.5 else 0.0, max(0, facts.curses - facts.curse_limit)
 
 
 def run(folder: Path) -> str:
@@ -110,9 +111,12 @@ def run(folder: Path) -> str:
             jobs.write_json(folder / "request.json", {**raw, "skill": asked.skill, "level": asked.level})
             jobs.write_json(folder / "start.json", own.to_json())
             goal, notes = asked.goal(), imported.notes
-            debt = _debt(backend.engines[0], own, goal)
+            debt, curses = _debts(backend.engines[0], own, goal)
+            goal = replace(goal, spirit_debt=debt, curse_debt=curses)
+            if curses:
+                notes = (*notes, f"The file has {curses} more curse{'s' * (curses > 1)} than an enemy can suffer from at once. "
+                                 "The file does not say which ones you use. No change makes this worse.")
             if debt:
-                goal = replace(goal, spirit_debt=debt)
                 notes = (*notes, f"The file reserves {debt:.0f} more Spirit than your character has, so some of these skills are "
                                  "switched off in the game. The file does not say which, so all of them count. "
                                  "No change makes this worse.")

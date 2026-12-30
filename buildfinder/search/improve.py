@@ -15,7 +15,7 @@ from ..realism import Verdict
 from . import buffs, changes
 from .core import Search, State, Stop
 from .finder import Arm, Finder, describe
-from .home import WORTH, Home
+from .home import WORTH, Home, gems
 
 EFFORTS = {"quick": 60_000, "normal": 200_000, "deep": 600_000}      # measured builds
 WALK = 100_000      # of them for one walk
@@ -119,8 +119,8 @@ class _Route:
         return changes.between(self.home, self._measure, build, self.aim)
 
     def _pays(self, now: State, after: State | None) -> bool:
-        """Clearly better, and nothing in it that the player cannot use for want of attributes."""
-        if after is None or after.score <= 0 or after.score < now.score * (1 + WORTH) or not self._shows(now, after):
+        """Clearly better, and nothing in it that the player cannot use for want of attributes or places."""
+        if after is None or gems(after.build) > self.home.places or after.score <= 0 or after.score < now.score * (1 + WORTH) or not self._shows(now, after):
             return False
         have = now.verdict.facts.missing_attributes
         return after.verdict.facts.missing_attributes <= max(have, self.missing) + 0.5

@@ -14,7 +14,7 @@ from buildfinder.realism import Facts, Source, judge, rule_crowd
 from buildfinder.search import army, changes
 from buildfinder.search.core import Search, State
 from buildfinder.search.home import Home
-from buildfinder.search.improve import improve
+from buildfinder.search.improve import _Route, improve
 
 from . import world
 from .test_importer import description, gems
@@ -120,6 +120,16 @@ class Steps(Case):
         self.assertLessEqual(facts.spirit_used, facts.spirit)
         text = guide.write_improvement(self.data, self.goal, result)
         self.assertRegex(text, r"Minions: add \d x Wolves|Bees: \d instead of 1|Bears: \d instead of 1")
+
+    def test_something_has_to_go_before_the_tenth_gem(self):
+        """The useless one brings nothing when it goes, so its step was left out and ten gems of nine remained."""
+        self.data.skills["Humming"] = Skill("Humming", buff=True)
+        mine = self.summoner(*[Group("Snakes", role="kept")] * 6, Group("Humming", role="buff"))
+        aim = mine.with_buffs((*[g for g in mine.buffs if g.skill != "Humming"], Group("Wolves", role="minion"), Group("Bees", role="minion")))
+        evaluate = Evaluator([self.engine], self.goal)
+        steps = _Route(evaluate, Home(self.data, self.goal, mine), aim).steps(State(mine, evaluate(mine)))
+        self.assertEqual({g.skill for g in steps[-1].after.build.groups}, {"Bears", "Snakes", "Wolves", "Bees"})
+        self.assertEqual(check(self.data, steps[-1].after.build, self.goal, mine), [])
 
     def test_two_gems_for_the_same_minions(self):
         one, two = (Group("Bees", (s,), "minion", level=9 + i, exact=True) for i, s in enumerate(("Plain A", "Plain B")))

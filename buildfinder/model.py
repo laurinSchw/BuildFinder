@@ -221,5 +221,6 @@ class Goal:
     min_ehp: int = 0
     min_life: int = 0
     spirit_debt: float = 0.0      # so much more Spirit than there is was in use before, see improving.py
+    curse_debt: int = 0           # the same for curses
     budget: str = "any"           # cheap | medium | high | none, see gamedata.BUDGETS. any = no limits at all
     banned: frozenset[str] = field(default_factory=frozenset)

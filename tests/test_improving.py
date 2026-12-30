@@ -127,6 +127,22 @@ class Jobs(unittest.TestCase):
             _, info, _ = self.improve()
             self.assertIn("reserves 190 Spirit", " ".join(info["problems"]), "no more than before")
 
+    def test_more_curses_than_an_enemy_can_have(self):
+        engine = self.backend.engines[0]
+        plain, more = type(engine).measure, [0]
+
+        def measure(engine, build, goal):
+            return replace(plain(engine, build, goal), curses=3 + more[0] * any(g.skill == "Doom" for g in build.groups), curse_limit=1)
+
+        with mock.patch.object(type(engine), "measure", measure):
+            _, info, folder = self.improve()
+            self.assertEqual(info["problems"], [])
+            self.assertGreater(info["start_dps"], 0)
+            self.assertIn("2 more curses than an enemy", (folder / "guide.md").read_text(encoding="utf-8"))
+            more[0] = 1
+            _, info, _ = self.improve()
+            self.assertIn("4 curses", " ".join(info["problems"]), "no more than before")
+
     def test_nothing_to_improve(self):
         code, info, folder = self.improve(steps=None)
         self.assertEqual((code, info["state"], info["problems"], info["dps"]), (0, "done", [], info["start_dps"]))
@@ -412,6 +428,7 @@ class Written(unittest.TestCase):
                                ("x" * 500, "x" * 60)):
             self.assertEqual(guide.own_name(player.own(name, "Cap")), expected)
         self.assertEqual(guide.own_name(Item("Cap", raw="Rarity: RARE")), "Cap")
+        self.assertEqual(guide.own_name(player.own("Build Finder", "Cap")), "Cap", "one of our own builds, improved again")
 
     def test_without_prices(self):
         self.data = replace(self.data, prices_from="")

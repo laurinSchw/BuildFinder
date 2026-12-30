@@ -6,6 +6,9 @@ from ..model import Build, Goal, Item
 from ..uniques import resolved
 
 
+RARE = "Build Finder"       # the name of every rare item we make
+
+
 def quote(text: str) -> str:
     text = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "")
     return f'"{text}"'
@@ -26,7 +29,7 @@ def item_text(data: GameData, item: Item) -> str:
     lines = [f"{{range:{a.roll:g}}}{line}" for a in item.affixes for line in data.mods[a.mod].lines]
     if item.anoint:
         implicits.insert(0, f"{{enchant}}Allocates {item.anoint}")
-    head = ["Rarity: RARE", "Build Finder", base.called or base.name, f"Item Level: {data.rules.item_level}"]
+    head = ["Rarity: RARE", RARE, base.called or base.name, f"Item Level: {data.rules.item_level}"]
     if base.type_id:
         head.append(f"Base Type Id: {base.type_id}")
     if RADIUS in base.tags:

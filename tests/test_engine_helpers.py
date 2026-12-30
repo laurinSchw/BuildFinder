@@ -329,6 +329,29 @@ class States(Helpers):
             self.assertEqual(dict(facts.helpers).get(mark, 0), 0)
             self.assertAlmostEqual(sum(s.dps for s in facts.sources) / alone, 1, 3, mark)
 
+    def test_several_that_help_for_a_part_of_the_time(self):
+        """A second one that never works once brought the first one back in full, so the search added it."""
+        witch = self.taking(self.user("Comet", ascendancy="Infernalist"), "Demonic Possession")
+        for build, sets in ((self.user("Boneshatter", "Armour Breaker"), (("War Banner", "Voltaic Mark"), ("War Banner", "Scavenged Plating", "Pain Offering"))),
+                            (self.user("Lightning Arrow"), (("Voltaic Mark", "Pain Offering"), ("Freezing Mark", "Dread Banner", "Pain Offering"))),
+                            (witch, (("Voltaic Mark", "Dread Banner"),))):
+            for names in sets:
+                with self.subTest(skill=build.main.skill, names=names):
+                    one, other = (self.measure(build.with_buffs((*build.buffs, *(Group(n, role="buff") for n in order))))
+                                  for order in (names, names[::-1]))
+                    self.assertEqual(sorted(one.helpers), sorted(other.helpers))
+                    self.assertAlmostEqual(sum(s.dps for s in one.sources) / sum(s.dps for s in other.sources), 1, 6)
+                    self.assertAlmostEqual(one.ehp / other.ehp, 1, 6)
+                    never = [n for n, share in one.helpers if share == 0 and n in names]
+                    self.assertTrue(never)
+                    fewer = [Group(n, role="buff") for n in names if n not in never]
+                    without = self.measure(build.with_buffs((*build.buffs, *fewer)))
+                    self.assertAlmostEqual(sum(s.dps for s in one.sources) / sum(s.dps for s in without.sources), 1, 6)
+
+    def test_no_minion_survives_minion_pact(self):
+        plain = self.taking(self.user("Lightning Arrow", ascendancy="Deadeye"), "Mirage Deadeye")
+        self.assertAlmostEqual(self.damage(plain.with_group(0, plain.main.with_supports(["Minion Pact II"]))) / self.damage(plain), 1, 6)
+
     def test_a_sigil_wants_mana_to_be_spent(self):
         staff = next(b for b in self.data.bases.values() if "Sigil of Power" in b.implicit)
         facts = self.measure(self.user("Comet").with_item("Weapon 1", Item(staff.name)))
@@ -354,6 +377,12 @@ class States(Helpers):
         self.assertTrue(0 < dict(strong.helpers)["Demon Form"] < 1)
         self.assertLess(strong.ehp, self.measure(witch).ehp)
         self.assertGreater(sum(s.dps for s in strong.sources), 1.05 * self.damage(witch))
+        # another one beside it, that never works or for a part of the time
+        demon = self.taking(witch, "Demonic Possession")
+        marked, banner = (self.measure(demon.with_buffs([Group(n, role="buff")])) for n in ("Voltaic Mark", "Dread Banner"))
+        self.assertEqual((marked.helpers, round(marked.ehp)), ((*strong.helpers, ("Voltaic Mark", 0)), round(strong.ehp)))
+        self.assertAlmostEqual(sum(s.dps for s in marked.sources) / sum(s.dps for s in strong.sources), 1, 3)
+        self.assertTrue(0 < dict(banner.helpers)["Demon Form"] < 1)
 
     def test_chaos_inoculation_and_attacks_have_no_demon_form(self):
         keystone = self.taking(self.user("Comet", ascendancy="Infernalist"), "Demonic Possession", "Chaos Inoculation")

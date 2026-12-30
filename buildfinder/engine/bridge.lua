@@ -32,6 +32,12 @@ for _, mods in pairs(d.skills.ChargedStaffPlayer.statSets[1].statMap) do
 	end
 end
 
+-- Minion Pact takes 150% of the player's life from one minion for every single use. None survives
+-- that against a boss, and PoB is content with a mirage. So it never helps.
+for _, pact in ipairs({ "SupportMinionPactPlayer", "SupportMinionPactPlayerTwo" }) do
+	d.skills[pact].statSets[1].statMap["support_minion_pact_damage_+%_final"] = {}
+end
+
 -- JSON -----------------------------------------------------------------------
 local escapes = { ['"'] = '\\"', ['\\'] = '\\\\', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
 local function json(value, out)
@@ -1540,27 +1546,43 @@ local PARTIAL = {
 	["Voltaic Mark"] = function(f) return m_min(1, MARK_BUFF * f.electrocutes) end,
 }
 
-local function mix(one, other, share)
-	-- one for this share of the time, other for the rest
-	local mixed, rest = {}, {}
+local function damageOf(f)
+	local sum = 0
+	for _, source in ipairs(f.sources) do sum = sum + source.dps end
+	return sum
+end
+
+local function snapshot(f)		-- the numbers as they are now, mix() changes the sources
+	local copy = { damage = damageOf(f), each = {} }
+	for key, value in pairs(f) do if type(value) == "number" then copy[key] = value end end
+	for _, source in ipairs(f.sources) do copy.each[source.name] = source.dps end
+	return copy
+end
+
+-- one for this share of the time, other for the rest. If one is already a mix, because something else
+-- does not work all the time either, from is the run without any pause: both shares count then.
+local function mix(one, other, share, from)
+	from = from or snapshot(one)
+	local mixed, rest, away = {}, {}, 1 - share
 	for key, value in pairs(one) do
+		local old, new = from[key], other[key]
 		mixed[key] = value
-		if type(value) == "number" and type(other[key]) == "number" and value ~= math.huge then
-			mixed[key] = share * value + (1 - share) * other[key]
+		if type(value) == "number" and type(old) == "number" and type(new) == "number" and value ~= math.huge and old ~= math.huge then
+			mixed[key] = value == old and share * value + away * new or value + away * (new - old)
 		end
 	end
 	mixed.ehp, mixed.maxHits = defence(one, other)
 	for _, source in ipairs(other.sources) do rest[source.name] = source end
 	mixed.sources = list()
 	for _, source in ipairs(one.sources) do
-		local same = rest[source.name]
+		local old, new = from.each[source.name] or 0, rest[source.name] and rest[source.name].dps or 0
 		rest[source.name] = nil
-		source.dps = share * source.dps + (1 - share) * (same and same.dps or 0)
+		source.dps = old > 0 and source.dps * (share + away * new / old) or source.dps + away * new
 		t_insert(mixed.sources, source)
 	end
 	for _, source in ipairs(other.sources) do
 		if rest[source.name] then
-			source.dps = (1 - share) * source.dps
+			source.dps = away * source.dps
 			t_insert(mixed.sources, source)
 		end
 	end
@@ -2079,12 +2101,6 @@ local function withCharges()
 	return result
 end
 
-local function damageOf(f)
-	local sum = 0
-	for _, source in ipairs(f.sources) do sum = sum + source.dps end
-	return sum
-end
-
 local wantsDemon = false		-- is Demon Form worth half of the life? Only a run with effective HP can tell
 local function realFacts()
 	local groups, partial = build.skillsTab.socketGroupList, {}
@@ -2094,34 +2110,55 @@ local function realFacts()
 		if rule == false then group.enabled = false; t_insert(partial, { group = group })
 		elseif rule then t_insert(partial, { group = group, rule = rule, name = name }) end
 	end
+	-- The order in which a player has them must not matter.
+	table.sort(partial, function(a, b) return (a.name or "") < (b.name or "") end)
 	local result = withCharges()
-	local env, used = lastEnv, list()
+	local env, from = lastEnv, snapshot(result)
 	for _, helper in ipairs(partial) do
-		local share = helper.rule and helper.rule(result) or 0
 		if helper.name == "Demon Form" then
 			-- Half of the life is gone at the end of it. Is that worth it?
-			helper.group.enabled = false
-			local whole, without = result, withCharges()
-			helper.group.enabled = true
 			local function worth(f)
 				return damageOf(f) * math.sqrt(f.ehp) * (1 - f.busy)
 			end
-			local old = worth(without)
-			result = mix(whole, without, share)
-			result.ehp, result.maxHits = without.ehp * (1 - 0.5 * without.life / m_max(without.life + without.energyShield, 1)), without.maxHits
-			result.spirit, result.spiritUsed, result.missingAttributes = without.spirit, without.spiritUsed, without.missingAttributes
-			if not damageOnly then wantsDemon = share > 0 and worth(result) > old end
-			if share <= 0 or not wantsDemon then result, share = withCharges(), 0 end
-			if share == 0 then helper.group.enabled = false; result = withCharges(); helper.group.enabled = true end
-		elseif helper.rule and share < 1 then
+			helper.share = m_max(helper.rule(result), 0)
 			helper.group.enabled = false
-			local whole, without = result, withCharges()
-			helper.lasting = share + (1 - share) * (damageOf(whole) > 0 and damageOf(without) / damageOf(whole) or 0)
-			result = mix(whole, without, share)
-			for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes" }) do result[key] = whole[key] end
+			local without = withCharges()
 			helper.group.enabled = true
+			local old, mixed = worth(without), mix(result, without, helper.share, from)
+			mixed.ehp, mixed.maxHits = without.ehp * (1 - 0.5 * without.life / m_max(without.life + without.energyShield, 1)), without.maxHits
+			mixed.spirit, mixed.spiritUsed, mixed.missingAttributes = without.spirit, without.spiritUsed, without.missingAttributes
+			if not damageOnly then wantsDemon = helper.share > 0 and worth(mixed) > old end
+			result = mixed
+			if helper.share <= 0 or not wantsDemon then
+				helper.share, helper.group.enabled = 0, false
+				result = withCharges()
+				from = snapshot(result)
+			end
 		end
-		if helper.rule then t_insert(used, { name = helper.name, share = share, lasting = helper.lasting }) end
+	end
+	local function reduce(helper, share)
+		helper.group.enabled = false
+		local whole, without = result, withCharges()
+		local now = snapshot(without)
+		helper.share, helper.lasting = share, share + (1 - share) * (from.damage > 0 and now.damage / from.damage or 0)
+		result = mix(whole, without, share, from)
+		for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes" }) do result[key] = whole[key] end
+		-- What cannot help at all stays off, or the next one would be measured with it.
+		if share > 0 then helper.group.enabled = true else from = now end
+	end
+	local function useless()
+		for _, helper in ipairs(partial) do
+			if helper.rule and not helper.share and helper.rule(result) <= 0 then return helper end
+		end
+	end
+	local none = useless()
+	while none do reduce(none, 0); none = useless() end
+	local shares, used = {}, list()
+	for _, helper in ipairs(partial) do shares[helper] = helper.rule and not helper.share and helper.rule(result) or nil end
+	for _, helper in ipairs(partial) do
+		local share = shares[helper]
+		if share and share < 1 then reduce(helper, share) end
+		if helper.rule then t_insert(used, { name = helper.name, share = helper.share or share, lasting = helper.lasting }) end
 	end
 	for _, helper in ipairs(partial) do helper.group.enabled = true end
 	-- With its armour broken the enemy takes more physical damage.

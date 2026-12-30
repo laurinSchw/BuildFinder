@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from itertools import zip_longest
 
 from . import uniques
+from .engine.text import RARE
 from .evaluator import Evaluator
 from .gamedata import BUDGETS, NEED_CHARGES, SPENDS, GameData
 from .model import Build, Goal, Item
@@ -129,7 +130,7 @@ def own_name(item: Item) -> str:
     letters and the like are taken over."""
     lines = [line.strip() for line in item.raw.split("\n") if line.strip()]
     at = next((i for i, line in enumerate(lines) if line.startswith("Rarity:")), -1)
-    name = lines[at + 1] if at + 1 < len(lines) else ""
+    name = lines[at + 1] if at + 1 < len(lines) and lines[at + 1] != RARE else ""
     return item.unique or re.sub(r"[^\w ',.()&-]", "", name)[:60].strip() or item.base
 
 

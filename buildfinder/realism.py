@@ -252,7 +252,7 @@ def problems(facts: Facts, goal: Goal) -> tuple[str, ...]:
     found = list(facts.problems)
     if facts.spirit_used > facts.spirit + goal.spirit_debt + 0.5:
         found.append(f"reserves {facts.spirit_used:.0f} Spirit but has {facts.spirit:.0f}")
-    if facts.curses > facts.curse_limit:
+    if facts.curses > facts.curse_limit + goal.curse_debt:
         found.append(f"{facts.curses} curses, allowed are {facts.curse_limit}")
     return tuple(found)
 

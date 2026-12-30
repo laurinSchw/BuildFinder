@@ -29,6 +29,8 @@
 | Barrage | wiederholt einen Schuss pro Abklingzeit | Path of Building verdoppelt jeden Schuss. Bei hohem Angriffstempo lohnt sich Barrage ohne Frenzy Charges nicht |
 | Freezing Mark und Voltaic Mark | 10 Sekunden nach jedem Einfrieren oder Lähmen durch den Hauptskill | Etwas zu streng, wenn ein zweiter Skill den Boss lähmt |
 | Perfektes Timing (Perfect Strike, Snipe, Gathering Storm) | gelingt in 75 % der Fälle | Geschätzt |
+| Mehrere Fertigkeiten, die nur einen Teil der Zeit helfen | ihre Anteile werden multipliziert | Als kämen sie unabhängig voneinander |
+| Minion Pact | zählt nie | Jeder Einsatz kostet einen Diener 150 % des eigenen Lebens, das hält beim Boss keiner aus. Keiner der 35 angesehenen Charaktere benutzt es |
 | Pain Offering | 70 % der Zeit | Geschätzt, ein Boss zerstört den Knochenspieß manchmal |
 | Lebensflasche | die Hälfte zahlt für Skills, die Leben kosten | Geschätzt, die andere Hälfte muss heilen |
 | Sprüche von Triggern | so oft, wie Path of Building es für einen Boss mit Stärke 20 rechnet | Gegen viele Gegner lösen sie öfter aus |
@@ -48,6 +50,7 @@
 | Spectres und Begleiter in einer Datei aus dem Spiel | Vaal Guard wie bei den zwei starken Charakteren, die wir angesehen haben. Bei Begleitern das stärkste Monster für den Build. Die Datei nennt keins | Steht im Guide. Wer ein anderes hat, wählt es in Path of Building und exportiert neu |
 | Anzahl der Diener in einer Datei aus dem Spiel | immer eins pro Sorte, so steht es in der Datei | Wer schon mehr hat, bekommt das Auffüllen trotzdem als Änderung angezeigt. Steht im Guide |
 | Mehr reserviertes Spirit, als der Charakter hat | alle Auren aus der Datei zählen, auch die im Spiel ausgeschalteten | Der Schaden vorher ist dann zu hoch. Keine Änderung verschlimmert es |
+| Mehr Flüche in der Datei, als gleichzeitig wirken können | erlaubt, aber nicht mehr als vorher | Die Datei sagt nicht, welche benutzt werden |
 | Rigwald's Ferocity im zweiten Waffenset | zählt wie im ersten | Der Schaden weicht von der Datei ab, steht im Guide |
 
 ## Fehler von Path of Building und was sie verhindert
