@@ -481,6 +481,21 @@ class Infusions(Mechanics):
     def caster(self, skill, *helpers):
         return self.user(skill, *helpers, ascendancy="Stormweaver").with_item("Weapon 1", Item(self.base("Staff")))
 
+    @staticmethod
+    def casts(facts) -> float:
+        """Per second, without the way to the infusions."""
+        return facts.extra["speed"] * (1 - facts.busy) / (1 - facts.extra["walking"])
+
+    def test_somebody_has_to_fetch_the_infusions(self):
+        """Two seconds for three of them, which lie under the boss."""
+        facts = self.engine.measure(self.caster("Spark", "Frost Bomb"), self.goal)
+        each = 1 / facts.extra["beside"][0]["every"]
+        self.assertAlmostEqual(facts.extra["walking"], 1 - 1 / (1 + each * 2 / 3))
+        self.assertGreater(facts.extra["walking"], 0.05)
+        none = self.engine.measure(self.caster("Arc", "Frost Bomb"), self.goal)
+        self.assertEqual(none.extra.get("walking", 0), 0, "a cold infusion is of no use for Arc")
+        self.assertGreater(none.mana_cost, 0)
+
     def test_frost_bomb_costs_time_and_brings_exposure(self):
         plain, helped = (self.engine.measure(self.caster("Arc", *h), self.goal) for h in ((), ("Frost Bomb",)))
         self.assertEqual((plain.busy, plain.infused), (0, 0))
@@ -492,7 +507,7 @@ class Infusions(Mechanics):
 
     def test_only_some_casts_are_infused(self):
         facts = self.engine.measure(self.caster("Spark", "Frost Bomb"), self.goal)
-        casts = facts.extra["speed"] * (1 - facts.busy)
+        casts = self.casts(facts)
         self.assertAlmostEqual(facts.infused, 1 / facts.extra["beside"][0]["every"] / casts)
         self.assertLess(facts.infused, 0.3)
         self.assertEqual(self.engine.measure(self.caster("Spark"), self.goal).infused, 0)
@@ -512,7 +527,7 @@ class Infusions(Mechanics):
         hit = next(s.dps for s in self.engine.measure(self.caster("Comet"), self.goal).sources if s.kind == "hit")
         self.assertEqual(bomb["makes"], "fire")
         self.assertGreater(bomb["every"] * hit, 50_000, "a boss takes that much before the bomb goes off")
-        self.assertAlmostEqual(facts.infused, 1 / bomb["every"] / facts.extra["speed"] / (1 - facts.busy), places=5)
+        self.assertAlmostEqual(facts.infused, 1 / bomb["every"] / self.casts(facts), places=5)
         self.assertEqual(self.engine.measure(self.caster("Spark", "Living Bomb"), self.goal).infused, 0, "Spark needs a cold one")
         keystone = next(n.id for n in self.data.tree.nodes.values() if n.name == "Elemental Equilibrium")
         search = Search(self.data, Evaluator([self.engine], self.goal), random.Random(1))

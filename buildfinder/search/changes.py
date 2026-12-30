@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 
 from ..model import Build, SLOTS
 from .core import State
-from .home import Home, loose, same_item
+from .home import Home, loose, minions, same_item
 
 KINDS = ("item", "supports", "minions", "gem", "buffs", "ascendancy", "tree", "jewel", "anoint", "runes")
 
@@ -92,17 +92,19 @@ def _gems(now: Build, aim: Build):
 def _minions(now: Build, aim: Build):
     """Their number is one change for all kinds, because they share the Spirit. New ones
     come with it, and so do their supports."""
-    theirs = {g.skill: g for g in aim.groups if g.role in ("main", "minion")}
-    for i, group in enumerate(now.groups):
-        other = theirs.get(group.skill)
-        if i and group.role == "minion" and other and not group.raw and set(group.supports) != set(other.supports):
+    mine, theirs = minions(now), {kind: aim.groups[i] for kind, i in minions(aim).items()}
+    groups, gone = list(now.groups), []
+    for kind, i in mine.items():
+        group, other = now.groups[i], theirs.get(kind)
+        if other is None:
+            gone.append(i)
+            continue
+        groups[i] = replace(group, count=other.count)
+        if i and not group.raw and set(group.supports) != set(other.supports):
             yield Change("supports", group.skill, now.with_group(i, group.with_supports(other.supports)))
-    mine = {g.skill for g in now.groups}
-    groups = [replace(g, count=theirs[g.skill].count) if g.role in ("main", "minion") and g.skill in theirs else g
-              for g in now.groups if g.role != "minion" or g.skill in theirs]
-    groups += [g for g in aim.groups if g.role == "minion" and g.skill not in mine]
-    if tuple(groups) != now.groups:
-        yield Change("minions", "", replace(now, groups=tuple(groups)))
+    groups = tuple(g for i, g in enumerate(groups) if i not in gone) + tuple(g for kind, g in theirs.items() if kind not in mine)
+    if groups != now.groups:
+        yield Change("minions", "", replace(now, groups=groups))
 
 
 # -- passives --------------------------------------------------------------------

@@ -10,6 +10,7 @@ from __future__ import annotations
 from itertools import combinations, islice
 
 from .core import Search, State, better, gain
+from .home import minions
 
 WIDTH = 4
 SHORTLIST = 14
@@ -53,7 +54,8 @@ def offered(search: Search, build, index: int) -> list[str]:
     names = search.data.supports_for(group.skill, build.level, search.evaluate.goal, group.trigger)
     yours = ()
     if search.home and group.role in ("main", "minion"):
-        own = search.home.build.main if index == 0 else search.home.minions.get(group.skill)
+        kinds = {i: kind for kind, i in minions(build).items()}
+        own = search.home.build.main if index == 0 else search.home.minions.get(kinds[index])
         yours = own.supports if own else ()
     return names + [n for n in yours if n not in names]
 

@@ -1653,7 +1653,7 @@ local function infusedFacts()
 	end
 	lastEnv, result.infused = env, best
 	local slower = 1 / (1 + collected * WALK / CARRIED)
-	result.busy, result.manaCost = 1 - (1 - result.busy) * slower, result.manaCost * slower
+	result.busy, result.manaCost, result.walking = 1 - (1 - result.busy) * slower, result.manaCost * slower, 1 - slower
 	return result
 end
 
@@ -1980,7 +1980,7 @@ end
 
 -- The same treatment as our own builds get: the main skill comes first, and skills
 -- of items and passives count if they are always on, see above.
--- army: the gems whose minions count too, like ",Wolf Pack,".
+-- army: the gems whose minions count too, like ",Wolf Pack,@Skeletal Warrior,". The second comes from an item.
 local function useAsMain(groups, main, enemy, army)
 	local list = { main.group }
 	playerGroup = nil
@@ -1989,7 +1989,8 @@ local function useAsMain(groups, main, enemy, army)
 	for _, entry in ipairs(groups) do
 		local group = entry.group
 		local gem = group.gemList[1]
-		local minion = army and gem and leader(group) and leader(group).grantedEffect.minionList and army:find("," .. leader(group).name .. ",", 1, true)
+		local minion = army and gem and leader(group) and leader(group).grantedEffect.minionList
+			and army:find("," .. (group.source and "@" or "") .. leader(group).name .. ",", 1, true)
 		if entry ~= main and group.enabled and (not group.source or minion
 				or group.source ~= "Default Attack" and gem and isPersistent(gem.skillId)) then
 			t_insert(list, group)

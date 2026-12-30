@@ -240,7 +240,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             limits.append(hits * max(EARNED, raw["chargeRates"].get(kind, 0)))
     allies = [a for a in raw.get("allies") or () if a.get("minions") and not a["problem"]]
     kinds = [(raw["minions"], [s for s in raw["sources"] if s.get("minion")])] if raw.get("minions") else []
-    sources = army(kinds + [(a["minions"], a["sources"]) for a in allies])
+    sources = []
     for s in raw["sources"]:
         if s.get("minion"):
             continue
@@ -263,6 +263,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             chance=s.get("chance"), hits_per_second=hits, roll=(s["least"], s["roll"]) if s.get("roll") else None,
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
+    sources += army(kinds + [(a["minions"], a["sources"]) for a in allies])
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
     # Path of Building's costs are for using the skill without a pause.
     used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else 1.0

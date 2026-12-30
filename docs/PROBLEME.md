@@ -22,6 +22,7 @@
 | Skills, die einen Frenzy Charge brauchen (Eviscerate, Wind Serpent's Fury) | ein Charge alle 4 Sekunden, bei Eviscerate drei Treffer pro Charge | Geschätzt, Parieren und Ablenken kann niemand ausrechnen |
 | Glory und Combo | 1 Einsatz pro 8 oder 4 Sekunden | Geschätzt, nicht gemessen |
 | Living Bomb, Arohongui's Bloodmoon, Flame Breath | feste Obergrenzen | Geschätzt aus dem Gem-Text |
+| Infusions einsammeln | 2 Sekunden Weg für drei Stück, in der Zeit fällt kein Schaden an | Geschätzt. Sie liegen unter dem Boss. Vorher zählte jeder Comet als infused, ohne dass es Zeit kostete, das waren bis zu 35 % zu viel |
 | Effektives Leben über 40.000 | bringt kaum noch Punkte | Sonst sammelt die Suche Ausweichen statt Schaden |
 | Effektives Leben | höchstens 6-mal der mittlere überlebte Treffer | Fängt den alten Fehler mit 372.000 EHP ab |
 | Barrage | wiederholt einen Schuss pro Abklingzeit | Path of Building verdoppelt jeden Schuss. Bei hohem Angriffstempo lohnt sich Barrage ohne Frenzy Charges nicht |

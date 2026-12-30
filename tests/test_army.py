@@ -107,6 +107,16 @@ class Steps(Case):
         text = guide.write_improvement(self.data, self.goal, result)
         self.assertRegex(text, r"Minions: add \d x Wolves|Bees: \d instead of 1|Bears: \d instead of 1")
 
+    def test_two_gems_for_the_same_minions(self):
+        one, two = (Group("Bees", (s,), "minion", level=9 + i, exact=True) for i, s in enumerate(("Plain A", "Plain B")))
+        now, aim = self.summoner(one, two), self.summoner(one, replace(two, count=3, supports=("Plain A", "Plain B")))
+        home = Home(self.data, self.goal, now)
+        self.assertEqual({(c.kind, c.where): c.build.groups[1:] for c in changes.between(home, None, now, aim)},
+                         {("supports", "Bees"): (one, two.with_supports(("Plain A", "Plain B"))), ("minions", ""): (one, replace(two, count=3))})
+        self.assertGreater(home.changes(aim), home.changes(now))
+        best = self.filled(now).build
+        self.assertEqual([g.level for g in best.groups if g.skill == "Bees"], [9, 10], "one of them got lost")
+
     def test_all_numbers_change_at_once(self):
         bees = Group("Bees", role="minion")
         now, aim = self.summoner(bees), self.summoner(replace(bees, count=4, supports=("Plain A",)), Group("Wolves", role="minion"))

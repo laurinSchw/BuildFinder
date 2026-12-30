@@ -24,6 +24,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Siphon Elements | 7 % chance of an infusion for each freeze, shock and ignite |
 | Skills that use infusions | Comet, Spark, Ice Nova, Ball Lightning, Arc, Frost Darts, Ember Fusillade and Firestorm. A storm needs only one of each kind. Passives that keep or add infusions count |
 | Living Bomb beside Comet or Ball Lightning | A fire infusion each time it goes off. For that the boss must take twice its ailment threshold in hits first |
+| Collecting infusions | Two seconds of walking for three of them, estimated. Those from Runic Ward need none |
 | Skills that spend a charge for a stronger version | Rain of Arrows, Spiral Volley, Explosive Spear, Storm Lance, Glacial Lance, Bloodied Blade, Gladiator's Prowess, Sand Scour, Flicker Strike, Falling Thunder and Oil Barrage. Only as many uses are stronger as the build makes charges |
 | Sniper's Mark | Not offered. It helps one critical hit, Path of Building counts all of them |
 | Supports for buffs, curses and heralds | Chosen like those of the main skill. The same bonus from two buffs counts once |
