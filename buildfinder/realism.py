@@ -11,7 +11,7 @@ comparison fair.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .model import Goal
 
@@ -58,6 +58,7 @@ class Source:
     roll: tuple[float, float] | None = None     # lowest roll as part of the highest, and the roll PoB assumes, 0..1
     crit: tuple[float, float, float] | None = None      # chance per hit, share of critical ones PoB assumes, how much stronger
     burst: float = 1.0                # so many hits come together, then there is a pause
+    spread: float = 0.0               # seconds from the first to the last of them
     # limited uses: glory, combo, consumed charges
     uses_per_second: float | None = None
     max_uses_per_second: float | None = None
@@ -158,7 +159,7 @@ def rule_luck(s: Source, goal: Goal):
     if s.chance is None or s.hits_per_second is None or s.duration is None:
         return None
     chance = 1 - (1 - min(1.0, max(0.0, s.chance))) ** s.burst
-    tries = max(0.0, s.hits_per_second * s.duration) / s.burst
+    tries = max(0.0, s.hits_per_second * (s.duration + s.spread)) / s.burst
     share = chance * tries if tries < 1 else 1 - (1 - chance) ** tries
     if share < 0.995:
         return share, f"active {share:.0%} of the time"
@@ -287,7 +288,13 @@ def defence_factor(facts: Facts, goal: Goal, ehp: float = math.inf) -> float:
 def judge(facts: Facts, goal: Goal) -> Verdict:
     total, corrections = 0.0, []
     raw = sum(s.dps for s in facts.sources)
+    free = 1.0 if facts.minions else 1 - facts.busy         # minions do not wait for the player
+    waiting = 0.0
     for source in facts.sources:
+        # The strongest ignite goes on while the player does something else, there are only fewer to choose from.
+        goes_on = source.roll and source.hits_per_second and source.duration
+        if goes_on:
+            source = replace(source, hits_per_second=source.hits_per_second * free)
         dps = source.dps
         if not math.isfinite(dps) or dps < 0:
             corrections.append(Correction("broken number", source.name, 0.0, "not a finite number"))
@@ -299,6 +306,8 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
             factor, why = result
             corrections.append(Correction(rule.__name__[5:], source.name, factor, why))
             dps *= factor
+        if not goes_on:
+            waiting += dps * (1 - free)
         total += dps
     # Already part of the numbers, but a player should know it.
     if facts.infused:
@@ -308,9 +317,10 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
     corrections += [Correction("helper", name, share, "works that share of the time")
                     for name, share in facts.helpers if share < 0.995]
 
-    if facts.busy and not facts.minions:        # minions do not wait for the player
-        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into curses, warcries, collecting infusions and the like"))
-        total *= 1 - facts.busy
+    if free < 1:
+        corrections.append(Correction("busy", "all damage" if waiting >= 0.999 * (1 - free) * total else "everything but ailments", free,
+                                      "the rest of the time goes into curses, warcries, collecting infusions and the like"))
+        total -= waiting
 
     share, why = sustain(facts)
     if share < 1:

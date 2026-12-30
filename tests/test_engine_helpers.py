@@ -388,15 +388,20 @@ class Eviscerate(Helpers):
         facts = self.measure(self.user("Eviscerate", "Engage").with_item("Weapon 1", Item(two_handed.name)))
         self.assertAlmostEqual(facts.extra["chargeRates"]["Frenzy"], 0.75, 3)
         self.assertFalse(facts.extra["parries"])
-        axe = self.measure(self.user("Sunder", "Engage", weapon="Two Hand Mace"))
-        self.assertEqual(axe.extra["chargeRates"]["Frenzy"], 0, "Engage needs a sword")
+        mace = self.measure(self.user("Sunder", "Engage"))
+        self.assertEqual(mace.extra["chargeRates"]["Frenzy"], 0, "Engage needs a sword")
 
     def test_bleeding_ends_before_the_next_charge(self):
         verdict = self.judge(self.swordsman(supports=["Bleed III"]))
         bleed = next(s for s in verdict.facts.sources if s.name == "bleed")
-        self.assertEqual(bleed.burst, 3, "one charge after the other, that is better for bleeding than all at once")
+        burst, lands = verdict.facts.extra["burst"], verdict.facts.extra["hitChance"] / 100
+        self.assertIn(burst, (3, 9), "one charge after the other or three at once, whatever is better")
+        self.assertAlmostEqual(bleed.burst, burst * lands)
         why = {c.rule: c.factor for c in verdict.corrections if c.target == "bleed"}
-        self.assertAlmostEqual(why["luck"], min(1, bleed.duration / 4), 2)
+        there = bleed.duration + (burst - 1) / verdict.facts.extra["speed"]
+        self.assertAlmostEqual(why.get("luck", 1), min(1, there / (4 * burst / 3)), 2)
+        engage = self.measure(self.swordsman("Engage", supports=["Bleed III"]))
+        self.assertEqual(engage.extra["burst"], 9, "Engage brings three at once, and Eviscerate takes them all")
         self.assertLess(why["roll"], 1, "fewer critical hits to choose from than Path of Building thinks")
 
     def test_supports_keep_or_add_charges(self):
@@ -405,7 +410,7 @@ class Eviscerate(Helpers):
         self.assertGreater(kept.dps, 1.2 * plain.dps)
         build = self.swordsman("Engage")
         more = self.judge(build.with_group(1, build.groups[1].with_supports(["Charge Profusion I"])))
-        self.assertGreater(more.dps, 1.2 * plain.dps)
+        self.assertAlmostEqual(more.dps / plain.dps, 1, 1, "Engage brings three, and nobody can have a fourth")
 
 
 class FromItems(Helpers):

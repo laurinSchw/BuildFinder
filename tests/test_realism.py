@@ -122,11 +122,21 @@ class Damage(unittest.TestCase):
         self.assertAlmostEqual(dps(few), 100 * (1 + 0.19 * 9) / (1 + sure * 9))
         self.assertAlmostEqual(dps(replace(many, hits_per_second=40)), 100, msg="never more than Path of Building says")
 
+    def test_the_strongest_ailment_goes_on_while_the_player_is_busy(self):
+        ignite = Source("ignite", 100, kind="ailment", chance=1, hits_per_second=1, duration=8, roll=(1, 0.9))
+        poison, hit = replace(ignite, name="poison", roll=None), Source("hit", 100)
+        self.assertAlmostEqual(dps(ignite, busy=0.4), 100)
+        self.assertAlmostEqual(dps(replace(ignite, duration=1), busy=0.4), 60, msg="until it is over")
+        verdict = judge(Facts((ignite, poison, hit), ehp=10_000, busy=0.4), BOSS)
+        self.assertAlmostEqual(verdict.dps, 100 + 60 + 60)
+        self.assertIn("everything but ailments", [c.target for c in verdict.corrections])
+
     def test_an_ailment_ends_in_the_pause_between_two_bursts(self):
         """Three strikes at once every 4 seconds: a bleed of 2 seconds is there half of the time, not always."""
         steady = Source("bleed", 100, kind="ailment", chance=1, hits_per_second=0.75, duration=2)
         self.assertAlmostEqual(dps(steady), 100)
         self.assertAlmostEqual(dps(replace(steady, burst=3)), 50)
+        self.assertAlmostEqual(dps(replace(steady, burst=3, spread=1)), 75, msg="the last strike comes a second later")
         self.assertAlmostEqual(dps(replace(steady, burst=3, chance=0.5)), 50 * 0.875)
         self.assertAlmostEqual(dps(replace(steady, burst=3, duration=8)), 100)
 

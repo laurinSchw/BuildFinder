@@ -2121,6 +2121,15 @@ local function chargedFacts(blend)
 	if kind and first.chargeRates then
 		local env, most = lastEnv, tonumber(lastEnv.player.output[kind .. "ChargesMax"]) or 0
 		local lasts, rate = tonumber(lastEnv.player.output[kind .. "ChargesDuration"]) or 15, m_max(first.earned, first.chargeRates[kind])
+		-- Engage brings several at once, and all that are more than somebody can have are lost.
+		local each = 0
+		for _, one in ipairs(first.beside) do
+			if one.makes == kind:lower() and one.name == "Engage" then
+				each = PARRY.every / one.every
+				for _, extra in ipairs(supportsIn(groupOf[one], MORE_CHARGES)) do each = each * (1 + extra[1]) end
+			end
+		end
+		rate = m_max(first.earned, rate - m_max(each - most, 0) / PARRY.every)
 		local kept = perCharge(build.skillsTab.socketGroupList[1])
 		mostHits = PER_CHARGE * rate * kept
 		local function with(count)
@@ -2129,21 +2138,24 @@ local function chargedFacts(blend)
 			certain[kind] = count
 			local f, hits, burning = blendedFacts(blend), 0, 0
 			f.burst = PER_CHARGE * count * kept
+			f.spread = (f.burst - 1) / m_max(f.speed, 0.01)
 			for _, source in ipairs(f.sources) do
-				if source.kind == "ailment" then burning = burning + source.dps * m_min(source.duration * rate / count, 1)
+				if source.kind == "ailment" then burning = burning + source.dps * m_min((source.duration + f.spread) * rate / count, 1)
 				elseif not source.minion then hits = hits + source.dps * m_min(mostHits / m_max(f.speed, 0.01), 1) end
 			end
 			return f, hits + burning, burning
 		end
 		-- All charges together are stronger. But bleeding stays longer on the enemy with one after the other.
-		local count = m_max(1, m_min(math.floor(rate * lasts), most))
+		local least = m_max(1, m_min(math.floor(each), most))
+		local count = m_max(least, m_min(math.floor(rate * lasts), most))
 		local strong, worth, burning = with(count)
-		if count > 1 and burning > 0.05 * worth then
-			local often, more = with(1)
+		if count > least and burning > 0.05 * worth then
+			local often, more = with(least)
 			if more > worth then strong = often end
 		end
 		certain, lastEnv, mostHits = nil, env, nil
 		for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy" }) do strong[key] = first[key] end
+		strong.paid = rate
 		strong.kept, strong.earned, strong.parries = kept, first.earned, first.parries
 		return strong
 	end

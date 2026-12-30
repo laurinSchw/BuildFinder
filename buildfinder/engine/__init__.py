@@ -242,7 +242,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             limits.append(1 / raw["trapCooldown"])
         if skill.name in SPENDS:
             kind, hits = SPENDS[skill.name]     # "earned": how many there are if PoB sees no way to make them
-            limits.append(hits * max(raw["earned"], raw["chargeRates"].get(kind, 0)) * raw.get("kept", 1))
+            limits.append(hits * (raw.get("paid") or max(raw["earned"], raw["chargeRates"].get(kind, 0))) * raw.get("kept", 1))
         # Whoever has to wait for the next use can do something else in the meantime.
         limits = [limit / (1 - raw["busy"]) for limit in limits]
     allies = [a for a in raw.get("allies") or () if a.get("minions") and not a["problem"]]
@@ -269,7 +269,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             area_radius=rain[0] if rain else None, bolt_radius=rain[1] if rain else None,
             chance=s.get("chance"), hits_per_second=hits, roll=(s["least"], s["roll"]) if s.get("roll") else None,
             crit=(s["crit"], s["critShare"], s["critWorth"]) if s.get("roll") and s.get("critShare") else None,
-            burst=max(1.0, raw.get("burst", 0), s.get("together") or 1),
+            burst=max(1.0, raw.get("burst", 0) * raw["hitChance"] / 100, s.get("together") or 1), spread=raw.get("spread", 0.0),
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
     sources += army(kinds + [(a["minions"], a["sources"]) for a in allies])
