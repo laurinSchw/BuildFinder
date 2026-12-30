@@ -278,9 +278,13 @@ class Charges(Mechanics):
             self.assertEqual(hit.max_uses_per_second, 3 / 4, "three strikes per charge, one charge in 4 seconds")
             self.assertAlmostEqual(facts.mana_cost, facts.extra["manaCost"] * 0.75 / facts.extra["speed"])
             self.assertEqual(facts.extra["parries"], parries)
-            text = guide.write(self.data, Evaluator([self.engine], self.goal), Result(State(build, judge(facts, self.goal))))
+            evaluate = Evaluator([self.engine], self.goal)      # the guide sees only what this one remembers
+            text = guide.write(self.data, evaluate, Result(State(build, evaluate(build))))
             self.assertIn("Frenzied Riposte", text)
             self.assertEqual("second weapon set" in text, not parries)
+            helped = build.with_buffs([Group("Engage", role="buff")])
+            text = guide.write(self.data, evaluate, Result(State(helped, evaluate(helped))))
+            self.assertIn("Parry the boss about every 4 seconds, then use Engage", text)
         free = self.engine.measure(self.user("Double Strike" if "Double Strike" in self.data.skills else "Cyclone"), self.goal)
         self.assertIsNone(next(s for s in free.sources if s.kind == "hit").max_uses_per_second)
 

@@ -6,8 +6,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from typing import Protocol
 
+from .gamedata import SPENDS
 from .model import Build, Goal
 from .realism import Facts, Verdict, judge
+
+FOR_THE_GUIDE = ("earned", "parries", "chargeRates")      # of a skill that spends charges
 
 
 class Engine(Protocol):
@@ -47,7 +50,8 @@ class Evaluator:
                 self._free.append(engine)
                 self._lock.notify()
         # A million verdicts are remembered. With all the raw numbers they would need 8 GB.
-        return judge(replace(facts, extra={}), self.goal)
+        kept = {name: facts.extra[name] for name in FOR_THE_GUIDE if name in facts.extra} if build.main.skill in SPENDS else {}
+        return judge(replace(facts, extra=kept), self.goal)
 
     def __call__(self, build: Build) -> Verdict:
         return self.many([build])[0]
