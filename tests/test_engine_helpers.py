@@ -10,10 +10,10 @@ from buildfinder.check import check
 from buildfinder.engine import backend
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Build, Goal, Group, Item
-from buildfinder.search import buffs
+from buildfinder.search import buffs, tree
 from buildfinder.search.core import Search
 from buildfinder.search.finder import Finder
-from buildfinder.search.gear import places
+from buildfinder.search.gear import craft, place, places
 from tests.test_engine_mechanics import Mechanics
 
 BACKEND = None
@@ -446,6 +446,105 @@ class FromItems(Helpers):
         finder = Finder(self.data, Evaluator([self.engine], Goal(budget="none")), dear.grants, 96, ascendancies=["Titan"])
         with self.assertRaisesRegex(ValueError, f"only comes from {dear.name}"):
             finder.run()
+
+
+class Jewels(Helpers):
+    """Jewels that make the passives around them stronger, and jewels that need no path to some passives."""
+
+    def setUp(self):
+        super().setUp()
+        self.search = Search(self.data, Evaluator([self.engine], self.goal))
+        build = self.user("Comet", ascendancy="Stormweaver")
+        tree = self.data.tree
+        paths = tree.reach(frozenset(), self.data.start_of(build))
+        self.socket = min((len(p), n) for n, p in paths.items() if tree.nodes[n].kind == "socket")[1]
+        self.build = build.with_nodes(paths[self.socket])
+        for node in self.build.nodes:
+            if tree.nodes[node].kind == "attribute":
+                self.build = self.build.with_choice("attributes", node, "Intelligence")
+
+    def notable(self, nodes):
+        return min(n for n in nodes if self.data.tree.nodes[n].kind == "notable")
+
+    def test_the_circles_and_rings_are_known(self):
+        self.assertGreater(len(self.data.near), 35)
+        self.assertTrue(all(5 < len(nodes) < 60 for nodes in self.data.near.values()))
+        sizes = [len(self.data.rings[self.socket, ring]) for ring in ("Very Small Ring", "Massive Ring")]
+        self.assertLess(sizes[0], sizes[1])
+        kinds = {self.data.tree.nodes[n].kind for nodes in (*self.data.near.values(), *self.data.rings.values()) for n in nodes}
+        self.assertFalse(kinds & {"socket", "start"})
+
+    def test_from_nothing_allows_passives_far_away(self):
+        node = self.notable(self.data.near["Crimson Assault"])
+        far = self.build.with_nodes(self.build.nodes | {node})
+        self.assertFalse(tree.legal(self.search, far))
+        self.assertIn("passive tree is not connected", check(self.data, far))
+        jewel = Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",))
+        allowed = far.with_jewel(self.socket, jewel)
+        self.assertTrue(tree.legal(self.search, allowed))
+        self.assertEqual(check(self.data, allowed), [])
+        other = far.with_jewel(self.socket, replace(jewel, choices=("Conduit",)))
+        self.assertIn("passive tree is not connected", check(self.data, other))
+
+    def test_a_ring_lies_around_its_own_socket(self):
+        nodes = self.data.rings[self.socket, "Massive Ring"] - self.build.nodes
+        jewel = Item("Diamond", "UNIQUE", "Controlled Metamorphosis", choices=("Massive Ring",))
+        build = self.build.with_nodes(self.build.nodes | {self.notable(nodes)}).with_jewel(self.socket, jewel)
+        self.assertTrue(tree.legal(self.search, build))
+        self.assertEqual(check(self.data, build), [])
+
+    def test_without_the_jewel_the_passives_are_gone(self):
+        node = self.notable(self.data.near["Crimson Assault"])
+        build = self.build.with_nodes(self.build.nodes | {node}).with_jewel(
+            self.socket, Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",)))
+        self.assertIn(node, place(self.search, build, 7960 if self.socket != 7960 else 1, None).nodes)
+        self.assertEqual(place(self.search, build, self.socket, None).nodes, self.build.nodes)
+        cut = dict(tree._cuts(self.search, build, False))
+        self.assertNotIn(node, cut[self.socket].nodes)              # the socket goes, and what it allowed goes with it
+        self.assertEqual(cut[node].nodes, self.build.nodes)
+
+    def test_the_search_sees_them_without_a_path(self):
+        jewel = Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",))
+        ideas = tree._ideas(self.search, self.build.with_jewel(self.socket, jewel), False, 5)
+        node = self.notable(self.data.near["Crimson Assault"])
+        self.assertEqual(ideas[node], (node,))
+        self.assertNotIn(node, tree._ideas(self.search, self.build, False, 5))
+
+    def test_the_import_code_keeps_them(self):
+        near = sorted(n for n in self.data.near["Crimson Assault"] if self.data.tree.nodes[n].kind == "notable")
+        build = self.build.with_nodes(self.build.nodes | set(near)).with_jewel(
+            self.socket, Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",)))
+        facts = self.measure(build)
+        xml = self.engine.save(build, self.goal)
+        self.assertLessEqual(set(near), {n["id"] for n in self.engine.read_xml(xml)["nodes"]})
+        again = self.engine.measure_xml(xml, self.goal, "Comet")
+        self.assertAlmostEqual(again.extra["combined"], facts.extra["combined"], 3)
+        self.assertAlmostEqual(again.ehp, facts.ehp, 1)
+
+    def test_a_time_lost_jewel_strengthens_what_is_around_it(self):
+        nodes = self.data.near and frozenset().union(*(self.data.rings[self.socket, r] for r in ("Very Small Ring", "Small Ring")))
+        small = {n for n in nodes if self.data.tree.nodes[n].kind == "normal"}
+        build = self.build.with_nodes(self.build.nodes | small)
+        mods = self.data.rollable("Time-Lost Sapphire", 90)
+        damage = next(m for m in mods.values() if "Small Passive" in m.lines[0] and "increased Spell Damage" in m.lines[0])
+        jewel = Item("Time-Lost Sapphire", affixes=(self.data.affix(damage),))
+        combined = lambda b: self.measure(b).extra["combined"]
+        with_it = combined(build.with_jewel(self.socket, jewel))
+        self.assertGreater(with_it, combined(build))
+        larger = next(m for m in mods.values() if "Upgrades Radius to Medium" in m.lines[0])
+        self.assertGreaterEqual(combined(build.with_jewel(self.socket, replace(jewel, affixes=(*jewel.affixes, self.data.affix(larger))))), with_it)
+
+    def test_time_lost_jewels_have_their_own_step_and_are_not_cheap(self):
+        names = {b.name for b in self.data.bases_for("Jewel 1", self.build)}
+        self.assertLessEqual({"Ruby", "Emerald", "Sapphire"}, names)
+        self.assertLessEqual({"Time-Lost Ruby", "Time-Lost Emerald", "Time-Lost Sapphire"}, names)
+        self.assertNotIn("Time-Lost Diamond", names)                # only as a unique
+        state = self.search.state(self.build)
+        made = dict(craft(self.search, state, self.socket).build.jewels).get(self.socket)
+        self.assertFalse(made and made.base.startswith("Time-Lost"))
+        jewel = self.build.with_jewel(self.socket, Item("Time-Lost Ruby"))
+        self.assertTrue([p for p in check(self.data, jewel, Goal(budget="cheap")) if "too expensive" in p])
+        self.assertFalse(check(self.data, jewel, Goal(budget="medium")))
 
 
 if __name__ == "__main__":

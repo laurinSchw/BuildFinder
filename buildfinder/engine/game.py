@@ -144,6 +144,9 @@ NEVER_SOURCE = {"Hailstorm Rounds", "Siege Cascade", "Stormblast Bolts", "Freezi
 ALSO_SOURCE = {"Spark", "Ice Nova"}         # their duration does not make them hit more often
 MAKES_CHARGES = {"Perfect Strike"}          # good beside a totem, but not to fill a gem with energy
 
+# Versions of Controlled Metamorphosis, from the smallest ring to the largest.
+RINGS = ("Very Small Ring", "Small Ring", "Medium-Small Ring", "Medium Ring", "Medium-Large Ring", "Large Ring",
+         "Very Large Ring", "Massive Ring")
 PLANS = (
     Plan("free"),
     Plan("mana", ("Mind Over Matter", "Eldritch Battery"), ("Archmage",)),
@@ -182,6 +185,7 @@ def game_data(raw: dict) -> GameData:
     worlds = {c["ascendancy"]: nodes[c["ascendStart"]].ascendancy for c in raw["classes"]}
 
     supports = _supports(raw)
+    usable = {n.id for n in nodes.values() if not n.ascendancy and n.kind not in ("socket", "start")}
     bases = _bases(raw)
     uniques = _uniques(raw, bases)
     skills = _skills(raw, _givers(raw, bases, uniques))
@@ -194,6 +198,8 @@ def game_data(raw: dict) -> GameData:
         bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
         uniques=uniques, runes=_runes(raw, bases), classes=classes, starts=starts,
         worlds=worlds, plans=PLANS,
+        near={n["name"]: frozenset(n["near"]) & usable for n in raw["nodes"] if n["near"]},
+        rings={(n["id"], name): frozenset(ring) & usable for n in raw["nodes"] for name, ring in zip(RINGS, n["rings"])},
         monsters={m["id"]: m["name"] for m in raw["monsters"]},
         rewards={n["id"]: dict(zip(n["options"], n["labels"])) for n in raw["nodes"] if n["id"] in CAMPAIGN and n["options"]},
         grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))),
@@ -322,17 +328,20 @@ def _bases(raw) -> dict[str, tuple[Base, dict]]:
             slot, weapon, sockets = kind, "", 2 if kind == "Body Armour" else 1
         elif kind in JEWELLERY:
             slot, weapon, sockets = kind, "", 0
-        elif kind == "Jewel" and b["subType"] == "" and b["name"] in ("Ruby", "Emerald", "Sapphire", "Diamond"):
+        elif kind == "Jewel" and b["subType"] in ("", "Radius") and b["name"].replace("Time-Lost ", "") in (
+                "Ruby", "Emerald", "Sapphire", "Diamond"):
             slot, weapon, sockets = "Jewel", "", 0
         else:
             continue
         tags = frozenset(t for t in b["tags"] if not t.startswith("genesis_tree"))
-        kinship = f"{kind}|{b['subType']}|{re.sub(r'[0-9.]+', '#', b['implicit'])}"
+        # every colour of jewel has affixes of its own
+        kinship = f"{kind}|{b['subType']}|{b['name'] if kind == 'Jewel' else ''}|{re.sub(r'[0-9.]+', '#', b['implicit'])}"
         name = b["name"] if b["name"] not in result else _variant(b, result[b["name"]][1], result)
         if name in result:
             continue                            # differs in nothing that matters
         base = Base(name, slot, weapon, kind in TWO_HANDED, b["level"], sockets, tags, kinship, b["implicit"],
-                    "not_for_sale" not in b["tags"] and b["name"] not in ONLY_UNIQUE
+                    ("not_for_sale" not in b["tags"] or b["subType"] == "Radius" and "Diamond" not in b["name"])
+                    and b["name"] not in ONLY_UNIQUE
                     and not (name != b["name"] and "Unique" in b["id"]))
         if name != b["name"]:
             first, info = result[b["name"]]

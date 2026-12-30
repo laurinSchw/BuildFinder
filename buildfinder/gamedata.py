@@ -24,6 +24,8 @@ class Budget:
 # only for tests and for measuring builds of others.
 BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(100.0, 3),
            "none": Budget(10.0, 2)}         # none = no uniques
+RADIUS = "radius_jewel"                     # tag of jewels that make the passives around them stronger
+FREEING = ("From Nothing", "Controlled Metamorphosis")      # jewels that allow passives without a path to them
 BY_THE_WAY = frozenset({"Sceptre", "Wand"})      # held beside another weapon although the skill does not use them
 GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
 NEED_A_SOURCE = ("Cast on", "Elemental Invocation", "Spell Totem", "Ancestral Warrior Totem")     # gems that do something when another skill does something
@@ -195,6 +197,8 @@ class GameData:
     monsters: dict[str, str] = field(default_factory=dict)  # id -> name in the game
     grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
     pairs: tuple[tuple[frozenset[int], str, str], ...] = ()     # passives, weapon and what they allow beside it
+    near: dict[str, frozenset[int]] = field(default_factory=dict)      # keystone -> passives around it
+    rings: dict[tuple[int, str], frozenset[int]] = field(default_factory=dict)     # socket, size -> passives in that ring
     rules: GearRules = field(default_factory=GearRules)
     anoints: tuple[str, ...] = ()
     recipes: dict[str, tuple[str, ...]] = field(default_factory=dict)      # anoint -> what it takes
@@ -262,6 +266,21 @@ class GameData:
     def split(self, build: Build) -> tuple[frozenset[int], frozenset[int]]:
         asc = frozenset(n for n in build.nodes if self.tree.nodes[n].ascendancy)
         return build.nodes - asc, asc
+
+    def freed(self, build: Build) -> frozenset[int]:
+        """Passives that need no path, because of a jewel."""
+        found = frozenset()
+        for node, item in build.jewels:
+            for choice in item.choices if item.unique in FREEING else ():
+                found |= self.near.get(choice, frozenset()) if item.unique == FREEING[0] else self.rings.get((node, choice), frozenset())
+        return found
+
+    def settled(self, build: Build) -> Build:
+        """The build without passives that hang on nothing, after a jewel that allowed them is gone."""
+        ordinary = self.split(build)[0]
+        loose = ordinary - self.tree.connected(ordinary, self.start_of(build))
+        lost = loose - self.freed(build) if loose else loose
+        return build.with_nodes(build.nodes - lost) if lost else build
 
     # -- gems -------------------------------------------------------------------
     def supports_for(self, skill: str, level: int, goal, trigger: str = "") -> list[str]:

@@ -121,7 +121,19 @@ local function nodeFacts(id, node)
 	for _, other in ipairs(node.linkedId) do t_insert(links, other) end
 	local stats = list()
 	for _, line in ipairs(node.sd or {}) do t_insert(stats, line) end
+	-- What lies around it, for jewels that need no path to the passives there: small circles around
+	-- keystones, eight rings around sockets (5 to 12 in PoB's list)
+	local function around(from, index)
+		local found = list()
+		for other in pairs(from and from.nodesInRadius and from.nodesInRadius[index] or {}) do t_insert(found, other) end
+		table.sort(found)
+		return found
+	end
+	local near, rings = list(), list()
+	if kind == "keystone" and not node.ascendancyName then near = around(build.spec.tree.keystoneMap[node.dn], 1)
+	elseif kind == "socket" then for ring = 5, 12 do t_insert(rings, around(build.spec.nodes[id], ring)) end end
 	return {
+		near = near, rings = rings,
 		id = id, name = node.dn or node.name or "", kind = kind, links = links, stats = stats,
 		ascendancy = node.ascendancyName or "", options = options, labels = labels, parent = parent,
 		free = (node.isFreeAllocate or node.isMultipleChoiceOption) and true or false,

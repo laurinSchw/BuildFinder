@@ -68,6 +68,19 @@ def _loose(links, owned, start) -> set[int]:
     return owned - {start} - (_flood(links, owned, start) if start is not None else set())
 
 
+def _without_path(data: GameData, build: Build) -> set[int]:
+    """Passives that From Nothing and Controlled Metamorphosis allow, if their socket is taken."""
+    found: set[int] = set()
+    for socket, item in build.jewels:
+        if item.raw or socket not in build.nodes or not item.choices:
+            continue
+        if item.unique == "From Nothing":
+            found |= data.near[item.choices[0]]
+        elif item.unique == "Controlled Metamorphosis":
+            found |= data.rings[socket, item.choices[0]]
+    return found
+
+
 def _tree(data: GameData, build: Build, own: Build | None):
     nodes = data.tree.nodes
     same = own is not None and (own.character, own.ascendancy) == (build.character, build.ascendancy)
@@ -101,7 +114,7 @@ def _tree(data: GameData, build: Build, own: Build | None):
         parents, others = (Counter(nodes[n].parent for n in some if nodes[n].parent) for some in (owned, earlier))
         if any(count > max(1, others[parent]) for parent, count in parents.items()):
             yield "two answers to the same choice"
-        loose = _loose(data.tree.links, owned, start)
+        loose = _loose(data.tree.links, owned, start) - (_without_path(data, build) if not world else set())
         if loose - _loose(data.tree.links, earlier, start) or (loose and jewel_gone):
             yield f"{name} tree is not connected"
     options, attributes = (set(own.options), set(own.attributes)) if own else (set(), set())
@@ -274,6 +287,8 @@ def _made(data: GameData, where, item: Item, base, level, goal):
     if item.rarity != "UNIQUE":
         if not base.craftable:
             yield f"{where}: {item.base} exists only as a unique"
+        elif item.base.startswith("Time-Lost") and goal and goal.budget == "cheap":
+            yield f"{where}: {item.base} is too expensive"
         else:
             yield from _affixes(data, where, item, base, level, goal)
         return

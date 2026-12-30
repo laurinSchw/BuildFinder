@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from ..gamedata import BUDGETS, OFFERS
+from ..gamedata import BUDGETS, FREEING, OFFERS, RADIUS
 from ..model import Item, SLOTS
 from .core import Search, State, better, gain
 from .home import corrupted, mirrored
@@ -21,7 +21,8 @@ FRONT = 8            # affixes that are measured again after each choice
 def place(search: Search, build, where, item: Item | None):
     """Put an item on; takes off what cannot be worn together with it."""
     if isinstance(where, int):
-        return build.with_jewel(where, item)
+        old, build = worn(build, where), build.with_jewel(where, item)
+        return search.data.settled(build) if old and old.unique in FREEING and not search.home else build
     build = build.with_item(where, item)
     if where == "Weapon 1" and not search.data.hands_fit(item, build.item("Weapon 2"), build.nodes):
         build = build.with_item("Weapon 2", None)
@@ -90,6 +91,9 @@ def stripped(search: Search, build, where):
 def craft(search: Search, state: State, where, only=None) -> State:
     data = search.data
     bases = [b for b in data.bases_for(slot_name(where), state.build) if not only or b.name in only]
+    if not only:                # jewels with a radius have a move of their own, but one that is there gets its chance
+        now = worn(state.build, where)
+        bases = [b for b in bases if RADIUS not in b.tags or now and now.base == b.name]
     if not bases:
         return state
     level = search.item_level(state.build)
@@ -98,7 +102,7 @@ def craft(search: Search, state: State, where, only=None) -> State:
                    key=lambda r: (-r[0].score, r[1][0].name))
     best = state
     pools: dict[tuple, list[str]] = {}
-    for start, (base, _) in rated[:BASES]:
+    for start, (base, _) in rated[:BASES] + [r for r in rated[BASES:] if RADIUS in r[1][0].tags]:
         mods = data.rollable(base.name, state.build.level)
         pool = pools.get(tuple(sorted(mods)))
         new, order = _affixes(search, start, where, mods, pool)
@@ -119,7 +123,7 @@ def _affixes(search: Search, state: State, where, mods, order):
         new = _with_affix(search, worn(current.build, where), mods[group], state.build.level)
         return place(search, current.build, where, new) if data.item_allowed(new) else None
 
-    key = "affixes", slot_name(where) if not isinstance(where, int) else "Jewel"
+    key = "affixes", slot_name(where) if not isinstance(where, int) else RADIUS if RADIUS in data.bases[item.base].tags else "Jewel"
     if order is None:
         groups = search.shortlist(key, sorted(mods), 12, 4)
         ideas = [(g, b) for g in groups if (b := add(state, g)) is not None]
@@ -314,6 +318,28 @@ def uniques(search: Search, state: State, where) -> tuple[State, list[tuple[floa
     if best is not state:
         best = _same_anoint(search, runes(search, best, where), where, worn(state.build, where))
     return best, ranked
+
+
+def with_radius(search: Search, state: State, node: int) -> State:
+    """A jewel that makes the passives around it stronger. Nobody finds one for a few exalted orbs."""
+    names = {b.name for b in search.data.bases_for(slot_name(node), state.build) if RADIUS in b.tags}
+    return craft(search, state, node, names) if names and search.evaluate.goal.budget != "cheap" else state
+
+
+def freeing(search: Search, build) -> list[tuple[int, Item]]:
+    """Jewels that allow passives without a path, with the socket they would go into."""
+    data, goal = search.data, search.evaluate.goal
+    sockets = [n for n in sorted(build.nodes) if data.tree.nodes[n].kind == "socket"]
+    found = []
+    for node in sockets:
+        for item in data.uniques_for(slot_name(node), build, goal):
+            if item.unique == FREEING[1]:
+                found.append((node, item))
+    if sockets:
+        weakest = search.rng.choice(sockets)
+        found += [(weakest, replace(item, choices=(name,))) for item in data.free_uniques_for(slot_name(weakest), build, goal)
+                  if item.unique == FREEING[0] for name in data.uniques[item.unique].pool if name in data.near]
+    return found
 
 
 def cheaper(state: State, search: Search) -> list[tuple[object, State]]:

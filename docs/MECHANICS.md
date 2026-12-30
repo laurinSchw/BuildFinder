@@ -34,6 +34,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Charges | As many as critical hits, stuns or Combat Frenzy really bring, and none that something spends |
 | Engage beside Eviscerate | Three Frenzy Charges for every parry, one chance every 4 seconds. Eviscerate takes all charges at once and strikes three times for each |
 | Skills from items | 33 of them can be the main skill, for example Fangs of Agnar, Blazing Vortex or Chaos Bolt. The item stays on, whatever else the search changes |
+| Time-Lost Jewels | With the affixes that strengthen passives in a radius. Not with the smallest budget |
+| From Nothing and Controlled Metamorphosis | They allow passives around a keystone or in a ring without a path to them. The search looks where several good ones lie together |
 | Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
 | Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
 | Pain Offering, Soul Offering | 70 % of the time, and only with skeletons. Those that a sceptre brings are enough. Casting them again takes time |
@@ -61,7 +63,6 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Order | Mechanic | Why it matters |
 |---|---|---|
 | 1 | The other skills that a class brings along, like Unbound Avatar or Temper Weapon | Path of Building calculates few of them |
-| 2 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
 | 3 | Skills from supports and ascendancies as main skill | For example Doedre's Undoing or the concoctions of the Pathfinder |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
@@ -77,6 +78,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 - **Eight skills from items** that need a minion to give up, a dying enemy or another skill first, like Power Siphon.
 - **Frenzied Riposte with the sword Greentusk.** It brings even more charges than Engage, but nobody knows how many
   hits fit into the time that an enemy is parried.
+- **Timeless Jewels.** What they turn the passives into depends on a number between 1 and 8000 on the jewel, and
+  nobody finds one with a wanted number.
 - **Cast on Dodge.** Path of Building counts as if somebody rolled without a pause.
 - **Charms and unique flasks.** They work for a moment when something happens, not all the time.
 - **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.
