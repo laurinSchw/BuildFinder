@@ -2,6 +2,7 @@
 import random
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 from buildfinder import guide, importer
 from buildfinder.check import check
@@ -85,6 +86,13 @@ class Spirit(Case):
         self.assertGreater(len(self.filled(self.summoner(*kept[1:], replace(kept[0], raw=RAW))).build.groups), 9, "a horn takes no place")
         worse = full.with_buffs((*full.buffs, Group("Wolves", role="minion")))
         self.assertIn("nine places", " ".join(check(self.data, worse, self.goal, full)))
+
+    def test_no_step_of_the_search_forgets_the_places(self):
+        """An aura for one that was taken off once made ten gems of nine."""
+        full = self.summoner(*[Group("Snakes", role="kept")] * 8)
+        result = improve(self.data, Evaluator([self.engine], self.goal), full, effort=1500)
+        self.assertEqual(len(result.best.build.groups), 9)
+        self.assertEqual(check(self.data, result.best.build, self.goal, full), [])
 
     def test_nobody_else_gets_minions(self):
         build, self.engine = world.fit_by_hand(), world.ToyEngine(self.data)
@@ -178,7 +186,11 @@ class Import(Case):
         done = self.file(gems("Bears", main=True), gems("Ghosts", key="#2"))
         self.assertEqual((done.build.main.skill, done.build.main.monster, done.build.main.part), ("Ghosts", "grim", 2))
         self.assertEqual([g.role for g in done.build.groups], ["main", "minion"])
-        self.assertTrue(any("Grim Ghost counts" in n for n in done.notes), done.notes)
+        self.assertTrue(any("Grim Ghost counts, the strongest" in n for n in done.notes), done.notes)
+        with mock.patch.object(importer, "USUAL", "pale"):
+            done = self.file(gems("Bears", main=True), gems("Ghosts", key="#2"))
+        self.assertTrue(any("Pale Ghost counts, as with the strong" in n for n in done.notes), "not the one nobody plays")
+        self.assertIn("pale", [g.monster for g in done.build.groups])
 
 
 def kind(**more) -> dict:

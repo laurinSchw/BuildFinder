@@ -21,6 +21,7 @@ from .realism import judge
 from .treegraph import Node, TreeGraph
 
 
+USUAL = "/VaalGuardMortarLiving"     # the spectre of the strong characters on poe.ninja that we looked at
 TURNS = "Rigwald's Ferocity"         # the only support that asks for the number of the weapon set
 
 
@@ -70,11 +71,14 @@ def _minions(engine, data: GameData, goal: Goal, build: Build, chosen: bool, not
     for i, group in enumerate(groups):
         skill = data.skills.get(group.skill)
         if group.role in ("main", "minion") and skill and skill.monsters and not group.monster and not group.raw:
-            kinds = [replace(group, monster=monster, part=part) for monster, part in skill.monsters]
+            # The strongest one on paper is often one that nobody plays.
+            usual = [kind for kind in skill.monsters if kind[0].endswith(USUAL)]
+            kinds = [replace(group, monster=monster, part=part) for monster, part in usual or skill.monsters]
             groups[i] = max(kinds, key=lambda g: damage(i, g))
             notes.append(f"The file does not say which monster {group.skill} calls, files from the game never do. "
-                         f"{data.monsters.get(groups[i].monster, groups[i].monster)} counts, the strongest one for this build. "
-                         "If you have another one, choose it in Path of Building and export again.")
+                         f"{data.monsters.get(groups[i].monster, groups[i].monster)} counts, "
+                         + ("as with the strong characters we compared with. " if usual else "the strongest one for this build. ")
+                         + "If you have another one, choose it in Path of Building and export again.")
             chosen = False
     alone = {i: damage(i, g) for i, g in enumerate(groups) if g.role in ("main", "minion")}
     for i, dps in alone.items():

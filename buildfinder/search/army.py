@@ -9,10 +9,9 @@ from dataclasses import replace
 
 from ..model import Build, Group
 from .core import Search, State
-from .home import minions
+from .home import gems, minions
 
 MORE = (1, 2, 4, 8)      # so that sixteen spectres do not need sixteen rounds
-MOST_GEMS = 9            # places for skill gems a character has
 
 
 def offered(search: Search, build: Build) -> list[str]:
@@ -24,10 +23,6 @@ def offered(search: Search, build: Build) -> list[str]:
 
 def countable(group: Group) -> bool:
     return group.role in ("main", "minion") and not group.raw
-
-
-def room(build: Build) -> bool:
-    return sum(not g.granted for g in build.groups) < MOST_GEMS
 
 
 def _numbers(build: Build):
@@ -50,7 +45,7 @@ def optimise(search: Search, state: State) -> State:
     while True:
         build = state.build
         ideas = list(_numbers(build))
-        if room(build):
+        if gems(build) < search.home.places:
             ideas += [build.with_buffs((*build.buffs, new(search, name, count)))
                       for name in offered(search, build) for count in (1, 2, 4)]
         # Minions somebody added can go again, those of the player stay.

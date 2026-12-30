@@ -18,6 +18,7 @@ from .core import Locks
 
 WORTH = 0.01            # a change has to bring at least this much more score
 REFUND = 0.1            # one passive given back counts as this part of a change
+PLACES = 9              # for skill gems
 MENDING = 1e-6          # a build that breaks a rule is weaker than any that does not
 WIELD = re.compile(r"\bwield|\bin one hand\b", re.I)
 LOOSE = re.compile(r"without being connected", re.I)
@@ -60,6 +61,11 @@ def loose(build: Build) -> list:
     return [g for g in build.buffs if g.role == "buff" and not g.raw]
 
 
+def gems(build: Build) -> int:
+    """Skill gems in use, without what items and passives bring."""
+    return sum(not g.granted for g in build.groups)
+
+
 def minions(build: Build) -> dict[tuple, int]:
     """Which minions are in which group. Two gems can call the same ones: (skill, monster, first
     or second of them) -> number of the group."""
@@ -81,6 +87,7 @@ class Home:
         self.jewels = dict(build.jewels)
         self.choices = dict((*build.attributes, *build.options))
         self.buffs = {g.skill: g for g in loose(build)}
+        self.places = max(PLACES, gems(build))
         self.minions = {kind: build.groups[i] for kind, i in minions(build).items()}
         # A new gem is no better than those the player has levelled.
         self.gem_level = min(20, max((g.level for g in build.groups if g.exact), default=20))
@@ -114,7 +121,7 @@ class Home:
 
     def worth(self, build: Build, verdict: Verdict) -> float:
         """The score, less what the changes have to bring to be worth it."""
-        if verdict.score <= 0 and not self.mending:
+        if verdict.score <= 0 and not self.mending or gems(build) > self.places:
             return 0.0
         return self.hope(verdict) * (1 - WORTH) ** self.changes(build)
 
