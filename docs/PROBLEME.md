@@ -6,7 +6,8 @@
 - **„Beste“ heißt beste gefundene.** Die Suche probiert nicht alles. Im erfundenen Testspiel blieb einer von 32 Startwerten bei etwa der Hälfte der besten Wertung hängen. Im echten Spiel lagen drei Suchen mit verschiedenen Startwerten bei Boneshatter bis zu 16 % auseinander, bei Lightning Arrow bis zu 9 %. Für wichtige Skills lohnt es sich, mehrmals zu suchen (`--seed 1`, `--seed 2`).
 - **Die neuen Zahlen sind nicht direkt mit den alten Guides vergleichbar.** Die alten nutzten Ringe aus dem Genesis-Baum und Runeforged-Waffen, die hier nicht erlaubt sind.
 - **Überraschende Sieger muss man von Hand prüfen.** Die Suche findet auch die Fehler von Path of Building. Die Tabelle unten wächst deshalb weiter.
-- **Der Vergleich mit einem echten Spieler fehlt.** callyourname lässt sich noch nicht nachrechnen: Sein Schaden kommt aus dem Support Doedre's Undoing, solche Skills kann die Suche noch nicht wählen. Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
+- **Der Vergleich mit echten Spielern ist klein.** Bei sechs vergleichbaren Skills war unser Build nach Punkten dreimal besser und dreimal schlechter, am schwächsten bei Shattering Palm ([VALIDATION.md](VALIDATION.md)). callyourname lässt sich noch nicht nachrechnen: Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
+- **Sehr hohe Werte sind ungeprüft.** Flameblast (7,5 Mio. DPS) und Viper Strike (1,9 Mio.) kommen vor allem aus einem Ignite und aus Gift. Ein Rechenfehler wurde nicht gefunden, im Spiel hat es niemand probiert.
 - **Die Preise sind nur ein Anhaltspunkt.** Bei Uniques mit gewürfelten Eigenschaften gilt der Preis des billigsten. Seltene Items haben gar keinen Preis, deshalb gibt es für sie nur die Grenze bei den guten Affixen.
 - **poe.ninja bittet Programme um eine Kontaktadresse und um einen eigenen Zwischenspeicher.** Das Programm fragt höchstens einmal am Tag und nennt keinen Kontakt. Wer es an viele Leute weitergibt, sollte das ändern.
 
@@ -35,10 +36,10 @@
 | Lebensflasche | die Hälfte zahlt für Skills, die Leben kosten | Geschätzt, die andere Hälfte muss heilen |
 | Sprüche von Triggern | so oft, wie Path of Building es für einen Boss mit Stärke 20 rechnet | Gegen viele Gegner lösen sie öfter aus |
 | Mana | muss mit einer gewöhnlichen Manaflasche für etwa 30 Sekunden Dauerfeuer reichen | Alle bekommen dieselbe Flasche. Die Dauer ist geschätzt |
-| Skills von Items und Passives | zählen nur, wenn sie dauerhaft an sind | Sigil of Power eines Stabs zählt zum Beispiel nicht |
+| Skills von Items und Passives | zählen, wenn sie dauerhaft an sind. Für Sigil of Power und Demon Form gibt es eigene Regeln | Alle anderen, die man selbst wirken müsste, zählen nicht |
 | Flaschen und Charms in einem eingelesenen Build | bleiben im Build, ihre Wirkung zählt nicht | Path of Building zeigt mehr, wenn sie dort eingeschaltet sind |
 | Von Hand eingetippte Modifikatoren und Buffs von Mitspielern in einem eingelesenen Build | zählen nicht | Der Guide sagt es dazu |
-| Belohnungen der Kampagne | hat jeder Charakter, auch wenn sie im eingelesenen Build fehlen | Bei Builds aus der Suche zählen die 7 mit einer Auswahl noch gar nicht |
+| Belohnungen der Kampagne | hat jeder Charakter, auch wenn sie im eingelesenen Build fehlen | Bei neuen Builds wählt die Suche selbst, wo es eine Auswahl gibt |
 | Runic Ward als Kosten des Hauptskills (Scouring Flame, Runic Extraction) | nur so viele Einsätze, wie nachwächst. Was übrig bleibt, bekommt Powered by Verisium. Dieses Ward schützt niemanden | Der volle Vorrat am Anfang des Kampfes zählt nicht, das ist etwas zu streng |
 | Anzahl der Diener | so viele, wie Spirit bezahlt, Rudel laut Gem, beschworene nach Dauer und Zauberzeit | Die im Build eingetippte Zahl zählt nur bei Dienern, die einzeln Spirit kosten |
 | Befehle an Diener | einer pro Sekunde für alle zusammen, jeder erreicht einen Diener | Geschätzt |
@@ -47,7 +48,7 @@
 | Raging Spirits | zwei pro Sekunde, wenn der Build einen Feuerzauber hat, sonst keine | Geschätzt |
 | Tote Diener, Opfergaben, Buffs von Spectres | Diener sterben nie, Pain Offering und Buffs sind immer an | Zu großzügig, wenn Diener oft sterben |
 | Diener, deren Zahl niemand kennt | zählen 0: Zombies und Bone Constructs beim Boss (brauchen Leichen), Wardbound Minions, Azmerian Swarms, Corpse Beetles, Ancestral Spirits. Diener von Items und Passives nur beim Verbessern eines Builds | Zu streng, zum Beispiel bei Zombies aus Power Charges |
-| Mehrere Sorten Diener beim Verbessern eines Builds | alle zusammen. Pain Offering hilft jeder Sorte so viel wie der des Hauptskills | Auf wenige Prozent genau, halbiert die Rechenzeit |
+| Mehrere Sorten Diener | alle zusammen. Pain Offering hilft jeder Sorte so viel wie der des Hauptskills | Auf wenige Prozent genau, halbiert die Rechenzeit |
 | Spectres und Begleiter in einer Datei aus dem Spiel | Vaal Guard wie bei den zwei starken Charakteren, die wir angesehen haben. Bei Begleitern das stärkste Monster für den Build. Die Datei nennt keins | Steht im Guide. Wer ein anderes hat, wählt es in Path of Building und exportiert neu |
 | Anzahl der Diener in einer Datei aus dem Spiel | immer eins pro Sorte, so steht es in der Datei | Wer schon mehr hat, bekommt das Auffüllen trotzdem als Änderung angezeigt. Steht im Guide |
 | Mehr reserviertes Spirit, als der Charakter hat | alle Auren aus der Datei zählen, auch die im Spiel ausgeschalteten | Der Schaden vorher ist dann zu hoch. Keine Änderung verschlimmert es |
@@ -115,3 +116,6 @@
 | Zweiter Fluch, den das Spiel nicht erlaubt | Harte Regel, Wertung 0 |
 | Suche hing bei Klassen mit vielen Zweigen | Festes Budget an Messungen je Schritt |
 | Guter Skill oder gute Klasse flog zu früh raus | Schrittweise Halbierung statt fester Vorauswahl |
+| Skills, die Stufen aufladen, zählten mit einer Stufe (Flameblast mit 1 von 10) | Alle Stufen, dazu die Zeit nach dem Loslassen, Test dazu |
+| Dem Import-Code fehlten Rage, Withered, Ladungen und Infusions. Path of Building zeigte dann viel weniger als wir | Sie stehen als Einstellungen im Code, Test dazu |
+| Ein Gem, für den Attribute fehlten, flog sofort raus. Ein Build endete mit einem einzigen Gem und 213 freiem Spirit | Attribute werden umgestellt, bevor der Gem bewertet wird, Test dazu |

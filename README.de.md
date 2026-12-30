@@ -2,11 +2,11 @@
 
 [English version](README.md)
 
-Du wählst einen Skill, der Build Finder sucht dafür die stärkste Klasse, Supports, Passives und Ausrüstung. Den fertigen Build siehst du direkt auf der Seite wie in Path of Building 2, mit Passivbaum, Items, Skills und allen Werten.
+Du wählst einen Skill und eine Klasse, der Build Finder sucht dafür die stärksten Supports, Auren, Passives und Items. Den fertigen Build siehst du direkt auf der Seite wie in Path of Building 2, mit Passivbaum, Items, Skills und allen Werten.
 
 Das ist die Neufassung vom 28.12.2026. Vom alten Programm wurde kein Code übernommen, nur das Wissen darüber, was schiefgegangen ist.
 
-**Stand:** Er sucht 197 Skills mit allen 27 Klassen: Zauber, Angriffe, Totems und Diener. Zauber können auch durch Gems wie Cast on Critical ausgelöst werden. Er kann auch einen vorhandenen Build verbessern, auch einen mit Dienern. Welche Mechaniken er kennt und was noch fehlt, steht in `docs/MECHANICS.md`. Was du über die Zahlen wissen solltest, steht in `docs/PROBLEME.md`.
+**Stand:** Er sucht 244 Skills mit allen 27 Klassen: Zauber, Angriffe, Totems und Diener. Zauber können auch durch Gems wie Cast on Critical ausgelöst werden. Er kann auch einen vorhandenen Build verbessern, auch einen mit Dienern. Welche Mechaniken er kennt und was noch fehlt, steht in `docs/MECHANICS.md`. Was du über die Zahlen wissen solltest, steht in `docs/PROBLEME.md`.
 
 ## Einrichten
 
@@ -104,7 +104,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 
 ## So sucht er
 
-1. Jede Klasse wird mit jedem Startplan kurz probiert.
+1. Die gewählte Klasse wird mit jedem Startplan kurz probiert. Hast du mehrere gewählt, gilt das für jede.
 2. Die bessere Hälfte bekommt doppelt so viel Rechenzeit, immer wieder, bis wenige übrig sind.
 3. Bei den Finalisten wird ein Teil herausgerissen oder etwas erzwungen (Unique, Keystone, Buff, andere Waffe) und der Rest darum herum neu angepasst. Am Anfang darf er von einem etwas schwächeren Build aus weitersuchen, der beste bleibt immer gespeichert.
 

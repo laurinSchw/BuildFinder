@@ -2,11 +2,11 @@
 
 [Deutsche Version](README.de.md)
 
-Pick a skill, and the Build Finder searches for the strongest class, support gems, passive tree and gear for it. The finished build opens in your browser the way Path of Building 2 shows it, with the tree, items, skills and all values. You can save it or copy it into Path of Building with an import code.
+Pick a skill and a class, and the Build Finder searches for the strongest support gems, auras, passive tree and gear for them. The finished build opens in your browser the way Path of Building 2 shows it, with the tree, items, skills and all values. You can save it or copy it into Path of Building with an import code.
 
 ![The page with a finished build: search on the left, values and passive tree on the right](docs/screenshot.png)
 
-It searches 197 skills across all 27 ascendancies: spells, attacks, totems and minions. Spells can also be triggered by gems like Cast on Critical. It can also [improve a build you already have](#improve-your-own-build), including minion builds.
+It searches 244 skills with all 27 ascendancies: spells, attacks, totems and minions. Spells can also be triggered by gems like Cast on Critical. It can also [improve a build you already have](#improve-your-own-build), including minion builds.
 
 **Please keep in mind:** no build has been tested in the game. All numbers come from Path of Building 2, minus deductions for things a player cannot keep up. "Best" means the best one the search found, not the best one possible.
 
@@ -72,7 +72,7 @@ The page only works on your own PC, nobody else on the network can open it.
 
 Every search also gets its own folder in `guides`, with the whole guide as `guide.md`.
 
-You can look at finished guides for four skills in [docs/guides](docs/guides).
+You can look at finished guides for eight skills in [docs/guides](docs/guides). How they compare with real characters is in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Improve your own build
 
@@ -97,7 +97,6 @@ The numbers differ from those in your own Path of Building, because the Build Fi
 | How thorough | Quick, Normal or Deep. Deeper takes longer and usually finds more |
 | Enemy | Pinnacle boss, Uber boss or normal monsters |
 | Uniques you do not want | Names, separated by commas |
-| Classes | Only the ticked ones are searched |
 
 ## If something does not work
 
@@ -171,7 +170,7 @@ py -3 -m buildfinder measure build.txt
 
 ## How it searches
 
-1. Every class is tried briefly with every starting plan.
+1. The class you chose is tried briefly with every starting plan. If you chose several, each of them is.
 2. The better half gets twice the time, again and again, until only a few are left.
 3. For these, it tears out a part or forces something in (a unique, a keystone, a buff, another weapon) and fits the rest around it again. The best build so far is always kept.
 
