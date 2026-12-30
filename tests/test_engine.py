@@ -400,7 +400,8 @@ class OldBuilds(Engine):
                 new = self.engine.measure_xml(xml, self.goal, same_hit.get(stem, "Comet"))
                 self.assertAlmostEqual(new.ehp, old["TotalEHP"], delta=1)
                 hit = new.extra["hopefulHit"]
-                rage = 1 + (new.extra.get("rage") or 0) / 100       # the old program did not count it
+                rage = 1 + (new.extra.get("rage") or 0) / 100       # the old program did not count it, and no shock
+                rage *= 1 + (new.extra.get("states") or {}).get("enemy ShockVal", 0) / 100
                 self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), rage * hit + 1)
                 if stem in same_hit:
                     self.assertAlmostEqual(hit / old["TotalDPS"], 1, places=4)
@@ -416,7 +417,7 @@ class OldBuilds(Engine):
             code.write_text(pobcode.encode(xml), encoding="utf-8")
             done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
                                   capture_output=True, text=True)
-            self.assertIn("Lightning Arrow: 496k DPS, 13.8k EHP", done.stdout, done.stderr)
+            self.assertIn("Lightning Arrow: 484k DPS, 13.8k EHP", done.stdout, done.stderr)
             code.write_text("nonsense", encoding="utf-8")
             done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
                                   capture_output=True, text=True)

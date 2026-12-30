@@ -141,4 +141,32 @@ Kitava, Oracle (next Lich, Knight). For each it takes the first character
 of level 96, in the order of the website, whose strongest skill is one that the Build Finder offers and that has not been used in this test
 or for the rules, out of the first five at most.
 
-The searches (results 3 and 4) run with these corrected rules too, for the first 15 skills. The characters are measured again for that.
+### Result of the second round
+
+| Skill | Class | File | Without rules | Ours | Ours / file | HP file | HP ours |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Thrashing Vines | Oracle | 237k | 206k | 172k | 0.72 | 13.2k | 12.9k |
+| Infernal Step | Smith of Kitava | 171k | 43k | 36k | **0.21** | 30.3k | 30.3k |
+| Explosive Concoction | Pathfinder | 280k | 155k | 51k | **0.18** | 41.2k | 28.0k |
+| Lightning Spear | Amazon | 985k | 274k | 135k | **0.14** | 37.0k | 33.4k |
+| Snap | Disciple of Varashta | 3.27M | 3.00M | 245k | **0.07** | 9.5k | 9.5k |
+
+**Not passed.** One more character with two curses was called impossible, and four of five differ by more than a factor of two. For three of
+them there are reasons that we stand by:
+
+- **Snap** takes away the freeze, shock or ignite that it needs, so somebody has to cause a new one every time. We count one use in 4 seconds.
+- **Explosive Concoction** takes five charges of the mana flask for every throw. We count what a full flask and its regeneration give in 30 seconds.
+- **Lightning Spear**: poe.ninja counts three Frenzy Charges all the time, although the skill spends them, and an Open Weakness
+  all the time. It also lets Barrage repeat every attack, not only the next one.
+
+Infernal Step was our mistake: its Sacrificial Flames did not count. The other four show a mistake that all had: what a character
+surely causes with its own hits did not count at all, like burning, chilled and shocked enemies or a recent critical hit.
+
+After correcting both: Thrashing Vines 265k (1.12), Infernal Step 108k (0.63), Lightning Spear 183k (0.19), Explosive Concoction 60k (0.22),
+Snap 275k (0.08). Of the first 15 only Rain of Arrows and Blade of Night are still off by more than a factor of two, both for the reasons above.
+
+## Third round
+
+The same again with the next five classes: Lich, Knight, Invoker, Assassin, Infiltrator (after them Shaman, Chronomancer). Passed if all five are possible,
+apart from curses above the limit, and at most one differs by more than a factor of two without a good reason. Whatever comes out, the searches
+(results 3 and 4) start with these rules, for the first 15 skills. The characters are measured again for that.
