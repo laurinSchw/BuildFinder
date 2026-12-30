@@ -1053,7 +1053,8 @@ end
 -- Four of them make one walk of 2 seconds, less with more reach. Somebody in close combat stands on them anyway.
 local REMNANTS = { ManaRemnantsPlayer = { kind = "mana", every = 2, crits = true }, LifeRemnantsPlayer = { kind = "life", every = 3 } }
 local REMNANT_SUPPORTS = {		-- more effect, more of them, more reach
-	["Remnant Potency"] = { 0.25, 0, 0 }, ["Remnant Resonance"] = { 0.40, 0, 0 },
+	["Remnant Potency"] = { 0.25, 0, 0 }, ["Remnant Resonance"] = { 0.40, 0, 0 }, ["Remnant Potency III"] = { 0.40, 0, 0 },
+	["Magnetic Remnants"] = { 0, 0, 0.35 }, ["Selfless Remnants"] = { -9, 0, 0 },		-- that one gives everything to others
 	["Abundant Remnants I"] = { 0, 0.25, 0 }, ["Abundant Remnants II"] = { 0, 0.35, 0 },
 	["Harmonic Remnants I"] = { 0, 0, 0.40 }, ["Harmonic Remnants II"] = { 0, 0, 0.60 },
 }

@@ -107,11 +107,11 @@ Without those entries its numbers would be lower by up to 82 % (Glacial Lance), 
 
 | Skill | Ours before | Ours after | After / file |
 | --- | ---: | ---: | ---: |
-| Shattering Palm | 69k | 366k | 0.90 |
+| Shattering Palm | 69k | 391k | 0.97 |
 | Flameblast | 80k | 249k | 0.82 |
 | Incendiary Shot | 39k | 51k | 0.82 |
 | Tornado | 101k | 185k | 0.73 |
-| Charged Slash | 14k | 85k | 0.45 |
+| Charged Slash | 14k | 98k | 0.52 |
 | Ice Nova | 11k | 74k | 0.37 |
 
 - **Average only:** an ordinary attack, or a skill that is held and released, now has the speed that Path of Building knows.
@@ -122,8 +122,8 @@ Without those entries its numbers would be lower by up to 82 % (Glacial Lance), 
 - **Exposure** from the supports for it counts as long as the main skill ignites, freezes or shocks.
 - **Two curses with a limit of one** stay forbidden for builds that we make, there is no reason to do that.
 
-Charged Slash stays lower because the banner of that character cannot stand all the time, and the enemy has exposure only on
-poe.ninja. Ice Nova stays lower because Mana Tempest eats more mana than the character makes, and curses, Frost Bomb and the way
+Charged Slash stays lower because its exposure comes from other skills, which do not count yet, and because poe.ninja assumes that
+the character moves all the time. Ice Nova stays lower because Mana Tempest eats more mana than the character makes, and curses, Frost Bomb and the way
 to the remnants take 42 % of the time.
 
 These 15 characters are no proof for the corrected rules, because the corrections were made for them. That needs new ones.
