@@ -297,14 +297,14 @@ class GameData:
         """What can be used beside the main skill, with this kind of weapon if one is given."""
         banner = any(n in BANNERS for n in taken)
         return sorted(n for n, s in self.skills.items()
-                      if (s.buff or s.beside) and s.level_req <= level and n not in taken and not s.granted_by
+                      if (s.buff or s.beside) and s.level_req <= level and n not in taken and not (s.granted_by or s.granted_at)
                       and not (banner and n in BANNERS)
                       and (not weapon or not s.weapons or weapon in s.weapons))
 
     def sources(self, build: Build) -> list[str]:
         """Skills a player can use to trigger the main skill of the build, or to pay for its totems."""
         main, totem = self.skills[build.main.skill].weapons, build.main.trigger in NEED_CHARGES
-        return sorted(n for n, s in self.skills.items() if (s.charges or totem and s.fuels) and not s.granted_by and n != build.main.skill
+        return sorted(n for n, s in self.skills.items() if (s.charges or totem and s.fuels) and not (s.granted_by or s.granted_at) and n != build.main.skill
                       and s.level_req <= build.level and (not main or not s.weapons or main & s.weapons))
 
     # -- items ----------------------------------------------------------------

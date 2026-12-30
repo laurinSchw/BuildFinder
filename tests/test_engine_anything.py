@@ -63,6 +63,7 @@ class Anything(unittest.TestCase):
         for number in (verdict.dps, verdict.ehp, verdict.score, facts.mana_cost, facts.life_cost, facts.busy):
             self.assertTrue(math.isfinite(number) and number >= 0, name)
         self.assertLessEqual(facts.busy, 1, name)
+        self.assertGreater(max(facts.max_hits), 0, f"{name}: the largest hits got lost, so the defence counts as nothing")
 
     def test_supports_everywhere(self):
         """Those that Path of Building does not calculate have rules of their own, each of them is tried."""

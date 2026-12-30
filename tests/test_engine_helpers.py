@@ -319,6 +319,14 @@ class States(Helpers):
         self.assertTrue(0.4 < dict(plated.helpers)["Scavenged Plating"] < 0.7)
         self.assertEqual(dict(self.measure(self.user("Boneshatter", "Scavenged Plating")).helpers)["Scavenged Plating"], 0)
 
+    def test_what_helps_for_a_moment_helps_no_longer_against_broken_armour(self):
+        breaker = self.user("Boneshatter", "Armour Breaker")
+        alone = sum(s.dps for s in self.measure(breaker).sources)
+        for mark in ("Sniper's Mark", "Voltaic Mark"):
+            facts = self.measure(self.user("Boneshatter", "Armour Breaker", mark))
+            self.assertEqual(dict(facts.helpers).get(mark, 0), 0)
+            self.assertAlmostEqual(sum(s.dps for s in facts.sources) / alone, 1, 3, mark)
+
     def test_a_sigil_wants_mana_to_be_spent(self):
         staff = next(b for b in self.data.bases.values() if "Sigil of Power" in b.implicit)
         facts = self.measure(self.user("Comet").with_item("Weapon 1", Item(staff.name)))
