@@ -254,5 +254,101 @@ class Infusions(Helpers):
         self.assertEqual(makes, {"fire"})
 
 
+class States(Helpers):
+    """Buffs that Path of Building only counts when somebody types in how far they have grown."""
+
+    def damage(self, build):
+        return sum(s.dps for s in self.measure(build).sources)
+
+    def taking(self, build, *names):
+        return build.with_nodes({n.id for n in self.data.tree.nodes.values() if n.name in names})
+
+    def test_rage_comes_with_melee_hits(self):
+        plain, rage = self.user("Boneshatter"), self.user("Boneshatter", supports=["Rage I"])
+        self.assertIsNone(self.measure(plain).extra.get("rage"))
+        self.assertEqual(self.measure(rage).extra["rage"], 30)
+        self.assertGreater(self.damage(rage), 1.25 * self.damage(plain))
+        node = self.taking(plain, "Bestial Rage")
+        self.assertEqual(self.measure(node).extra["rage"], 30)
+
+    def test_arrows_bring_no_rage(self):
+        bow = self.taking(self.user("Lightning Arrow", ascendancy="Deadeye"), "Bestial Rage")
+        self.assertFalse(self.measure(bow).extra.get("rage"))
+        self.assertEqual(self.measure(self.user("Lightning Arrow", "Eternal Rage", ascendancy="Deadeye")).extra["rage"], 30)
+
+    def test_berserk_costs_life(self):
+        calm, mad = (self.measure(self.user("Boneshatter", *more, supports=["Rage I"])) for more in ((), ("Berserk",)))
+        self.assertGreater(sum(s.dps for s in mad.sources), 1.1 * sum(s.dps for s in calm.sources))
+        self.assertGreater(mad.life_cost, calm.life_cost + 0.02 * mad.life)
+
+    def test_a_banner_needs_glory_from_attacks(self):
+        share = lambda skill, **more: dict(self.measure(self.user(skill, "War Banner", **more)).helpers)["War Banner"]
+        self.assertEqual(share("Comet"), 0)
+        self.assertEqual(share("Lightning Arrow", ascendancy="Deadeye"), 1)
+        slow = share("Boneshatter")
+        self.assertTrue(0.3 < slow < 1, slow)
+        with_more = self.taking(self.user("Boneshatter", "War Banner"), "Banner Glory Gained")
+        self.assertGreater(dict(self.measure(with_more).helpers)["War Banner"], slow)
+
+    def test_a_banner_costs_all_its_spirit(self):
+        facts = self.measure(self.user("Boneshatter", "War Banner"))
+        self.assertGreater(facts.spirit_used, 26)
+        self.assertGreater(facts.busy, 0)
+
+    def test_only_one_banner_stands(self):
+        build = self.user("Boneshatter", "War Banner", "Defiance Banner")
+        self.assertIn("only one banner can stand", check(self.data, build))
+        self.assertFalse([p for p in check(self.data, self.user("Boneshatter", "War Banner")) if "banner" in p])
+        search = Search(self.data, Evaluator([self.engine], self.goal))
+        self.assertNotIn("Defiance Banner", buffs.offered(search, self.user("Boneshatter", "War Banner")))
+
+    def test_trinity_grows_with_every_strong_element(self):
+        one = self.user("Comet", "Trinity")
+        self.assertEqual(self.measure(one).extra["states"]["Multiplier:ResonanceCount"], 100)
+        physical = self.user("Boneshatter", "Trinity")
+        self.assertEqual(self.measure(physical).extra["states"]["Multiplier:ResonanceCount"], 0)
+
+    def test_broken_armour_comes_and_goes(self):
+        plain, broken = (self.measure(self.user("Boneshatter", *more)) for more in ((), ("Armour Breaker",)))
+        self.assertGreater(sum(s.dps for s in broken.sources), sum(s.dps for s in plain.sources))
+        self.assertTrue(0.7 < broken.extra["broken"] < 1)
+        self.assertGreater(broken.busy, 0.05)
+        plated = self.measure(self.user("Boneshatter", "Armour Breaker", "Scavenged Plating"))
+        self.assertTrue(0.4 < dict(plated.helpers)["Scavenged Plating"] < 0.7)
+        self.assertEqual(dict(self.measure(self.user("Boneshatter", "Scavenged Plating")).helpers)["Scavenged Plating"], 0)
+
+    def test_a_sigil_wants_mana_to_be_spent(self):
+        staff = next(b for b in self.data.bases.values() if "Sigil of Power" in b.implicit)
+        facts = self.measure(self.user("Comet").with_item("Weapon 1", Item(staff.name)))
+        self.assertTrue(0.1 < dict(facts.helpers)["Sigil of Power"] < 0.9)
+        self.assertGreater(facts.busy, 0)
+
+    def test_a_breach_has_two_purple_flames(self):
+        monk = self.user("Ice Strike", ascendancy="Acolyte of Chayula")
+        self.assertGreater(self.damage(self.taking(monk, "Waking Dream")), 1.1 * self.damage(monk))
+
+    def test_demon_form_only_if_it_is_worth_half_of_the_life(self):
+        witch = self.user("Comet", ascendancy="Infernalist")
+        weak = self.measure(self.taking(witch, "Demonic Possession"))
+        self.assertEqual((dict(weak.helpers)["Demon Form"], round(weak.ehp)), (0, round(self.measure(witch).ehp)))
+        # with a lot of energy shield the life does not matter much
+        for slot in ("Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2"):
+            bases = [b for b in self.data.bases.values() if b.slot == slot.split(" 1")[0].split(" 2")[0] and b.craftable
+                     and b.level_req <= 90 and ("int_armour" in b.tags or slot[0] in "AR")]
+            base = max(bases, key=lambda b: b.level_req)
+            shield = [m for m in self.data.rollable(base.name, 90).values() if "Energy Shield" in "".join(m.lines)]
+            witch = witch.with_item(slot, Item(base.name, affixes=tuple(self.data.affix(m) for m in shield[:3])))
+        strong = self.measure(self.taking(witch, "Demonic Possession"))
+        self.assertTrue(0 < dict(strong.helpers)["Demon Form"] < 1)
+        self.assertLess(strong.ehp, self.measure(witch).ehp)
+        self.assertGreater(sum(s.dps for s in strong.sources), 1.05 * self.damage(witch))
+
+    def test_chaos_inoculation_and_attacks_have_no_demon_form(self):
+        keystone = self.taking(self.user("Comet", ascendancy="Infernalist"), "Demonic Possession", "Chaos Inoculation")
+        self.assertEqual(dict(self.measure(keystone).helpers)["Demon Form"], 0)
+        attack = self.taking(self.user("Boneshatter", ascendancy="Infernalist"), "Demonic Possession")
+        self.assertEqual(dict(self.measure(attack).helpers)["Demon Form"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

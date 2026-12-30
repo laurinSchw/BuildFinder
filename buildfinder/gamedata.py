@@ -28,6 +28,7 @@ BY_THE_WAY = frozenset({"Sceptre", "Wand"})      # held beside another weapon al
 GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
 NEED_A_SOURCE = ("Cast on", "Elemental Invocation", "Spell Totem", "Ancestral Warrior Totem")     # gems that do something when another skill does something
 NEED_CHARGES = ("Spell Totem", "Ancestral Warrior Totem")       # for these the other skill makes charges
+BANNERS = ("War Banner", "Defiance Banner", "Dread Banner")     # only one can stand at a time
 MAKE_CHARGES = ("Perfected Endurance", "Enduring Impact II", "Enduring Impact I")      # supports the other skill starts with
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
@@ -271,8 +272,10 @@ class GameData:
 
     def buffs(self, level: int, taken=(), weapon: str = "") -> list[str]:
         """What can be used beside the main skill, with this kind of weapon if one is given."""
+        banner = any(n in BANNERS for n in taken)
         return sorted(n for n, s in self.skills.items()
                       if (s.buff or s.beside) and s.level_req <= level and n not in taken and not s.granted_by
+                      and not (banner and n in BANNERS)
                       and (not weapon or not s.weapons or weapon in s.weapons))
 
     def sources(self, build: Build) -> list[str]:

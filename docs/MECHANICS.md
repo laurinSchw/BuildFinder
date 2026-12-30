@@ -38,6 +38,16 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Supports for charges | Enduring Impact, Perfected Endurance, Charge Profusion and Perpetual Charge |
 | Siphoning Strike beside a quarterstaff skill | A Power Charge every 4 seconds, if the main skill shocks the enemy |
 | Charged Staff | Takes all Power Charges and works as long as they last |
+| Rage | Comes with melee hits from passives, items and supports, or regenerates. 10 are lost per second, but only 2 seconds after the last hit |
+| Berserk | Stronger Rage, and the life it costs has to come back |
+| War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss. Only one at a time |
+| Trinity | 100 points for every element that is the strongest one in at least 3 of 16 hits |
+| Wind Dancer | Two of three stages, because hits take them away |
+| Broken armour | From skills with a fixed number like Armour Breaker, 15 seconds each time. Armour Breaker also works beside another mace skill |
+| Scavenged Plating, Jagged Edge | As often as armour breaks and impales are pulled out |
+| Sigil of Power from a staff | Stages for the mana that is spent in it |
+| Demon Form | Until half of the life is burnt, then 16 seconds without. Only if that is worth it |
+| Into the Breach | Two purple flames on average |
 | Mana Tempest | With all the mana it eats, and a new one every 5 seconds |
 | Curses by hand | They cost time and mana, again each time they run out |
 | Blasphemy | One curse as an aura, for Spirit instead of time |
@@ -47,7 +57,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 | Order | Mechanic | Why it matters |
 |---|---|---|
-| 1 | Skills that a class brings along, like Demon Form or Unbound Avatar, and banners that have to be placed | Every class has some |
+| 1 | The other skills that a class brings along, like Unbound Avatar or Temper Weapon | Path of Building calculates few of them |
+| 1 | Frenzied Riposte with Greentusk | That is how most players of Eviscerate get their charges |
 | 2 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
 | 3 | Skills from items and supports as main skill | For example Doedre's Undoing |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |

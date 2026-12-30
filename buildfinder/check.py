@@ -141,6 +141,8 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
     sources = [g.skill for g in build.groups if g.role == "source"]
     if sum(g.trigger == "Blasphemy" for g in build.groups) > 1:
         yield "two Blasphemy gems"
+    if sum(g.skill.endswith(" Banner") and g not in theirs for g in build.groups) > 1:
+        yield "only one banner can stand"
     totem = build.main.trigger in ("Spell Totem", "Ancestral Warrior Totem")
     if len(sources) != (totem or build.main.trigger.startswith(("Cast on", "Elemental Invocation"))) \
             or any(not (data.skills[s].charges or totem and data.skills[s].fuels) for s in sources):
