@@ -28,7 +28,7 @@ CAMPAIGN = (7855, 9654, 14354, 17386, 22820, 30762, 34570, 46213, 48343, 49123, 
 DRAWBACK = re.compile(
     r"lose_%|sacrifice_%|_requires_X_glory|required_number|cannot_be_used|unusable|disabled_ms|aiming_delay"
     r"|only_damage|only_detonate|cannot_manually|consumes_X_rage|_per_5_rage_on|endurance_charges_on_use"
-    r"|consume_X_|when_cast_interval|spectral_arrows_damage|randomise_lower|explosion_delay|delay_ms")
+    r"|consume_X_|when_cast_interval|spectral_arrows_damage|randomise_lower|explosion_delay|delay_ms|gain_es_cost")
 # For these there is a rule in bridge.lua, or the drawback does not matter: life or Rage that every use
 # costs, an enemy that regenerates less, arrows that fly slower.
 KNOWN_PRICE = {"Rageforged I", "Rageforged II", "Extraction", "Medved's Felling", "Sacrificial Offering",

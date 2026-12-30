@@ -224,7 +224,36 @@ class Infusions(Helpers):
         self.assertLess(self.measure(self.warded("Comet", "Powered by Verisium")).ehp,
                         0.95 * self.measure(self.warded("Comet")).ehp)
 
-    def test_it_helps_every_infused_spell(self):
+    def supported(self, build, *supports):
+        return replace(build, groups=(replace(build.main, supports=supports), *build.groups[1:]))
+
+    def test_supports_that_cost_runic_ward(self):
+        for support in ("Scouring Flame", "Runic Extraction"):
+            with self.subTest(support=support):
+                plain, costly = self.warded("Comet"), self.supported(self.warded("Comet"), support)
+                facts = self.measure(costly)
+                self.assertEqual(self.measure(plain).ward_cost, 0)
+                self.assertGreater(facts.ward_cost, 0)
+                self.assertLess(facts.ehp, 0.95 * self.measure(plain).ehp, "ward that is spent protects nobody")
+
+    def test_nobody_casts_without_the_ward_for_it(self):
+        bare = self.judge(self.supported(self.user("Comet"), "Scouring Flame"))
+        self.assertEqual(bare.facts.ward_gain, 0)
+        self.assertLess(bare.dps, 0.02 * bare.raw_dps)
+        warded = self.judge(self.supported(self.warded("Comet"), "Scouring Flame"))
+        self.assertLess(warded.facts.ward_gain, warded.facts.ward_cost)
+        paid = [c for c in warded.corrections if c.rule == "sustain"]
+        self.assertAlmostEqual(paid[0].factor, warded.facts.ward_gain / warded.facts.ward_cost, 3)
+        self.assertGreater(warded.dps, bare.dps)
+
+    def test_a_cost_that_nobody_counts_is_not_offered(self):
+        self.assertIn("Scouring Flame", self.data.supports)
+        self.assertNotIn("Derange", self.data.supports)
+
+    def test_the_same_ward_is_not_spent_twice(self):
+        both = self.measure(self.supported(self.warded("Comet", "Powered by Verisium"), "Scouring Flame"))
+        self.assertEqual((both.infused, both.extra["beside"]), (0, []))
+
         for skill in ("Comet", "Spark", "Ice Nova", "Ball Lightning", "Arc", "Frost Darts", "Ember Fusillade", "Firestorm"):
             with self.subTest(skill=skill):
                 plain, infused = (self.judge(self.warded(skill, *more)) for more in ((), ("Powered by Verisium",)))

@@ -88,6 +88,8 @@ class Facts:
     flask_life: float = 0.0                # the same for a life flask
     life_cost: float = 0.0
     life_gain: float = 0.0
+    ward_cost: float = 0.0                 # Runic Ward for the main skill itself
+    ward_gain: float = 0.0
     spirit: float = 0.0
     spirit_used: float = 0.0
     curses: int = 0
@@ -221,7 +223,8 @@ def sustain(facts: Facts) -> tuple[float, str]:
     share, why = 1.0, ""
     for name, cost, gain in (("mana", facts.mana_cost, facts.mana_gain + FLASK_BOOST * facts.flask_mana),
                              ("life", facts.life_cost,
-                              facts.life_gain + LIFE_FLASK_FOR_SKILLS * FLASK_BOOST * facts.flask_life)):
+                              facts.life_gain + LIFE_FLASK_FOR_SKILLS * FLASK_BOOST * facts.flask_life),
+                             ("Runic Ward", facts.ward_cost, facts.ward_gain)):
         if cost > 0 and gain < cost:
             part = max(MIN_SUSTAIN / 10, gain / cost)
             if part < share:

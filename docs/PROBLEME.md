@@ -39,6 +39,7 @@
 | Flaschen und Charms in einem eingelesenen Build | bleiben im Build, ihre Wirkung zählt nicht | Path of Building zeigt mehr, wenn sie dort eingeschaltet sind |
 | Von Hand eingetippte Modifikatoren und Buffs von Mitspielern in einem eingelesenen Build | zählen nicht | Der Guide sagt es dazu |
 | Belohnungen der Kampagne | hat jeder Charakter, auch wenn sie im eingelesenen Build fehlen | Bei Builds aus der Suche zählen die 7 mit einer Auswahl noch gar nicht |
+| Runic Ward als Kosten des Hauptskills (Scouring Flame, Runic Extraction) | nur so viele Einsätze, wie nachwächst. Was übrig bleibt, bekommt Powered by Verisium. Dieses Ward schützt niemanden | Der volle Vorrat am Anfang des Kampfes zählt nicht, das ist etwas zu streng |
 | Anzahl der Diener | so viele, wie Spirit bezahlt, Rudel laut Gem, beschworene nach Dauer und Zauberzeit | Die im Build eingetippte Zahl zählt nur bei Dienern, die einzeln Spirit kosten |
 | Befehle an Diener | einer pro Sekunde für alle zusammen, jeder erreicht einen Diener | Geschätzt |
 | Fähigkeit eines Spectres oder Begleiters | es zählt nur die im Build gewählte. Ist sie nicht seine erste und ohne bekannte Abklingzeit, höchstens alle 4 Sekunden | Was er wirklich benutzt, entscheidet das Spiel. Die 4 Sekunden sind geschätzt |

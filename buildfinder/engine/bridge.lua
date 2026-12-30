@@ -38,6 +38,9 @@ for _, pact in ipairs({ "SupportMinionPactPlayer", "SupportMinionPactPlayerTwo" 
 	d.skills[pact].statSets[1].statMap["support_minion_pact_damage_+%_final"] = {}
 end
 
+-- Derange makes a skill cost Energy Shield, too. Nothing here asks whether that comes back, so it is not offered.
+d.skillStatMap["base_skill_gain_es_cost_%_of_mana_cost"] = nil
+
 -- JSON -----------------------------------------------------------------------
 local escapes = { ['"'] = '\\"', ['\\'] = '\\\\', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
 local function json(value, out)
@@ -1230,6 +1233,9 @@ local function facts(env)
 	end
 	local placed = 0		-- share of the time that a banner stands
 	local freezes, electrocutes = eventRate(o, "Freeze", hitsPerSecond(o)), eventRate(o, "Electrocute", hitsPerSecond(o))
+	-- Runic Ward for the skill itself, for example with Scouring Flame. Only what is left makes infusions.
+	local wardCost = (n("WardPerSecondCost") + n("WardPercentPerSecondCost") / 100 * n("Ward")) / (data.averageBurstHits or 1)
+	local wardGain = n("Ward") >= n("WardCost") and n("WardRegenRecovery") or 0
 	local beside, busy, besideMana = list(), o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0, 0
 	for _, other in ipairs(env.player.activeSkillList) do
 		local effect = other.activeEffect.grantedEffect
@@ -1277,9 +1283,10 @@ local function facts(env)
 			-- four infusions of any kind, as often as the Runic Ward pays for them
 			local level = effect.levels[other.activeEffect.level] or {}
 			local cost = (level.cost and level.cost.Ward or 0) / calcLib.mod(other.skillModList, other.skillCfg, "WardCostEfficiency", "CostEfficiency")
-			if n("Ward") >= cost and n("WardRegenRecovery") > 0 then
+			local left = wardGain - wardCost
+			if n("Ward") >= cost and left > 0 then
 				local cast = effect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
-				local every = m_max((level.cooldown or 7) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery"), cost / n("WardRegenRecovery"), cast)
+				local every = m_max((level.cooldown or 7) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery"), cost / left, cast)
 				local set = effect.statSets[1].levels[other.activeEffect.level]
 				busy = busy + cast / every
 				t_insert(beside, { name = effect.name, makes = "any", every = every / (set and set[1] or 4) })
@@ -1355,6 +1362,7 @@ local function facts(env)
 		manaCost = manaCost * (1 - busy) + besideMana,
 		besideMana = besideMana,
 		manaGain = manaGain,
+		wardCost = wardCost * (1 - busy), wardGain = wardGain,
 		flaskMana = flaskRate("mana", build.characterLevel),
 		-- who loses more life than comes back has to pay for that too, for example with Berserk
 		-- What Demon Form burns is not in here, see demonForm.
@@ -1407,6 +1415,12 @@ local forgedShare			-- how many uses find enough Rage for Rageforged, nil: all o
 local states = {}			-- what PoB wants to be told: modifier -> how much, or true. See statesOf
 local damageOnly = false	-- leave out effective HP and the largest hits, that is almost half of the work. The caller has it from another run
 local RECENTLY = 4			-- seconds
+local function costsWard(skill)		-- does every use of it take Runic Ward?
+	local level = skill.activeEffect.grantedEffect.levels[skill.activeEffect.level]
+	local cost = level and level.cost or {}
+	return (cost.Ward or cost.WardPercent) and true
+		or next(cost) and skill.skillModList:Sum("BASE", skill.skillCfg, "WardCost", "WardCostBase", "WardCostAsPercentOfManaCost", "WardCostAsPercentOfLifeCost") > 0
+end
 local function calculate(conditions, onlyDamage)
 	wipeGlobalCache()
 	build.outputRevision = (build.outputRevision or 0) + 1
@@ -1426,12 +1440,14 @@ local function calculate(conditions, onlyDamage)
 		env.enemyDB:NewMod("Armour", "OVERRIDE", 0, "ArmourBreak", { type = "GlobalEffect", effectType = "Debuff", effectName = "ArmourBreak" })
 	end
 	if infusedFlag then env.modDB:NewMod(infusedFlag, "FLAG", true, "Finder") end
-	for _, group in ipairs(build.skillsTab.socketGroupList) do		-- what is always spent does not protect anybody
+	local wardSpent = costsWard(env.player.mainSkill)		-- what is always spent does not protect anybody
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
 		local gem = group.enabled and leader(group)
-		if gem and gem.name == "Powered by Verisium" then
-			env.modDB:NewMod("WardBypass", "BASE", 100, "Finder")
-			env.modDB:NewMod("Condition:MissingRunicWard", "FLAG", true, "Finder")
-		end
+		wardSpent = wardSpent or gem and gem.name == "Powered by Verisium"
+	end
+	if wardSpent then
+		env.modDB:NewMod("WardBypass", "BASE", 100, "Finder")
+		env.modDB:NewMod("Condition:MissingRunicWard", "FLAG", true, "Finder")
 	end
 	if staff then		-- it took all charges, so nobody has them any more, but they are in the staff
 		env.modDB:NewMod("Condition:UsePowerCharges", "FLAG", true, "Finder")
@@ -2169,7 +2185,7 @@ local function realFacts()
 		brokenArmour, damageOnly = true, true
 		result = mix(realFacts(), whole, share)
 		brokenArmour, damageOnly = false, before
-		for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes", "charges", "chargeRates", "beside", "busy", "manaCost", "speed", "problems" }) do result[key] = whole[key] end
+		for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes", "charges", "chargeRates", "beside", "busy", "manaCost", "wardCost", "speed", "problems" }) do result[key] = whole[key] end
 		result.breaks, result.broken = breaks, share
 	end
 	lastEnv = env
@@ -2275,13 +2291,14 @@ local function infusedFacts()
 				end
 			else
 				result = mix(strong, first, share)
-				for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "chargeRates", "beside", "busy", "problems" }) do result[key] = first[key] end
+				for _, key in ipairs({ "manaCost", "wardCost", "speed", "helpers", "charges", "chargeRates", "beside", "busy", "problems" }) do result[key] = first[key] end
 			end
 		end
 	end
 	lastEnv, result.infused = env, best
 	local slower = 1 / (1 + collected * WALK / CARRIED)
 	result.busy, result.manaCost, result.walking = 1 - (1 - result.busy) * slower, result.manaCost * slower, 1 - slower
+	result.wardCost = result.wardCost * slower
 	return result
 end
 
@@ -2308,7 +2325,7 @@ local function blendedFacts(blend)
 		end
 	end
 	gem.statSet, lastEnv, infusing = old, env, 0
-	local uses, count, mana, life = 0, 0, 0, 0
+	local uses, count, mana, life, ward = 0, 0, 0, 0, 0
 	for _, one in ipairs(all) do
 		one.weight = blend.parts[one.part]
 		if blend.turn then
@@ -2319,7 +2336,7 @@ local function blendedFacts(blend)
 	local sources, strongest = list(), {}
 	for _, one in ipairs(all) do
 		if blend.turn then one.weight = one.weight / total end
-		mana, life = mana + one.weight * one.f.manaCost, life + one.weight * one.f.lifeCost
+		mana, life, ward = mana + one.weight * one.f.manaCost, life + one.weight * one.f.lifeCost, ward + one.weight * one.f.wardCost
 		for _, source in ipairs(one.f.sources) do
 			source.part = source.part or one.part
 			if source.kind == "ailment" then
@@ -2341,7 +2358,7 @@ local function blendedFacts(blend)
 		end
 	end
 	first.sources = sources
-	if blend.turn then first.manaCost, first.lifeCost, first.speed = mana, life, count / total end
+	if blend.turn then first.manaCost, first.lifeCost, first.wardCost, first.speed = mana, life, ward, count / total end
 	return first
 end
 
@@ -2518,6 +2535,7 @@ local function totemFacts(blend)
 	end
 	result.manaCost = lasts > 0 and (tonumber(raising.ManaCost) or 0) * count / lasts or 0
 	result.lifeCost = lasts > 0 and (tonumber(raising.LifeCost) or 0) * count / lasts or 0
+	result.wardCost = lasts > 0 and (tonumber(raising.WardCost) or 0) * count / lasts or 0
 	if playerEnv then		-- what the player does in the meantime
 		local o, rest = playerEnv.player.output, lasts > 0 and m_max(1 - count * place / lasts, 0) or 1
 		result.manaCost = result.manaCost + rest * ((tonumber(o.ManaPerSecondCost) or 0) + (tonumber(o.ManaPercentPerSecondCost) or 0) / 100 * result.mana)

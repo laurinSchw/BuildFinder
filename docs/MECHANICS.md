@@ -21,12 +21,14 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Eviscerate and Wind Serpent's Fury | Cannot be used without a Frenzy Charge. One charge every 4 seconds is assumed, for a parry and the support Frenzied Riposte in another attack, or more if the build makes more. The guide says when a weapon that can parry has to go into the second weapon set |
 | Frost Bomb beside another skill | Exposure, and a cold infusion every 6 seconds, for Spark and Ice Nova. With Elemental Equilibrium it is a fire infusion for Comet and Ball Lightning. It takes time and mana |
 | Powered by Verisium | Four infusions of any kind, as often as the Runic Ward pays for them. That ward then protects nobody |
+| Runic Ward as a cost of the main skill | Scouring Flame, Runic Extraction and skills that cost Ward by themselves can only be used as often as the Ward regenerates. They pay first, Powered by Verisium gets what is left. Ward that is spent protects nobody |
 | Siphon Elements | 7 % chance of an infusion for each freeze, shock and ignite |
 | Skills that use infusions | Comet, Spark, Ice Nova, Ball Lightning, Arc, Frost Darts, Ember Fusillade and Firestorm. A storm needs only one of each kind. Passives that keep or add infusions count |
 | Living Bomb beside Comet or Ball Lightning | A fire infusion each time it goes off. For that the boss must take twice its ailment threshold in hits first |
 | Collecting infusions | Two seconds of walking for three of them, estimated. Those from Runic Ward need none |
 | Skills that spend a charge for a stronger version | Rain of Arrows, Spiral Volley, Explosive Spear, Storm Lance, Glacial Lance, Bloodied Blade, Gladiator's Prowess, Sand Scour, Flicker Strike, Falling Thunder and Oil Barrage. Only as many uses are stronger as the build makes charges |
 | Sniper's Mark | Not offered. It helps one critical hit, Path of Building counts all of them |
+| Derange | Not offered. It makes the skill cost Energy Shield, and nothing here asks whether that comes back |
 | Supports for buffs, curses and heralds | Chosen like those of the main skill. The same bonus from two buffs counts once |
 | Triggers: Cast on Critical, Cast on Elemental Ailment, Elemental Invocation | For 34 spells. Another skill fills the gem, the player pays for that one. Four supports instead of five |
 | Heralds | They are there with their supports. Their explosions need kills |

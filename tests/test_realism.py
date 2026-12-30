@@ -201,6 +201,11 @@ class Costs(unittest.TestCase):
         self.assertAlmostEqual(dps(Source("x", 1000), mana_cost=10, mana_gain=5,
                                    life_cost=10, life_gain=9), 500)
 
+    def test_runic_ward_has_to_come_back(self):
+        """Scouring Flame took 100 a second from a Comet that got back 20."""
+        self.assertAlmostEqual(dps(Source("comet", 1000), ward_cost=100, ward_gain=20, flask_mana=310 / 3), 200)
+        self.assertEqual(dps(Source("comet", 1000), ward_cost=20, ward_gain=20), 1000)
+
     def test_covered_costs_are_free(self):
         self.assertEqual(dps(Source("x", 1000), mana_cost=10, mana_gain=10), 1000)
 
