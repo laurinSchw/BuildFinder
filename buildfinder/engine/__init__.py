@@ -226,7 +226,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             s["name"], s["dps"], kind=s.get("kind", "hit"), needs=tuple(needs),
             duration=s.get("duration"), interval=interval, counted_as_lasting=lasting,
             area_radius=rain[0] if rain else None, bolt_radius=rain[1] if rain else None,
-            chance=s.get("chance"), hits_per_second=hits,
+            chance=s.get("chance"), hits_per_second=hits, roll=(s["least"], s["roll"]) if s.get("roll") else None,
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])

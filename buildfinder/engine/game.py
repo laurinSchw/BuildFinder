@@ -212,7 +212,7 @@ def _skills(raw) -> dict[str, Skill]:
             or s["name"] in TOTEMS or s["name"] in MINIONS or s["name"] in MONSTERS
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
-            s["name"], frozenset(s["tags"]), frozenset(s["weapons"] or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
+            s["name"], frozenset(s["tags"]), frozenset(set(s["weapons"]) - NOT_RELEASED or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
             s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))

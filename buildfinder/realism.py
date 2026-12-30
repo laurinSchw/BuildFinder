@@ -55,6 +55,7 @@ class Source:
     # ailments that need luck
     chance: float | None = None       # chance per hit, 0..1
     hits_per_second: float | None = None
+    roll: tuple[float, float] | None = None     # lowest roll as part of the highest, and the roll PoB assumes, 0..1
     # limited uses: glory, combo, consumed charges
     uses_per_second: float | None = None
     max_uses_per_second: float | None = None
@@ -157,6 +158,15 @@ def rule_luck(s: Source, goal: Goal):
         return share, f"active {share:.0%} of the time"
 
 
+def rule_roll(s: Source, goal: Goal):
+    """The enemy suffers from the strongest of many ailments. With fewer hits there is less to choose from."""
+    if s.roll and s.hits_per_second and s.duration:
+        (least, assumed), many = s.roll, s.hits_per_second * s.duration * min(1.0, s.chance or 0)
+        real = max(0.5, many / (many + 1))
+        if real < assumed - 0.01:
+            return (least + (1 - least) * real) / (least + (1 - least) * assumed), f"best of {max(1, many):.1f} hits, not of more"
+
+
 def rule_uses(s: Source, goal: Goal):
     """Glory, combo and consumed charges limit how often a skill can be used."""
     if s.uses_per_second and s.max_uses_per_second is not None:
@@ -189,7 +199,7 @@ def rule_side_effect(s: Source, goal: Goal):
         return 0.0, "does not come from the chosen skill"
 
 
-SOURCE_RULES = (rule_side_effect, rule_needs, rule_uptime, rule_rain, rule_luck,
+SOURCE_RULES = (rule_side_effect, rule_needs, rule_uptime, rule_rain, rule_luck, rule_roll,
                 rule_uses, rule_empowered, rule_crowd)
 
 

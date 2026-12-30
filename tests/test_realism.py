@@ -104,6 +104,16 @@ class Damage(unittest.TestCase):
             self.assertEqual(dps(Source("bug", bad)), 0)
 
 
+    def test_the_best_of_few_ailments_is_not_as_good_as_the_best_of_many(self):
+        """Ten ignites at once: the best has 10/11 of the highest roll. With one it is the middle."""
+        many = Source("ignite", 100, kind="ailment", chance=1, hits_per_second=2, duration=5, roll=(0.4, 10 / 11))
+        self.assertAlmostEqual(dps(many), 100)
+        few = replace(many, hits_per_second=0.2)
+        self.assertAlmostEqual(dps(few), 100 * (0.4 + 0.6 * 0.5) / (0.4 + 0.6 * 10 / 11))
+        self.assertAlmostEqual(dps(replace(few, roll=(1, 10 / 11))), 100, msg="every roll is the same")
+        self.assertAlmostEqual(dps(replace(few, roll=None)), 100, msg="poison adds up, there is no best one")
+
+
 class MinionDamage(unittest.TestCase):
     """What Path of Building says about minions, before the rules see it."""
 

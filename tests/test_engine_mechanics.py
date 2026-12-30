@@ -447,6 +447,15 @@ class Traps(Mechanics):
                 self.assertLessEqual(rate, 1 / cooldown + 1e-9, skill)
             self.assertGreater(facts.mana_cost, 0, skill)
 
+    def test_one_ignite_at_a_time_has_an_average_roll(self):
+        """Path of Building takes the best of all that it thinks are there."""
+        facts = self.engine.measure(self.user("Fire Trap", ascendancy="Assassin"), self.goal)
+        ignite = next(s for s in facts.sources if s.name == "ignite")
+        thought = facts.extra["speed"] * facts.extra["hitChance"] / 100 * ignite.chance * ignite.duration
+        self.assertAlmostEqual(ignite.roll[1], max(0.5, thought / (thought + 1)), places=2)
+        self.assertTrue(0.2 < ignite.roll[0] < 0.9)
+        self.assertLess(ignite.hits_per_second, 0.2)
+
     def test_they_need_a_trap_in_hand(self):
         self.assertEqual({b.weapon for b in self.data.bases_for("Weapon 1", self.user("Fire Trap"))}, {"Trap"})
         bare = replace(self.user("Fire Trap"), items=())

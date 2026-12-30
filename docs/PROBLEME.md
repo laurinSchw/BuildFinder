@@ -76,6 +76,7 @@
 
 | Mit dem Passiv Grasping Wounds (Blood Mage) lebt ein Charakter nach einem tödlichen Treffer weiter, sein EHP war bis zu zehnmal zu hoch. Der Blood Mage gewann dadurch fast jede Suche | Der Treffer ist wieder tödlich, Test mit so einem Build |
 | Fallen fliegen so schnell, wie die Hand werfen kann, ihre Abklingzeit zählt nicht (3- bis 10-mal zu viel Schaden) | Höchstens ein Wurf je Abklingzeit, und jeder kostet Mana |
+| Bei Ailments zählt der beste aus vielen Treffern, auch wenn der Skill nur selten benutzt werden kann | Regel `roll`: nur so viele Treffer, wie es wirklich gibt |
 | Zwei Sceptres gleichzeitig und gemischte Waffenpaare gelten als erlaubt | Erlaubt ist nur, was einer von 248.356 Charakteren auf poe.ninja trägt, die ganze Liste steht im Test |
 | Äxte, Klauen und Flegel stehen in den Daten, aber noch nicht im Spiel | Werden nicht angeboten |
 

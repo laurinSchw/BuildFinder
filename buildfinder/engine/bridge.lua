@@ -965,8 +965,15 @@ local function facts(env)
 		-- Of the rest an enemy only suffers from the strongest one, however many cause it.
 		add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = interval, lasting = o.Duration and true or false })
 		for _, ailment in ipairs({ "Bleed", "Ignite", "Poison" }) do
+			local least, most = 0, 0
+			for _, kind in ipairs(damageTypes) do
+				local hand = o.MainHand or o
+				least = least + (tonumber(o[ailment .. kind .. "Min"] or hand[ailment .. kind .. "Min"]) or 0)
+				most = most + (tonumber(o[ailment .. kind .. "Max"] or hand[ailment .. kind .. "Max"]) or 0)
+			end
 			add(ailment:lower(), n(ailment .. "DPS"), { kind = "ailment", chance = n(ailment .. "Chance") / 100, hits = perHit,
-				duration = n(ailment .. "Duration") })
+				duration = n(ailment .. "Duration"), least = most > 0 and least / most or 1,
+				roll = (tonumber(o[ailment .. "StacksMax"]) or 1) <= 1 and n(ailment .. "RollAverage") / 100 or nil })
 		end
 		add("impale", n("ImpaleDPS") * count, { count = count })
 	end
