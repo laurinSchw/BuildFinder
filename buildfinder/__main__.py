@@ -1,4 +1,4 @@
-"""Command line: python -m buildfinder serve | search | improve | measure | skills | work"""
+"""Command line: python -m buildfinder serve | search | improve | measure | watch | skills | work"""
 from __future__ import annotations
 
 import argparse
@@ -45,6 +45,10 @@ def run(argv=None) -> int:
                              help="most a single item may cost: cheap 1, medium 10, high 100 divine; none = no uniques")
         command.add_argument("--seed", type=int, default=0)
 
+    view = commands.add_parser("watch", help="show in the terminal how far searches are")
+    view.add_argument("folders", type=Path, nargs="*", help="searches, or folders with searches (default: guides)")
+    view.add_argument("--waiting", type=Path, help="text file with one skill per line that comes later")
+    view.add_argument("--once", action="store_true", help="print it once and stop")
     commands.add_parser("skills", help="list the skills that can be searched")
     measure = commands.add_parser("measure", help="measure any build under the same rules as ours")
     measure.add_argument("file", type=Path, help="text file with an import code, or a saved build (.xml)")
@@ -58,6 +62,9 @@ def run(argv=None) -> int:
     if options.command == "serve":
         from .server import serve as start
         return start(options.folder, options.port, not options.no_browser)
+    if options.command == "watch":
+        from .watch import watch
+        return watch(options.folders or [GUIDES], options.waiting, options.once)
     if options.command == "skills":
         backend = load(1)
         for name in sorted(n for n, s in backend.data.skills.items() if s.shown and not s.buff):

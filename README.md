@@ -204,6 +204,7 @@ The first command checks everything against a small made-up game whose best solu
 | `realism.py` | Rules against numbers that cannot be reached in the game |
 | `evaluator.py` | Scores builds, remembers results, uses several processes |
 | `prices.py` | Fetches the prices from poe.ninja |
+| `watch.py` | Shows in the terminal how far searches are: `python -m buildfinder watch` |
 | `gamedata.py` | What the search has to know about gems, items and passives |
 | `search/` | The search: supports, buffs, tree, gear and the overall course |
 | `check.py` | Independent rule check that shares no code with the search on purpose |
