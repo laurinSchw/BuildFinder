@@ -28,8 +28,6 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 #go { width: 100%; background: var(--gold); border-color: var(--gold); color: #14100a; font-weight: 600; padding: 9px; }
 #error { margin: 8px 0 0; } #error:empty { display: none; } #error::first-letter { text-transform: uppercase; }
 details { margin-top: 12px; } summary { cursor: pointer; color: var(--soft); } details[open] summary { margin-bottom: 10px; }
-.classes { max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin-bottom: 10px; }
-#side .classes label { margin: 0; } .classes .sub { padding-left: 20px; color: var(--soft); }
 .jobs { list-style: none; margin: 0; padding: 0; }
 .jobs button { display: block; width: 100%; text-align: left; border-color: transparent; background: none; padding: 7px 8px; overflow-wrap: anywhere; }
 .jobs button:hover { background: var(--deep); } .jobs button[aria-current=true] { background: var(--deep); border-color: var(--line); }
@@ -77,7 +75,8 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
   <h1>Build finder</h1>
   <form id="form">
     <div id="way" role="radiogroup" aria-label="What to do"><label><input type="radio" name="way" value="find" checked><span>New build</span></label><label><input type="radio" name="way" value="improve"><span>Improve mine</span></label></div>
-    <fieldset data-way="find"><label>Skill<input type="text" id="skill" list="skills" autocomplete="off" required placeholder="Comet"></label><datalist id="skills"></datalist></fieldset>
+    <fieldset data-way="find"><label>Skill<input type="text" id="skill" list="skills" autocomplete="off" required placeholder="Comet"></label><datalist id="skills"></datalist>
+      <label>Class<select id="class" required><option value="">Choose a class</option></select></label></fieldset>
     <fieldset data-way="improve" hidden disabled><label>Import code of your build<textarea id="code" required spellcheck="false" autocomplete="off" aria-describedby="where"></textarea></label>
       <p id="where" class="soft small">In Path of Building, open Import/Export, press Generate, then Copy.</p></fieldset>
     <button id="go">Find a build</button>
@@ -87,8 +86,7 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
       <label>Budget<select id="budget"><option value="cheap">Cheap, up to 1 divine per item</option><option value="medium" selected>Medium, up to 10 divine per item</option><option value="high">High, up to 100 divine per item</option><option value="none">Medium, no unique items</option></select></label>
       <label>How thorough<select id="effort"><option value="quick">Quick</option><option value="normal" selected>Normal</option><option value="deep">Deep</option></select></label>
       <label>Enemy<select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
-      <fieldset data-way="find"><label>Uniques you do not want<input type="text" id="banned" placeholder="Megalomaniac, ..."></label>
-      <span>Classes</span><div class="classes" id="classes"></div></fieldset>
+      <fieldset data-way="find"><label>Uniques you do not want<input type="text" id="banned" placeholder="Megalomaniac, ..."></label></fieldset>
     </details>
     <p id="time" class="soft small" data-way="find"></p>
   </form>
@@ -96,7 +94,7 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
   <div id="recentBox" hidden><h2>Searches</h2><ul class="jobs" id="recent"></ul></div>
 </div>
 <div id="main">
-  <div id="empty"><h1>Pick a skill or paste your build</h1><p class="soft">The finished build opens here, with its passive tree, items and skills.</p></div>
+  <div id="empty"><h1>Pick a skill and a class, or paste your build</h1><p class="soft">The finished build opens here, with its passive tree, items and skills.</p></div>
   <div id="progress" hidden><h1 id="what"></h1><p id="state" class="soft"></p><ol id="log" aria-live="polite"></ol><button id="stop">Stop the search</button></div>
   <div id="build" hidden>
     <div id="top"><div class="who"><strong id="name"></strong><div id="who" class="soft small"></div></div>
@@ -145,26 +143,24 @@ function coloured(target, text) {
 }
 
 /* -- searching -- */
-function classBoxes(classes) {
-  const off = new Set(memory.get("off", []));
+let everybody = [];
+function classList(classes) {
+  const choice = (names, text) => { const o = make("option", text); o.value = names.join(","); return o; };
+  everybody = Object.values(classes).flat();
   for (const [name, subs] of Object.entries(classes)) {
-    const box = make("div"), head = make("label"), all = make("input"), small = [];
-    all.type = "checkbox"; head.append(all, " " + name); box.append(head);
-    for (const sub of subs) {
-      const label = make("label", undefined, "sub"), tick = make("input");
-      tick.type = "checkbox"; tick.value = sub; tick.checked = !off.has(sub); tick.dataset.sub = "1";
-      label.append(tick, " " + sub); box.append(label); small.push(tick);
-    }
-    const show = () => { const n = small.filter(t => t.checked).length; all.checked = n > 0; all.indeterminate = n > 0 && n < small.length; };
-    const keep = () => { show(); memory.set("off", ticks().filter(t => !t.checked).map(t => t.value)); };
-    all.onchange = () => { const on = all.checked; small.forEach(t => t.checked = on); keep(); };
-    small.forEach(t => t.onchange = keep); show(); $("classes").append(box);
+    const group = make("optgroup"); group.label = name; $("class").append(group);
+    group.append(...subs.map(sub => choice([sub], sub)));
+    if (subs.length > 1) group.append(choice(subs, `Any ${name}`));
   }
+  $("class").append(choice(everybody, "All classes, takes much longer"));
+  const last = memory.get("class", "");
+  if ([...$("class").options].some(o => o.value === last)) $("class").value = last;
+  $("class").onchange = () => memory.set("class", $("class").value);
 }
-const ticks = () => [...document.querySelectorAll("[data-sub]")];
+const chosen = () => $("class").value.split(",").filter(Boolean);
 let minutes = {};
 function duration() {
-  const m = minutes[$("effort").value]?.[ticks().filter(t => t.checked).length - 1];
+  const m = minutes[$("effort").value]?.[chosen().length - 1];
   return !m ? "" : m < 2 ? "a minute or two" : m < 90 ? `about ${Math.round(m)} minutes` : `about ${(m / 60).toFixed(1)} hours`;
 }
 const estimate = () => { const d = duration(); $("time").textContent = d && `Takes ${d}.`; };
@@ -184,11 +180,10 @@ $("form").onsubmit = async event => {
     } catch (error) { $("error").textContent = error.message; }
     return;
   }
-  const on = ticks().filter(t => t.checked).map(t => t.value);
-  if (!on.length) { $("error").textContent = "Please tick at least one class."; return; }
+  const on = chosen();
   try {
     const made = await api("/api/jobs", { skill: $("skill").value.trim(), level: Number($("level").value), effort: $("effort").value, enemy: $("enemy").value,
-      budget: $("budget").value, ascendancies: on.length === ticks().length ? [] : on, banned: $("banned").value.split(",").map(s => s.trim()).filter(Boolean) });
+      budget: $("budget").value, ascendancies: on.length === everybody.length ? [] : on, banned: $("banned").value.split(",").map(s => s.trim()).filter(Boolean) });
     open(made.id);
   } catch (error) { $("error").textContent = error.message; }
 };
@@ -449,7 +444,7 @@ new ResizeObserver(draw).observe(canvas);
   try {
     const options = await api("/api/options");
     $("skills").append(...options.skills.map(s => { const o = make("option", s.tags.join(", ")); o.value = s.name; return o; }));
-    classBoxes(options.classes); minutes = options.minutes; estimate();
+    classList(options.classes); minutes = options.minutes; estimate();
   } catch (error) { $("error").textContent = error.message; }
   refresh(); setInterval(refresh, 2000);
 })();

@@ -64,8 +64,8 @@ The page only works on your own PC, nobody else on the network can open it.
 
 ## Find your first build
 
-1. Type a skill, for example `Comet`, and pick it from the list.
-2. Press **Find a build**. Below the button you see about how long it takes. For a first try, open **Options** and set **How thorough** to **Quick**, or untick classes you do not want.
+1. Type a skill, for example `Comet`, pick it from the list, and choose a class. **Any Sorceress** compares the ascendancies of one class, **All classes** compares everybody and takes much longer.
+2. Press **Find a build**. Below the button you see about how long it takes. For a first try, open **Options** and set **How thorough** to **Quick**.
 3. When the search is done, the build opens by itself. **Tree**, **Items** and **Skills** show it like Path of Building, **Notes** explains it and lists the prices.
 4. **Save** keeps it on the left under "Saved builds".
 5. **Copy import code** copies it for Path of Building 2. There, open **Import/Export Build**, paste the code under "Build Sharing", choose **Import to a new build** and press **Import**.
