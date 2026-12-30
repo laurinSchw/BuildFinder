@@ -377,17 +377,28 @@ def _gem_changes(data: GameData, old: Build, new: Build) -> list[Change]:
             found.append(Change("supports", title, out, into, (full,) if full != title else ()))
         for name, x, y in (("level", a.level, b.level), ("quality", a.quality, b.quality), ("number", a.count, b.count),
                            ("counted part", _part(data, a), _part(data, b)), ("monster", a.monster, b.monster)):
-            if x != y:
+            if x != y and name == "number":
+                found.append(Change("minions", f"{b.skill}: {y} instead of {x}", (_army(a),), (_army(b),)))
+            elif x != y:
                 found.append(Change("gem", f"{b.skill}: {name} {y or 'none'} instead of {x or 'none'}",
                                     (f"{name} {x}",), (f"{name} {y}",)))
         if len(found) == known and a != b:
             found.append(Change("gem", f"{b.skill}: the group of gems is set up in another way"))
+    out, into = (tuple(_army(g) + (f" with {listed(g.supports)}" if g.supports else "") for g in groups if g.role == "minion")
+                 for groups in (gone, come))
+    if out or into:
+        found.append(Change("minions", f"Minions: {swap(out, into)}", out, into))
+    gone, come = ([g for g in groups if g.role != "minion"] for groups in (gone, come))
     if gone or come:
         out, into = (tuple(g.skill + (f" with {listed(g.supports)}" if g.supports else "") for g in groups)
                      for groups in (gone, come))
         title = f"use {listed(into)} instead of {listed(out)}" if out and into else swap(out, into, "use", "stop using")
         found.append(Change("buffs", f"Buffs: {title}", out, into))
     return found
+
+
+def _army(group) -> str:
+    return f"{group.count} x {group.skill}"
 
 
 def _part(data: GameData, group) -> str:

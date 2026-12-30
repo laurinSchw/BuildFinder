@@ -30,6 +30,7 @@ class Group:
     skill: str
     supports: tuple[str, ...] = ()
     role: str = "main"          # main | source (what the player uses to trigger the main skill) | buff
+                                # | minion (counts beside a main skill that summons, too)
                                 # | kept (the player's own, never changed or dropped)
     level: int = 20
     quality: int = 20
@@ -96,6 +97,11 @@ class Build:
     @property
     def buffs(self) -> tuple[Group, ...]:
         return self.groups[1:]
+
+    @property
+    def army(self) -> bool:
+        """Do more minions than those of the main skill count?"""
+        return any(g.role == "minion" for g in self.groups)
 
     @property
     def source(self) -> Group | None:
@@ -208,5 +214,6 @@ class Goal:
     min_chaos_resist: int = 0
     min_ehp: int = 0
     min_life: int = 0
+    spirit_debt: float = 0.0      # so much more Spirit than there is was in use before, see improving.py
     budget: str = "any"           # cheap | medium | high | none, see gamedata.BUDGETS. any = no limits at all
     banned: frozenset[str] = field(default_factory=frozenset)

@@ -69,6 +69,9 @@ class Home:
         self.jewels = dict(build.jewels)
         self.choices = dict((*build.attributes, *build.options))
         self.buffs = {g.skill: g for g in loose(build)}
+        self.minions = {g.skill: g for g in build.groups if g.role in ("main", "minion")}
+        # A new gem is no better than those the player has levelled.
+        self.gem_level = min(20, max((g.level for g in build.groups if g.exact), default=20))
         self.points = tuple(data.tree.cost(part) for part in data.split(build))
         self.locks = self._locks()
         self.rules = self.broken(build)
@@ -87,9 +90,18 @@ class Home:
         count += sum((i.raw or i) not in yours for _, i in build.jewels)
         count += len(set(build.main.supports) ^ set(self.build.main.supports)) / 4
         count += len({g.skill for g in loose(build)} ^ set(self.buffs)) / 2
+        for group in build.buffs if build.army or self.build.army else ():
+            old = self.minions.get(group.skill)
+            if group.role == "minion":
+                count += len(set(group.supports) ^ set(old.supports)) / 4 if old else 0.5
+        count += (self.numbers(build) != self.numbers(self.build)) / 2
         refunds = len(self.build.nodes - build.nodes)
         refunds += sum(self.choices.get(n, c) != c for n, c in (*build.attributes, *build.options))
         return count + REFUND * refunds
+
+    @staticmethod
+    def numbers(build: Build) -> dict[str, int]:
+        return {g.skill: g.count for g in build.groups if g.role in ("main", "minion")}
 
     def worth(self, build: Build, verdict: Verdict) -> float:
         """The score, less what the changes have to bring to be worth it."""
@@ -103,7 +115,7 @@ class Home:
         if verdict.score > 0:
             return verdict.score
         facts = verdict.facts
-        broken = (max(0.0, facts.spirit_used - facts.spirit) / 3
+        broken = (max(0.0, facts.spirit_used - facts.spirit - self.goal.spirit_debt) / 3
                   + 10 * max(0, facts.curses - facts.curse_limit) + 20 * len(facts.problems))
         return (MENDING * max(verdict.dps, 1e-3) * max(1.0, defence_value(verdict.ehp))
                 * defence_factor(facts, self.goal, verdict.ehp) * 0.8 ** broken)
