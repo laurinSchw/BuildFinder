@@ -302,7 +302,7 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
                     for name, share in facts.helpers if share < 0.995]
 
     if facts.busy:
-        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into the warcry or the bombs"))
+        corrections.append(Correction("busy", "all damage", 1 - facts.busy, "the rest of the time goes into warcries, bombs and collecting infusions"))
         total *= 1 - facts.busy
 
     share, why = sustain(facts)

@@ -1391,6 +1391,9 @@ end
 -- time, Elemental Equilibrium turns its element. PoB knows the stronger version as a part.
 local INFUSED = { Comet = { "Fire-Infused", "fire" }, Spark = { "Cold-Infused", "cold" }, ["Ice Nova"] = { "Cold-Infused", "cold" },
 	["Ball Lightning"] = { "Fire-Infused", "fire" } }
+-- An infusion lies on the ground, under the boss, and somebody has to walk there and back to a
+-- safe place. A character can carry three of them, for 20 seconds.
+local WALK, CARRIED = 2, 3		-- seconds, estimated
 local function infusedFacts()
 	local first = realFacts()
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
@@ -1412,6 +1415,9 @@ local function infusedFacts()
 	local result = mix(strong, first, share)
 	for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "beside", "busy", "ehp", "problems" }) do result[key] = first[key] end
 	result.infused = share
+	local collected = share * first.speed * (1 - first.busy)		-- per second
+	local slower = 1 / (1 + collected * WALK / CARRIED)
+	result.busy, result.manaCost = 1 - (1 - first.busy) * slower, first.manaCost * slower
 	return result
 end
 
