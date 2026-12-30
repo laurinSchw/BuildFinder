@@ -213,7 +213,8 @@ def run(folder: Path) -> str:
             finder = Finder(backend.data, evaluate, request.skill, request.level,
                             ascendancies=list(request.ascendancies) or None,
                             effort=Effort.named(request.effort), seed=request.seed, log=say,
-                            stopped=(folder / "stop").exists)
+                            stopped=(folder / "stop").exists,
+                            keep=lambda state: write_json(folder / "best.json", state.build.to_json()))
             result = finder.run()
             best = result.best
             problems = check(backend.data, best.build, evaluate.goal)

@@ -90,7 +90,7 @@ class Result:
 class Finder:
     def __init__(self, data: GameData, evaluate: Evaluator, skill: str, level: int, *,
                  ascendancies=None, effort: Effort | None = None, seed: int = 0,
-                 log=None, stopped=None):
+                 log=None, stopped=None, keep=None):
         self.data, self.evaluate = data, evaluate
         self.skill, self.level = skill, level
         self.ascendancies = sorted(ascendancies or data.classes)
@@ -98,11 +98,18 @@ class Finder:
         self.search = Search(data, evaluate, random.Random(seed), log=log, stopped=stopped)
         self.templates: dict[str, Build] = {}
         self.promise: dict[str, float] = {}         # score of each template
+        self.keep = keep or (lambda state: None)    # gets every new best build, in case the PC is switched off
+        self.kept = 0.0
 
     def _for(self, arm: Arm, effort: int) -> Search:
         search = self.search.with_locks(arm.locks).with_budget(effort)
         search.memo = arm.memo
         return search
+
+    def _secure(self, state: State) -> None:
+        if state.score > self.kept:
+            self.kept = state.score
+            self.keep(state)
 
     # -- phase 1 --------------------------------------------------------------
     def start(self, ascendancy: str, plan: Plan) -> tuple[Build, Locks] | None:
@@ -286,6 +293,7 @@ class Finder:
                 arm.state = self._within(search, arm.state, self.settle)
                 self.improve(arm, max(0, search.budget - self.evaluate.measured))
                 self.search.say(f"second look  {arm.name}: {describe(arm.state)}")
+                self._secure(arm.state)
             arms.sort(key=lambda a: -a.state.score)
             rung *= 2
         for arm in arms:
@@ -359,6 +367,7 @@ class Finder:
                 arm.state = current = new
                 idle = 0
                 self.search.say(f"{arm.name}: {name} -> {describe(arm.state)}")
+                self._secure(arm.state)
                 continue
             idle += 1
             if new.score > current.score * (1 - WANDER * left):
