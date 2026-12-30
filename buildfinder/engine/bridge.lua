@@ -1046,6 +1046,49 @@ local function usedEvery(env, other, freezes, electrocutes)
 		return lasts > 0 and lasts / zones or nil
 	end
 end
+
+-- Mana and Life Remnants fall down beside the enemy every few seconds, as long as it gets hits, and stay for 8 seconds.
+-- Four of them make one walk of 2 seconds, less with more reach. Somebody in close combat stands on them anyway.
+local REMNANTS = { ManaRemnantsPlayer = { kind = "mana", every = 2, crits = true }, LifeRemnantsPlayer = { kind = "life", every = 3 } }
+local REMNANT_SUPPORTS = {		-- more effect, more of them, more reach
+	["Remnant Potency"] = { 0.25, 0, 0 }, ["Remnant Resonance"] = { 0.40, 0, 0 },
+	["Abundant Remnants I"] = { 0, 0.25, 0 }, ["Abundant Remnants II"] = { 0, 0.35, 0 },
+	["Harmonic Remnants I"] = { 0, 0, 0.40 }, ["Harmonic Remnants II"] = { 0, 0, 0.60 },
+}
+local FETCH = 2 / 4
+local function remnantsOf(env)
+	local o, main, found = env.player.output, env.player.mainSkill, {}
+	local hits = main.minion and 0 or hitsPerSecond(o)
+	if hits <= 0 then return found end
+	local hand, clean = o.MainHand or o, 1		-- how long there is no elemental ailment on the enemy
+	for _, name in ipairs({ "Ignite", "Shock", "Chill" }) do
+		local chance = m_max(tonumber(o[name .. "ChancePerHit"]) or 0, tonumber(o[name .. "Chance"]) or 0, tonumber(o[name .. "ChanceOnHit"] or hand[name .. "ChanceOnHit"]) or 0) / 100
+		clean = clean * (1 - m_min(chance * hits * (tonumber(o[name .. "Duration"]) or 0), 1))
+	end
+	for _, other in ipairs(env.player.activeSkillList) do
+		local effect = other.activeEffect
+		local rule = REMNANTS[effect.grantedEffect.id]
+		if rule and not effect.statSet.skillFlags.disable and not (other.socketGroup and not other.socketGroup.enabled) then
+			local often = rule.crits and hits * (tonumber(o.CritChance or hand.CritChance) or 0) / 100 * (1 - clean) or hits
+			local level = effect.grantedEffect.statSets[1].levels[effect.level]
+			local each = (level and level[1] or 0) + (rule.crits and 2 * (effect.quality or 0) or 0)
+			local effects, more, reach, twice = 1, 1, 1, 1
+			for _, way in ipairs(allChargeWays(env)) do
+				if way.event == "remnantEffect" then effects = effects + way.chance
+				elseif way.event == "remnantMore" then more = more + way.chance
+				elseif way.event == "remnantReach" then reach = reach + way.chance
+				elseif way.event == "remnantTwice" or way.event == "remnantAgain" then twice = twice + way.chance end
+			end
+			for _, extra in ipairs(supportsIn(other.socketGroup, REMNANT_SUPPORTS)) do effects, more, reach = effects + extra[1], more + extra[2], reach + extra[3] end
+			if often > 0 and each > 0 then
+				found[rule.kind] = { gives = each * effects * twice, rate = more / (rule.every + 1 / often),
+					time = main.skillTypes[SkillType.Melee] and 0 or FETCH / reach }
+			end
+		end
+	end
+	return found
+end
+
 local function facts(env)
 	local o, skill = env.player.output, env.player.mainSkill
 	local effect = skill.activeEffect.grantedEffect
@@ -1055,13 +1098,21 @@ local function facts(env)
 	local flags = skill.activeEffect.statSet.skillFlags or {}
 	if flags.disable or skill.disableReason then t_insert(problems, skill.disableReason or "the skill cannot be used like this") end
 	local sources = list()
+	-- PoB marks skills as "average damage only" for many reasons. Of an ordinary attack, or a skill that is held and
+	-- released, it still knows how often it can be used. Not of an explosion that something else has to cause.
+	local function ownPace(set, types, o)
+		for _, name in ipairs(set.stats or {}) do if name == "display_statset_hide_usage_stats" then return false end end
+		return types[SkillType.Attack] and not types[SkillType.Channel] or (o.HitSpeed or 0) > 0 and not o.Duration
+	end
+	local onlyAverage = data.showAverage and not ownPace(skill.activeEffect.statSet.statSet or skill.activeEffect.statSet, skill.skillTypes, o) or false
 	-- The damage of one actor, the character or one of its minions.
 	local function deals(o, data, count, more)
 		local n = function(name) return tonumber(o[name]) or 0 end
 		local function add(name, dps, source)
 			if dps and dps > 0 then
 				for key, value in pairs(more or {}) do if source[key] == nil then source[key] = value end end
-				source.name, source.dps, source.uses, source.average = name, dps, o.Speed or 0, data.showAverage and true or false
+				source.name, source.dps, source.average = name, dps, onlyAverage
+				source.uses = o.HitSpeed and not (o.Duration and o.Speed) and o.HitSpeed or o.Speed or 0
 				t_insert(sources, source)
 			end
 		end
@@ -1269,27 +1320,43 @@ local function facts(env)
 	local breaks, armour = 0, calcLib.val(env.enemyDB, "Armour")
 	if brokenArmour then breaks, armour = nil, nil
 	elseif breaking > 0 and armour > 0 then breaks = 1 / (armour / breaking + BROKEN) end
+	-- Remnants are only fetched if something is missing.
+	local manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) / (data.averageBurstHits or 1) + manaLost
+	local lifeSpent = lifeLost + n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life")
+	local manaGain, lifeGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
+		m_max(n("LifeRegenRecovery"), 0) + n("LifeLeechGainRate") + n("LifeOnHitRate")
+	local fetched
+	for kind, remnant in pairs(remnantsOf(env)) do
+		local missing = kind == "mana" and manaCost * (1 - busy) + besideMana - manaGain - flaskRate("mana", build.characterLevel) or lifeSpent - lifeGain
+		local count = m_max(m_min(missing / remnant.gives, remnant.rate), 0)
+		if count > 0 then
+			busy = 1 - (1 - busy) / (1 + count * remnant.time)
+			fetched = fetched or {}
+			fetched[kind] = count * remnant.gives
+			if kind == "mana" then manaGain = manaGain + fetched.mana else lifeGain = lifeGain + fetched.life end
+		end
+	end
 	return {
+		fetched = fetched,
 		breaks = breaks, flaskCharges = flaskCharges,
 		sources = sources, ehp = n("TotalEHP"), maxHits = hits, life = n("Life"), mana = n("Mana"), energyShield = n("EnergyShield"),
 		-- a burst like Eviscerate costs mana once, but PoB counts its strikes as uses
-		manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) / (data.averageBurstHits or 1) * (1 - busy) + besideMana + manaLost * (1 - busy),
+		manaCost = manaCost * (1 - busy) + besideMana,
 		besideMana = besideMana,
-		manaGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
+		manaGain = manaGain,
 		flaskMana = flaskRate("mana", build.characterLevel),
 		-- who loses more life than comes back has to pay for that too, for example with Berserk
 		-- What Demon Form burns is not in here, see demonForm.
-		lifeCost = lifeLost + n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life")
-			+ m_max(-n("LifeRegenRecovery") - (demon and demon.flames * DEMONFLAME or 0), 0),
+		lifeCost = lifeSpent + m_max(-n("LifeRegenRecovery") - (demon and demon.flames * DEMONFLAME or 0), 0),
 		flaskLife = flaskRate("life", build.characterLevel),
-		lifeGain = m_max(n("LifeRegenRecovery"), 0) + n("LifeLeechGainRate") + n("LifeOnHitRate"),
+		lifeGain = lifeGain,
 		spirit = n("Spirit"), spiritUsed = n("Spirit") - (tonumber(o.SpiritUnreserved) or n("Spirit")),
 		curses = curses, curseLimit = o.EnemyCurseLimit or 1, marks = marks, markLimit = o.EnemyMarkLimit or 1,
 		resists = { n("FireResist"), n("ColdResist"), n("LightningResist") }, chaosResist = n("ChaosResist"),
 		chaosImmune = env.modDB:Flag(nil, "ChaosInoculation") and true or false,
 		missingAttributes = missing, missingBy = reasons, problems = problems,
 		speed = o.Speed or 0, hitSpeed = o.HitSpeed or 0, cooldown = o.Cooldown or 0, crit = n("CritChance"),
-		onlyAverage = data.showAverage and true or false,
+		onlyAverage = onlyAverage,
 		hitChance = n("HitChance"), area = tonumber(o.AreaOfEffectRadiusMetres) or 0,
 		area2 = tonumber(o.AreaOfEffectRadiusSecondaryMetres) or 0, combined = n("CombinedDPS"),
 		movement = n("EffectiveMovementSpeedMod"), minions = minions,
@@ -1337,7 +1404,11 @@ local function calculate(conditions, onlyDamage)
 		env.modDB:NewMod("Condition:Use" .. kind .. "Charges", "FLAG", true, "Finder")
 		env.modDB:NewMod(kind .. "Charges", "OVERRIDE", count, "Finder")
 	end
-	for name, value in pairs(states) do env.modDB:NewMod(name, value == true and "FLAG" or "BASE", value, "Finder") end
+	for name, value in pairs(states) do
+		local enemy = name:match("^enemy (.+)")
+		local db = enemy and env.enemyDB or env.modDB
+		db:NewMod(enemy or name, value == true and "FLAG" or "BASE", value, "Finder")
+	end
 	if infusing > 0 then env.modDB:NewMod("Condition:InfusionConsumedRecently", "FLAG", true, "Finder") end
 	if brokenArmour then
 		env.enemyDB:NewMod("Condition:ArmourFullyBroken", "FLAG", true, "ArmourBreak")
@@ -1504,6 +1575,24 @@ local WAYS = {		-- pattern, what has to happen
 }
 local function chargeWays(line, found)
 	line = line:lower()
+	if line:find("remnant", 1, true) then
+		for pattern, event in pairs({ ["^remnants you create have (%d+)%% increased effect$"] = "remnantEffect",
+				["^(%d+)%% chance to create an additional remnant$"] = "remnantMore",
+				["^(%d+)%% chance for remnants you create to grant their effects twice$"] = "remnantTwice",
+				["^remnants can be collected from (%d+)%% further away$"] = "remnantReach" }) do
+			local number = line:match(pattern)
+			if number then t_insert(found, { event = event, chance = tonumber(number) / 100 }) end
+		end
+		if line:find("^remnants you create reappear once") then t_insert(found, { event = "remnantAgain", chance = 1 }) end
+	end
+	if line:find("withered", 1, true) then
+		local chance, lasts = line:match("(%d+)%% chance to inflict withered for (%d+) seconds on hit")
+		if chance then t_insert(found, { event = "wither", chance = tonumber(chance) / 100, lasts = tonumber(lasts), spell = line:find("^spells") ~= nil }) end
+		lasts = line:match("^inflict withered for (%d+) seconds on hit with this weapon$")
+		if lasts then t_insert(found, { event = "wither", chance = 1, lasts = tonumber(lasts) }) end
+		if line == "withered you inflict has infinite duration" then t_insert(found, { event = "witherStays" }) end
+		if line == "withered does not expire on enemies ignited by you" then t_insert(found, { event = "witherStays", ignited = true }) end
+	end
 	if not line:find("charge", 1, true) and not line:find("infusion", 1, true) and not line:find("rage", 1, true) and not line:find("glory", 1, true)
 		and not line:find("armour", 1, true) and not line:find("charges per second", 1, true) then return end
 	local breaks = line:match("^break armour equal to (%d+)%% of hit damage dealt$")
@@ -1691,7 +1780,7 @@ end
 local function rageOf(env)
 	local mods, cfg = env.modDB, env.player.mainSkill.skillCfg
 	local most = mods:Sum("BASE", cfg, "MaximumRage") * calcLib.mod(mods, nil, "MaximumRage")
-	local regenerates = mods:Sum("BASE", nil, "RageRegen")
+	local regenerates = m_max(mods:Sum("BASE", nil, "RageRegen"), tonumber(env.player.output.RageRegenRecovery) or 0)
 	local perHit, ignites, hits, ignited = 0, 0, 0, 0
 	for _, way in ipairs(allChargeWays(env)) do
 		if way.event == "rageOnHit" then perHit = perHit + way.chance
@@ -1781,9 +1870,53 @@ local function demonForm(env)
 	return { flames = math.floor(flames / seconds + 0.5), every = seconds + pause, share = seconds >= 60 and 1 or seconds / (seconds + pause) }
 end
 
+-- How often the enemy is Withered at the same time, 10 at most. Every one makes damage over time 5 % stronger.
+local FIGHT = 30		-- seconds, the same as for flasks
+local function withered(env)
+	local o, main = env.player.output, env.player.mainSkill
+	local stacks, rate, forever = 0, 0, false
+	local function add(perSecond, seconds) stacks, rate = stacks + perSecond * seconds, rate + perSecond end
+	for _, other in ipairs(env.player.activeSkillList) do
+		local effect = other.activeEffect
+		if effect.grantedEffect.id:find("WitheringPresencePlayer$") and not effect.statSet.skillFlags.disable
+				and not (other.socketGroup and not other.socketGroup.enabled) then
+			local level = effect.grantedEffect.statSets[1].levels[effect.level]
+			add(1000 / m_max(level and level[1] or 1800, 100), calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB))
+		end
+	end
+	local hits = hitsPerSecond(o)
+	if hits > 0 and not main.minion then
+		for _, way in ipairs(allChargeWays(env)) do
+			if way.event == "wither" and (not way.spell or main.skillTypes[SkillType.Spell]) then add(hits * m_min(way.chance, 1), way.lasts) end
+		end
+		for _, gem in ipairs(build.skillsTab.socketGroupList[1].gemList) do
+			if gem.enabled and gem.gemData and gem.gemData.name == "Withering Touch" then
+				local hand = o.MainHand or o
+				local chance = 1.75 * (tonumber(o.ChaosHitAverage or hand.ChaosHitAverage) or 0) / m_max(tonumber(o.EnemyAilmentThreshold) or 1, 1)
+				add(hits * chance, 4)
+			end
+		end
+	end
+	if rate <= 0 then return 0 end
+	for _, way in ipairs(allChargeWays(env)) do
+		-- "does not expire on enemies ignited by you" needs an ignite that never ends
+		if way.event == "witherStays" then
+			local burning = hits * m_min(m_max(tonumber(o.IgniteChancePerHit) or 0, tonumber(o.IgniteChance) or 0) / 100, 1) * (tonumber(o.IgniteDuration) or 0)
+			forever = forever or not way.ignited or burning >= 1
+		end
+	end
+	if forever then
+		local full = 10 / rate		-- seconds until there are ten
+		stacks = full < FIGHT and 10 * (1 - full / FIGHT / 2) or rate * FIGHT / 2
+	end
+	return m_min(math.floor(stacks + 0.5), 10)
+end
+
 -- Buffs that depend on what the character does all the time.
 local function statesOf(env)
 	local found, any = {}, false
+	local decay = withered(env)
+	if decay > 0 then found["enemy Multiplier:WitheredStack"], any = decay, true end
 	local rage, forged = rageOf(env)
 	if rage > 0 then found["Multiplier:RageStack"], any = rage, true end
 	forgedShare = forged
@@ -1959,8 +2092,10 @@ end
 -- safe place. A character can carry three of them, for 20 seconds.
 local WALK, CARRIED = 2, 3		-- seconds, estimated
 
+local plainPace		-- does the chosen part of the skill only have an average? See ownPace
 local function infusedFacts()
 	local first = realFacts()
+	if plainPace == nil then plainPace = first.onlyAverage end
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
 	local rules = first.beside[1] and gem and gem.gemData and INFUSED[gem.gemData.name]
 	local env, uses = lastEnv, (first.speed or 0) * (1 - first.busy)
@@ -2219,7 +2354,11 @@ local ALMOST_NONE = 1 / 60
 -- The main skill is used by totems. PoB calculates what one of them does and never asks
 -- how long it stands, so count those that a player can keep up, and what raising them costs.
 local function totemFacts(blend)
+	plainPace = nil
 	local result = chargedFacts(blend)
+	-- An infusion, a charge or a further strike comes with the use of the skill, so it has the same pace.
+	for _, source in ipairs(result.sources) do if not source.minion then source.average = plainPace end end
+	result.onlyAverage = plainPace
 	local group = build.skillsTab.socketGroupList[1]
 	local totem
 	for _, gem in ipairs(group.gemList) do
