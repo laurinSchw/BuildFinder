@@ -28,6 +28,12 @@ HOPELESS = 0.02      # of the best starting plan
 WANDER = 0.06        # how much weaker a build may be to go on from it, at the start
 
 
+def needed(data: GameData, plan: Plan, ascendancy: str) -> list[int]:
+    """Passives a plan starts with, as far as this class can have them."""
+    return [n.id for n in data.tree.nodes.values() if n.name in plan.keystones
+            and (n.kind == "keystone" and not n.ascendancy or n.ascendancy == ascendancy)]
+
+
 @dataclass
 class Arm:
     """One ascendancy with one starting plan."""
@@ -104,8 +110,7 @@ class Finder:
         data = self.data
         build = Build(data.classes[ascendancy], ascendancy, self.level,
                       (Group(self.skill, trigger=plan.trigger, count=0 if data.skills[self.skill].minion else 1),) + tuple(Group(b, role="buff") for b in plan.buffs))
-        keystones = [n.id for n in data.tree.nodes.values()
-                     if n.kind == "keystone" and n.name in plan.keystones]
+        keystones = needed(data, plan, ascendancy)
         if len(keystones) < len(plan.keystones):
             return None
         if keystones:
@@ -571,8 +576,9 @@ class Moves:
         plan = self._next("plan", [p for p in search.data.plans_for(state.build.main.skill) if p.keystones or p.buffs])
         if plan is None:
             return state
-        nodes = [n.id for n in search.data.tree.nodes.values()
-                 if n.kind == "keystone" and n.name in plan.keystones]
+        nodes = needed(search.data, plan, state.build.ascendancy)
+        if len(nodes) < len(plan.keystones):
+            return state
         build = tree.force(search, state.build, nodes) if nodes else state.build
         if build is None:
             return state

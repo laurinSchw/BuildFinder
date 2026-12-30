@@ -10,6 +10,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Mechanic | How it counts |
 |---|---|
 | Two weapons at once, Giant's Blood, sceptre or shield in the other hand | Skills that need a shield or a second weapon get one |
+| Bow with a wand, staff with a focus, talisman with a sceptre | With the passive that allows it. Allowed pairs are exactly those that players on poe.ninja hold |
+| Traps | Seven trap skills with a trap in hand, one throw per cooldown |
 | Mana flask | Everybody has a plain one, for about 30 seconds of constant fire |
 | Life flask for skills that cost life | Half of a plain one, the other half has to heal |
 | Skills with several damage parts | 23 skills count all parts that hit a lone boss, for example Earthquake with its aftershock or Ice Strike with every third strike. 11 skills had shown no damage at all, among them Sandblast, Rolling Slam and Tempest Bell |

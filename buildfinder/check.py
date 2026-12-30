@@ -335,16 +335,22 @@ def _settled(data: GameData, build: Build, own: Build) -> bool:
         for hand in ("Weapon 1", "Weapon 2"))
 
 
-def _hold(right, left, giant: bool) -> bool:
+def _hold(right, left, passives: str) -> bool:
     """What two hands can hold, written down once more on its own."""
     big = ("Two Hand Axe", "Two Hand Mace", "Two Hand Sword")
+    giant = "Two-Handed Axes, Maces and Swords in one hand" in passives
+    if re.search(rf"equip an? (non-Unique )?{left.weapon} while wielding an? {right.weapon}\b", passives):
+        return True
     if right.weapon == "Bow" or left.weapon == "Quiver":
         return right.weapon == "Bow" and left.weapon == "Quiver"
     if any(b.two_handed and not (giant and b.weapon in big) for b in (right, left)):
         return False
-    if left.slot == "Offhand" or left.weapon == "Sceptre":
+    if left.slot == "Offhand":
         return True
-    return right.weapon not in ("Wand", "Sceptre") and left.weapon not in ("Spear", "Wand")
+    if "Sceptre" in (left.weapon, right.weapon):
+        return right.weapon != "Sceptre"
+    kinds = {b.weapon.replace("One Hand ", "").replace("Two Hand ", "") for b in (right, left)}
+    return len(kinds) == 1 and not kinds & {"Wand", "Spear"}
 
 
 def _weapons(data: GameData, build: Build):
@@ -356,9 +362,8 @@ def _weapons(data: GameData, build: Build):
             if wanted and weapon.weapon not in wanted:
                 yield f"{group.skill} does not work with a {weapon.weapon}"
         if other and other.base in data.bases:
-            if not _hold(weapon, data.bases[other.base], any(
-                    "Two-Handed Axes, Maces and Swords in one hand" in line
-                    for n in build.nodes if n in data.tree.nodes for line in data.tree.nodes[n].stats)):
+            if not _hold(weapon, data.bases[other.base], "\n".join(
+                    line for n in build.nodes if n in data.tree.nodes for line in data.tree.nodes[n].stats)):
                 yield f"{other.base} cannot be held beside {main.base}"
     elif data.skills.get(build.main.skill) and data.skills[build.main.skill].weapons:
         yield f"{build.main.skill} needs a weapon"

@@ -74,10 +74,16 @@
 | Ein Item braucht mindestens das Level seiner Runen, das rechnet niemand nach | Beim Verbessern nur Runen, die der Charakter schon tragen kann, in Suche und Regelprüfung |
 | Kurgal's Leash zählt, als gäbe man ununterbrochen Befehle | Bleibt in der Suche draußen |
 
+| Mit dem Passiv Grasping Wounds (Blood Mage) lebt ein Charakter nach einem tödlichen Treffer weiter, sein EHP war bis zu zehnmal zu hoch. Der Blood Mage gewann dadurch fast jede Suche | Der Treffer ist wieder tödlich, Test mit so einem Build |
+| Fallen fliegen so schnell, wie die Hand werfen kann, ihre Abklingzeit zählt nicht (3- bis 10-mal zu viel Schaden) | Höchstens ein Wurf je Abklingzeit, und jeder kostet Mana |
+| Zwei Sceptres gleichzeitig und gemischte Waffenpaare gelten als erlaubt | Erlaubt ist nur, was einer von 248.356 Charakteren auf poe.ninja trägt, die ganze Liste steht im Test |
+| Äxte, Klauen und Flegel stehen in den Daten, aber noch nicht im Spiel | Werden nicht angeboten |
+
 ## Eigene Fehler und was sie verhindert
 
 | Fehler | Schutz |
 |---|---|
+| Ladungen, die der Hauptskill verbraucht, zählten trotzdem als vorhanden | Test mit einem Skill, der sie verbraucht |
 | Zuerst gab es keine Manaflasche, keine zweite Waffe und nur den ersten Schadensteil jedes Skills. Aufgefallen ist das erst beim Vergleich mit starken Charakteren von poe.ninja | Liste der Mechaniken in MECHANICS.md, Test für jeden Skill, der angeboten wird |
 | Eine lange Suche brauchte 9 GB Speicher | Von jeder Messung bleibt nur das Nötige |
 | Probierte Buffs blieben im Build | Builds sind unveränderlich |

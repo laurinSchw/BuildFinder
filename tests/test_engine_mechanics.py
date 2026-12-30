@@ -435,6 +435,24 @@ class Rewards(Mechanics):
         self.assertAlmostEqual(again.ehp, after.verdict.facts.ehp, places=3)
 
 
+class Traps(Mechanics):
+    def test_no_faster_than_the_cooldown(self):
+        """Path of Building throws them 1.65 times per second. Two can be stored, but that helps only once."""
+        for skill, cooldown in (("Fire Trap", 6), ("Freezing Trap", 6), ("Poison Trap", 3), ("Null Trap", 5)):
+            facts = self.engine.measure(self.user(skill, ascendancy="Assassin"), self.goal)
+            self.assertGreater(facts.extra["speed"], 1)
+            for source in facts.sources:
+                rate = source.hits_per_second if source.kind == "ailment" else source.max_uses_per_second
+                self.assertLess(0.02, rate, skill)
+                self.assertLessEqual(rate, 1 / cooldown + 1e-9, skill)
+            self.assertGreater(facts.mana_cost, 0, skill)
+
+    def test_they_need_a_trap_in_hand(self):
+        self.assertEqual({b.weapon for b in self.data.bases_for("Weapon 1", self.user("Fire Trap"))}, {"Trap"})
+        bare = replace(self.user("Fire Trap"), items=())
+        self.assertGreater(self.judge(self.user("Fire Trap")).dps, 10 * self.judge(bare).dps)
+
+
 class Survival(Mechanics):
     def test_a_dead_blood_mage_is_dead(self):
         """Path of Building let characters with Grasping Wounds survive up to ten times as long.

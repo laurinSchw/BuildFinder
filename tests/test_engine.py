@@ -16,7 +16,7 @@ from pathlib import Path
 
 from buildfinder import pobcode
 from buildfinder.backend import BackendMissing
-from buildfinder.check import check
+from buildfinder.check import _hold, check
 from buildfinder.engine import CAMPAIGN, EngineError, Worker, backend, pob_folder
 from buildfinder.engine.game import game_data
 from buildfinder.engine.text import build_table
@@ -111,12 +111,55 @@ class Hands(Engine):
                     with self.subTest(right=right, left=left, giant=bool(nodes)):
                         problems = self.engine.measure(build, self.goal).problems
                         said = not any("hold both" in p for p in problems)
-                        if right in ("Wand", "Sceptre") and nodes and not fits and said:
-                            continue        # beside a wand Path of Building then allows any sword, we do not
+                        if not fits and said and left not in ("Focus", "Quiver", "Tower Shield"):
+                            kinds_held = {right.replace("One Hand ", "Two Hand "), left.replace("One Hand ", "Two Hand ")}
+                            if len(kinds_held) == 2 or kinds_held == {"Sceptre"}:
+                                continue    # Path of Building allows mixed pairs and two sceptres, see below
                         self.assertEqual(fits, said)
                         self.assertEqual(fits, not any("cannot be held" in p for p in check(self.data, build)))
                     together += fits
         self.assertGreater(together, 40)
+
+    # Every pair that one of 248,356 characters on poe.ninja held on 2026-12-30. Handwraps,
+    # single weapons and a quiver without a bow are left out.
+    HELD = """2 Two Hand Sword, Bow/Quiver, 2 Dagger, Sceptre/Shield, 2 Sword, Wand/Focus, Two Hand Sword/Shield,
+        Two Hand Mace/Sceptre, Two Hand Mace/Shield, Dagger/Shield, Wand/Buckler, Bow/Wand, 2 Mace, Wand/Sceptre,
+        Wand/Shield, Sceptre/Focus, Mace/Shield, 2 Two Hand Mace, Staff/Focus, Spear/Sceptre, Sword/Shield,
+        Talisman/Sceptre, Mace/Sceptre, Sword/Sceptre, Dagger/Sceptre, Two Hand Sword/Sceptre, Two Hand Sword/Focus,
+        Spear/Buckler, Dagger/Focus, Spear/Shield, Sword/Focus, Two Hand Mace/Focus, Dagger/Buckler, Sword/Buckler,
+        Sceptre/Buckler, Two Hand Sword/Sword, Two Hand Mace/Buckler, Sword/Two Hand Sword, Two Hand Sword/Buckler,
+        Spear/Focus, Two Hand Mace/Mace, Mace/Buckler, Mace/Focus, Mace/Two Hand Mace"""
+
+    def test_exactly_the_pairs_that_players_hold(self):
+        def short(kind):
+            return "Shield" if kind in ("Crest Shield", "Tower Shield", "Targe") else kind.replace("One Hand ", "")
+
+        base = {b.weapon: b for b in sorted(self.data.bases.values(), key=lambda b: b.level_req) if b.weapon and b.craftable}
+        allowed = [frozenset(), self.data.grip, *(ids for ids, *_ in self.data.pairs)]
+        self.assertEqual([len(ids) for ids in allowed], [0, 1, 1, 1, 1])
+        rule = {}
+        for right in base:
+            for left in base:
+                for nodes in allowed if base[right].slot == "Weapon" else ():
+                    items = Item(base[right].name), Item(base[left].name)
+                    fits = self.data.hands_fit(*items, nodes)
+                    words = "\n".join(line for n in nodes for line in self.data.tree.nodes[n].stats)
+                    self.assertEqual(fits, _hold(base[right], base[left], words), (right, left, words))
+                    pair = f"{short(right)}/{short(left)}" if short(right) != short(left) else f"2 {short(right)}"
+                    rule[pair] = rule.get(pair, False) or fits
+        self.assertEqual({p for p, fits in rule.items() if fits}, {" ".join(p.split()) for p in self.HELD.split(",")})
+
+    def test_weapons_that_are_not_in_the_game_yet(self):
+        kinds = {b.weapon for b in self.data.bases.values()}
+        self.assertFalse(kinds & {"Claw", "Flail", "One Hand Axe", "Two Hand Axe"})
+
+    def test_a_wand_beside_a_bow(self):
+        nodes = next(ids for ids, right, _ in self.data.pairs if right == "Bow")
+        archer = self.fighter(self.base("Bow"), nodes=nodes, skill="Lightning Arrow", ascendancy="Deadeye")
+        self.assertIn("Wand", {b.weapon for b in self.data.bases_for("Weapon 2", archer)})
+        self.assertNotIn("Wand", {b.weapon for b in self.data.bases_for("Weapon 2", archer.with_nodes(archer.nodes - nodes))})
+        self.assertIn("bow and wand", [p.name for p in self.data.plans_for("Lightning Arrow")])
+        self.assertNotIn("bow and wand", [p.name for p in self.data.plans_for("Comet")])
 
     def test_two_big_swords_are_offered_and_hit_harder(self):
         big = self.base("Two Hand Sword")

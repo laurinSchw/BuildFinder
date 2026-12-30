@@ -9,9 +9,12 @@ from ..treegraph import Node, TreeGraph
 
 WEAPONS = {"Bow", "Claw", "Crossbow", "Dagger", "Flail", "One Hand Axe", "One Hand Mace", "One Hand Sword",
            "Quarterstaff", "Sceptre", "Spear", "Staff", "Talisman", "Two Hand Axe", "Two Hand Mace",
-           "Two Hand Sword", "Wand"}
-TWO_HANDED = {"Bow", "Crossbow", "Quarterstaff", "Staff", "Talisman", "Two Hand Axe", "Two Hand Mace",
+           "Trap", "Two Hand Sword", "Wand"}
+TWO_HANDED = {"Bow", "Crossbow", "Quarterstaff", "Staff", "Talisman", "Trap", "Two Hand Axe", "Two Hand Mace",
               "Two Hand Sword"}
+# In the data, but not in the game yet: no uniques, no skills of their own, and none of
+# 248,356 characters on poe.ninja has one.
+NOT_RELEASED = {"Claw", "Flail", "One Hand Axe", "Two Hand Axe"}
 OFFHANDS = {"Buckler", "Crest Shield", "Focus", "Quiver", "Targe", "Tower Shield"}
 ARMOUR = {"Helmet", "Body Armour", "Gloves", "Boots"}
 JEWELLERY = {"Amulet", "Ring", "Belt"}
@@ -120,10 +123,14 @@ PLANS = (
     Plan("mana", ("Mind Over Matter", "Eldritch Battery"), ("Archmage",)),
     Plan("chaos inoculation", ("Chaos Inoculation",)),
     Plan("two big weapons", ("Giant's Blood",), weapons=GRIPPED),
+    Plan("bow and wand", ("Arcane Archery",), weapons=frozenset({"Bow"})),
+    Plan("staff and focus", ("Instruments of Power",), weapons=frozenset({"Staff"})),
+    Plan("talisman and sceptre", ("Lord of the Wilds",), weapons=frozenset({"Talisman"})),
     *(Plan(f"triggered by {gem}", trigger=gem) for gem in TRIGGERS),
     *(Plan(f"used by {gem}", trigger=gem) for gem in BY_TOTEM),
 )
 GRIP = re.compile(r"wield Two-Handed Axes, Maces and Swords in one hand", re.I)
+PAIR = re.compile(r"You can equip a (?:non-Unique )?(\w+) while wielding a (\w+)")
 
 
 def _in_order(raw: dict) -> dict:
@@ -162,7 +169,9 @@ def game_data(raw: dict) -> GameData:
         worlds=worlds, plans=PLANS,
         monsters={m["id"]: m["name"] for m in raw["monsters"]},
         rewards={n["id"]: dict(zip(n["options"], n["labels"])) for n in raw["nodes"] if n["id"] in CAMPAIGN and n["options"]},
-        grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))), rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
+        grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))),
+        pairs=tuple((frozenset({n["id"]}), found[2], found[1]) for n in raw["nodes"]
+                    for found in PAIR.finditer("\n".join(n["stats"]))), rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
         rune_levels={r["name"]: r["level"] for r in raw["runes"]},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
                               and not n["ascendancy"]})),
@@ -203,7 +212,7 @@ def _skills(raw) -> dict[str, Skill]:
             or s["name"] in TOTEMS or s["name"] in MINIONS or s["name"] in MONSTERS
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
-            s["name"], frozenset(s["tags"]), frozenset(s["weapons"]), s["spirit"], buff, curse, needs,
+            s["name"], frozenset(s["tags"]), frozenset(s["weapons"] or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
             s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
@@ -243,7 +252,7 @@ def _bases(raw) -> dict[str, tuple[Base, dict]]:
     result = {}
     for b in raw["bases"]:
         kind = b["type"]
-        if b["hidden"] or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
+        if b["hidden"] or kind in NOT_RELEASED or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
                 or "demigods" in b["tags"] or re.search(r"Modifiers? allowed|\{variant", b["implicit"]):
             continue
         if kind in WEAPONS:

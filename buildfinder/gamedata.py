@@ -24,6 +24,7 @@ class Budget:
 # only for tests and for measuring builds of others.
 BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(100.0, 3),
            "none": Budget(10.0, 2)}         # none = no uniques
+BY_THE_WAY = frozenset({"Sceptre", "Wand"})      # held beside another weapon although the skill does not use them
 GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
 NEED_A_SOURCE = ("Cast on", "Elemental Invocation")     # gems that do something when another skill does something
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
@@ -188,6 +189,7 @@ class GameData:
     rewards: dict[int, dict[str, str]] = field(default_factory=dict)   # campaign reward -> choice -> what it says
     monsters: dict[str, str] = field(default_factory=dict)  # id -> name in the game
     grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
+    pairs: tuple[tuple[frozenset[int], str, str], ...] = ()     # passives, weapon and what they allow beside it
     rules: GearRules = field(default_factory=GearRules)
     anoints: tuple[str, ...] = ()
     recipes: dict[str, tuple[str, ...]] = field(default_factory=dict)      # anoint -> what it takes
@@ -286,16 +288,16 @@ class GameData:
     def bases_for(self, slot: str, build: Build, *, every: bool = False) -> list[Base]:
         kind = self.slot_type(slot)
         wanted = self.weapons_for(build)
-        main_hand, grip = build.item("Weapon 1"), not self.grip.isdisjoint(build.nodes)
+        main_hand = build.item("Weapon 1")
         result = []
         for base in self.bases.values():
             # the other hand also takes a second weapon that works with the skill, or a sceptre
-            second = kind == "Offhand" and base.slot == "Weapon" and (base.weapon in wanted or base.weapon == "Sceptre")
+            second = kind == "Offhand" and base.slot == "Weapon" and (base.weapon in wanted or base.weapon in BY_THE_WAY)
             if (base.slot != kind and not second) or base.level_req > build.level:
                 continue
             if kind == "Weapon" and wanted and base.weapon not in wanted:
                 continue
-            if kind == "Offhand" and not self._offhand_ok(main_hand, base, grip):
+            if kind == "Offhand" and not self._offhand_ok(main_hand, base, build.nodes):
                 continue
             result.append(base)
         return result if every else self._strongest([b for b in result if b.craftable])
@@ -311,20 +313,26 @@ class GameData:
         return [b for b in bases if b.name in chosen]
 
     def hands_fit(self, main: Item | None, other: Item | None, nodes=frozenset()) -> bool:
-        """Can both be held at once? ``nodes`` are the passives, one of them allows big weapons in one hand."""
-        return other is None or self._offhand_ok(main, self.bases[other.base], not self.grip.isdisjoint(nodes))
+        """Can both be held at once? ``nodes`` are the passives, some of them allow more."""
+        return other is None or self._offhand_ok(main, self.bases[other.base], nodes)
 
-    def _offhand_ok(self, main_hand: Item | None, base: Base, grip: bool) -> bool:
-        weapon = self.bases.get(main_hand.base) if main_hand else None
+    def _offhand_ok(self, main_hand: Item | None, base: Base, nodes) -> bool:
+        weapon, grip = self.bases.get(main_hand.base) if main_hand else None, not self.grip.isdisjoint(nodes)
         if weapon is None:
             return base.slot == "Offhand" and base.weapon != "Quiver"
+        if any(pair == [weapon.weapon, base.weapon] and not allowed.isdisjoint(nodes) for allowed, *pair in self.pairs):
+            return True
         if weapon.weapon == "Bow":
             return base.weapon == "Quiver"
         if weapon.two_handed and not (grip and weapon.weapon in GRIPPED):
             return False
-        if base.slot == "Offhand" or base.weapon == "Sceptre":
+        if base.slot == "Offhand":
             return base.weapon != "Quiver"
-        if weapon.weapon in ("Wand", "Sceptre") or base.weapon in ("Spear", "Wand"):
+        if base.weapon == "Sceptre":
+            return weapon.weapon != "Sceptre"
+        # Two weapons are of the same kind. Nobody has two sceptres, wands or spears or a mixed pair,
+        # see docs/PROBLEME.md. Path of Building allows some of that.
+        if weapon.weapon in ("Wand", "Spear") or weapon.weapon[-5:] != base.weapon[-5:]:
             return False
         return not base.two_handed or (grip and base.weapon in GRIPPED)
 

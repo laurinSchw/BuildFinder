@@ -1026,9 +1026,18 @@ local function facts(env)
 	-- Skills cast beside the main one whenever they are ready: they cost time and mana.
 	-- Frost Bomb leaves a cold infusion behind every time. Living Bomb a fire infusion as soon as
 	-- the enemy has taken twice its ailment threshold, and only one bomb sticks to it at a time.
+	-- What a trap does and throwing it are two skills. PoB calculates the first and does not
+	-- know the cooldown and the price of the second.
+	local trapCooldown
 	local beside, busy, besideMana = list(), o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0, 0
 	for _, other in ipairs(env.player.activeSkillList) do
 		local effect = other.activeEffect.grantedEffect
+		if effect.skillTypes[SkillType.ThrowsTrap] and other ~= skill and other.activeEffect.srcInstance == skill.activeEffect.srcInstance then
+			local level = effect.levels[other.activeEffect.level] or {}
+			trapCooldown = (level.cooldown or 0) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery")
+			trapCooldown = trapCooldown > 0 and trapCooldown or nil
+			besideMana = besideMana + (level.cost and level.cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / m_max(trapCooldown or 1, 1)
+		end
 		local makes = effect.id == "FrostBombPlayer" and "cold" or effect.id == "LivingBombPlayer" and "fire"
 		if makes and other ~= skill and other.socketGroup and other.socketGroup.enabled then
 			local level = effect.levels[other.activeEffect.level] or {}
@@ -1074,7 +1083,7 @@ local function facts(env)
 		freezes = eventRate(o, "Freeze", hitsPerSecond(o)), electrocutes = eventRate(o, "Electrocute", hitsPerSecond(o)),
 		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower,
 		trigger = trigger,
-		busy = m_min(busy, 0.9), beside = beside,
+		busy = m_min(busy, 0.9), beside = beside, trapCooldown = trapCooldown,
 	}
 end
 

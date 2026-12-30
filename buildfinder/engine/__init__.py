@@ -200,6 +200,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         limits = [USES[n] for n in skill.needs if n in USES]
         if skill.name in SLOW:
             limits.append(SLOW[skill.name])
+        if raw.get("trapCooldown"):             # PoB throws traps as fast as the hands allow
+            limits.append(1 / raw["trapCooldown"])
         if skill.name in SPENDS:
             kind, hits = SPENDS[skill.name]
             limits.append(hits * max(EARNED, raw["chargeRates"].get(kind, 0)))
