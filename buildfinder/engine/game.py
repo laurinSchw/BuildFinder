@@ -40,6 +40,12 @@ SKILL_NEEDS = (
     ("charge", re.compile(r"consum\w+ [\w ,]*charges?\b", re.I)),
     ("setup", re.compile(r"\b(frozen|shocked|ignited|heavy stunned|primed for stun|parried|electrocuted|pinned)\b", re.I)),
 )
+GRANTED = re.compile(r"Grants Skill: (?:Level \S+ )?([^\n]+)")
+COMMON = {"Parry", "Raise Shield"}          # every weapon or shield of a kind has these
+# Skills of items that need something else first: a minion to give up, a dying enemy, the lances of
+# another skill. Of some nobody knows how the time spent on charging them up counts.
+NOT_ALONE = {"Abyssal Pact", "Bunkerbuster", "Power Siphon", "Volatile Dead", "Runic Tempering", "Crushing Earth",
+             "Galvanic Field", "Shattering Spite"}
 NOT_SEARCHABLE = ("Meta", "Trigger", "Triggered", "Totem", "UsedByTotem", "SummonsTotem", "Persistent", "Buff",
                   "Aura", "Minion", "CreatesMinion", "Warcry", "Herald", "Offering", "Banner", "Companion", "Reservation",
                   "HasReservation", "Mark", "AppliesCurse")
@@ -54,6 +60,8 @@ OTHER_PARTS = {
     "Explosive Spear": ("Spear", "Explosion"), "Gas Arrow": ("Arrow", "Gas Cloud"),
     "Sandblast": ("Sand Disk",), "Spearfield": ("Explosion",), "Tempest Bell": ("Impact",),
     "Frozen Locus": ("Explosion",), "Conductive Runes": ("Explosion",), "Stampede": ("Slam",),
+    "Bonespear Field": ("Explosion",), "Fungal Terrain": ("Explosion",), "Chayula's Grasp": ("Crushing Vacuum",),
+    "Firebolt": ("Projectile", "Explosion"), "Blazing Vortex": ("Tornado", "Impact"),
     "Frostflame Nova": ("Volatile Ice",), "Elemental Sundering": ("Lightning", "Fire"), "Snap": ("Lightning", "Fire"),
 }
 # One use hits the same enemy with all of these. The number is how often, if not every time.
@@ -76,6 +84,16 @@ TOGETHER = {
     "Toxic Growth": {"Explosion": 1, "Pustules": 1},
     "Vine Arrow": {"Vines": 1, "Impact": 1},
     "Volcano": {"Projectiles": 1, "Eruption": 1},
+    # from items
+    "Coiling Bolts": {"Chaos": 1, "Physical": 1},
+    "Soulrend": {"Damage over Time": 1, "Projectile": 1},
+    "Phantasmal Arrow": {"Explosion": 1, "Arrow": 1},
+    "Perfect Squall": {"Large Squall": PERFECT, "Arrow": 1 - PERFECT},
+    "Perfect Draw": {"Perfect Dash": PERFECT, "Dash": 1},
+    "Tasalio's Charge": {"Dash": 1, "Implosion": 1, "Explosion": 1},
+    "Fangs of Agnar": {"Slam": 1, "Swing": 2, "Crystal": 1},
+    "Starborn Onslaught": {"Impact": 1, "Star Fall": 1},
+    "Molten Crash": {"Molten Crash": 1, "Fissures": 1},
 }
 # These follow each other, so many times each in one round.
 IN_TURN = {
@@ -164,16 +182,17 @@ def game_data(raw: dict) -> GameData:
     worlds = {c["ascendancy"]: nodes[c["ascendStart"]].ascendancy for c in raw["classes"]}
 
     supports = _supports(raw)
-    skills = _skills(raw)
+    bases = _bases(raw)
+    uniques = _uniques(raw, bases)
+    skills = _skills(raw, _givers(raw, bases, uniques))
     # All tiers: a higher one is often better, but some also bring a new drawback.
     fits = {skill: tuple(n for n in names if n in supports) for skill, names in raw["fits"].items()}
 
-    bases = _bases(raw)
     mods, base_mods = _mods(raw, bases)
     return GameData(
         tree=TreeGraph(nodes), skills=skills, supports=supports, fits=fits,
         bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
-        uniques=_uniques(raw, bases), runes=_runes(raw, bases), classes=classes, starts=starts,
+        uniques=uniques, runes=_runes(raw, bases), classes=classes, starts=starts,
         worlds=worlds, plans=PLANS,
         monsters={m["id"]: m["name"] for m in raw["monsters"]},
         rewards={n["id"]: dict(zip(n["options"], n["labels"])) for n in raw["nodes"] if n["id"] in CAMPAIGN and n["options"]},
@@ -204,11 +223,31 @@ def _supports(raw) -> dict[str, Support]:
     return {n: s for n, s in result.items() if not s.needs}
 
 
-def _skills(raw) -> dict[str, Skill]:
+def _givers(raw, bases, uniques) -> dict[str, tuple[tuple[str, ...], str]]:
+    """Skill -> the items that grant it, and the slot of most of them."""
+    found: dict[str, dict[str, list[str]]] = {}
+    items = [(name, base.slot, base.implicit) for name, (base, _) in bases.items() if base.craftable]
+    items += [(u["name"], bases[u["base"]][0].slot, "\n".join(u["lines"])) for u in raw["uniques"] if u["name"] in uniques]
+    for name, slot, text in items:
+        for skill in GRANTED.findall(text):
+            if skill not in COMMON:
+                found.setdefault(skill, {}).setdefault(slot, []).append(name)
+    slots = {"Weapon": "Weapon 1", "Offhand": "Weapon 2", "Ring": "Ring 1"}
     result = {}
-    for s in raw["skills"]:
+    for skill, places in found.items():
+        slot = max(places, key=lambda s: (s == "Weapon", len(places[s])))
+        result[skill] = tuple(places[slot]), slots.get(slot, slot)
+    return result
+
+
+def _skills(raw, givers) -> dict[str, Skill]:
+    """Ordinary gems, and behind them what items grant. A name means the gem if there is one."""
+    result = {}
+    gems = [s for s in raw["skills"] if not s["fromItem"] and not s["fromTree"]]
+    granted = [s for s in raw["skills"] if s["fromItem"] and s["name"] in givers and s["name"] not in NOT_ALONE]
+    for s in [*gems, *granted]:
         types = s["types"]
-        if s["fromItem"] or s["fromTree"] or s["name"] in result:
+        if s["name"] in result:
             continue
         damage = types.get("Damage") or types.get("Attack") or types.get("DamageOverTime")
         curse = bool(types.get("AppliesCurse"))
@@ -221,7 +260,7 @@ def _skills(raw) -> dict[str, Skill]:
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(set(s["weapons"]) - NOT_RELEASED or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
-            s["level"], shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
+            s["level"], *(givers[s["name"]] if s["fromItem"] else ((), "")), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
                            for part in range(1, len(m["parts"]) + 1)),

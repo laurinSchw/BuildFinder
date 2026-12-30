@@ -44,7 +44,8 @@ class Skill:
     curse: bool = False
     needs: tuple[str, ...] = ()
     level_req: int = 0
-    granted_by: str = ""                    # unique that grants it, "" = ordinary gem
+    granted_by: tuple[str, ...] = ()        # uniques or bases that grant it, () = ordinary gem
+    granted_slot: str = ""                  # where such an item is worn
     shown: bool = True                      # can be searched as main skill
     parts: tuple[str, ...] = ("",)          # damage parts Path of Building tells apart
     text: str = ""
@@ -295,7 +296,7 @@ class GameData:
 
     def bases_for(self, slot: str, build: Build, *, every: bool = False) -> list[Base]:
         kind = self.slot_type(slot)
-        wanted = self.weapons_for(build)
+        wanted, givers = self.weapons_for(build), self.givers(slot, build)
         main_hand = build.item("Weapon 1")
         result = []
         for base in self.bases.values():
@@ -305,10 +306,17 @@ class GameData:
                 continue
             if kind == "Weapon" and wanted and base.weapon not in wanted:
                 continue
+            if givers and not every and base.name not in givers:
+                continue
             if kind == "Offhand" and not self._offhand_ok(main_hand, base, build.nodes):
                 continue
             result.append(base)
         return result if every else self._strongest([b for b in result if b.craftable])
+
+    def givers(self, slot: str, build: Build) -> tuple[str, ...]:
+        """The items of which one has to be worn there, or the main skill is gone."""
+        skill = self.skills.get(build.main.skill)
+        return skill.granted_by if skill and slot == skill.granted_slot else ()
 
     @staticmethod
     def _strongest(bases: list[Base], keep: int = 2) -> list[Base]:
@@ -423,7 +431,7 @@ class GameData:
         return [Item(u.base, "UNIQUE", u.name) for u in self._wearable(slot, build, goal) if u.slots]
 
     def _wearable(self, slot: str, build: Build, goal) -> list[Unique]:
-        bases = {b.name for b in self.bases_for(slot, build, every=True)}
+        bases, givers = {b.name for b in self.bases_for(slot, build, every=True)}, self.givers(slot, build)
         worn: dict[str, int] = {}
         for where, item in build.all_items():
             if item.unique and where != slot:
@@ -432,7 +440,7 @@ class GameData:
             return []
         result = []
         for unique in self.uniques.values():
-            if unique.base not in bases or unique.level_req > build.level:
+            if unique.base not in bases or unique.level_req > build.level or givers and unique.name not in givers:
                 continue
             if unique.name in goal.banned or worn.get(unique.name, 0) >= unique.limit:
                 continue

@@ -38,7 +38,7 @@ def worn(build, where) -> Item | None:
 
 def places(search: Search, build) -> list:
     sockets = [n for n in sorted(build.nodes) if search.data.tree.nodes[n].kind == "socket"]
-    return [s for s in SLOTS if search.data.bases_for(s, build)] + sockets
+    return [s for s in SLOTS if search.data.bases_for(s, build) or search.data.givers(s, build)] + sockets
 
 
 def fit(search: Search, state: State, where) -> State:

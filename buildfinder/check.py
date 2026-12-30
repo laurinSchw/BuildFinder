@@ -129,12 +129,12 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
     for name, count in Counter(g.skill for g in build.groups).items():
         if count > max(1, before[name]) and any(g.role == "buff" and g.skill == name for g in build.groups):
             yield f"{name} is used twice"
-    worn, had = ({i.unique for _, i in b.items} if b else set() for b in (build, own))
+    worn, had = ({i.unique or i.base for _, i in b.items} if b else set() for b in (build, own))
     for group in build.groups:
         skill = data.skills.get(group.skill)
-        if skill and skill.granted_by and skill.granted_by not in worn \
-                and (group not in theirs or skill.granted_by in had):
-            yield f"{group.skill} only comes from {skill.granted_by}, which is not worn"
+        if skill and skill.granted_by and worn.isdisjoint(skill.granted_by) \
+                and (group not in theirs or not had.isdisjoint(skill.granted_by)):
+            yield f"{group.skill} only comes from {' or '.join(skill.granted_by)}, which is not worn"
         if group not in theirs:
             old = next((g for g in theirs if g.skill == group.skill), None)
             yield from _group(data, build.level, goal, group, old, bought)

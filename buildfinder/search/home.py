@@ -144,13 +144,13 @@ class Home:
         """What has to stay because something else in the build hangs on it."""
         build, tree = self.build, self.data.tree
         skills = {g.skill for g in build.groups} - {""}
-        givers = {self.data.skills[s].granted_by for s in skills if s in self.data.skills} - {""}
+        givers = {name for s in skills if s in self.data.skills for name in self.data.skills[s].granted_by}
 
         def grants(text: str) -> bool:
             return any(s in line for line in GRANTS.findall(text) for s in skills)
 
         slots = {where for where, item in (*build.items, *build.jewels)
-                 if item.unique in givers or grants(item.raw)}
+                 if (item.unique or item.base) in givers or grants(item.raw)}
         nodes = {n for n in build.nodes if grants("\n".join(tree.nodes[n].stats))}
         if not self.data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2")):
             # a passive allows it, like a two-handed mace in one hand

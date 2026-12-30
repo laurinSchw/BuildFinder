@@ -1970,6 +1970,7 @@ local CHARGED = {
 	["Sand Scour"] = { "Frenzy", also = { "Sand Disks" } },
 	["Flicker Strike"] = { "Power" },
 	["Falling Thunder"] = { "Power", also = { "Projectile" } },
+	["Spear Throw"] = { "Frenzy", also = { "Explosion" } },
 	["Oil Barrage"] = { "Power", instead = { "Empowered" }, holds = 1.5 },
 }
 -- These cannot be used at all without one, and take all there are. Every charge is three strikes of Eviscerate,

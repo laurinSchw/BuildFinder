@@ -157,11 +157,14 @@ class Finder:
         state = search.state(build)
         skill = self.data.skills[self.skill]
         ideas = []
-        for kind, part in skill.monsters or [("", part) for part in skill.usable]:
-            main = build.with_main(replace(build.main, part=part, monster=kind))
-            for used in self._sourced(main) if plan.needs_source else [main]:
-                ideas += [used] + [] if skill.monsters else [used] + [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
-                                   for b in self.data.bases_for("Weapon 1", used)]
+        for giver in self._given(search, build):
+            for kind, part in skill.monsters or [("", part) for part in skill.usable]:
+                main = giver.with_main(replace(build.main, part=part, monster=kind))
+                for used in self._sourced(main) if plan.needs_source else [main]:
+                    ideas.append(used)
+                    if not skill.monsters and skill.granted_slot != "Weapon 1":
+                        ideas += [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
+                                  for b in self.data.bases_for("Weapon 1", used)]
         state = search.best(state, ideas)
         if state.score > 0:
             return state
@@ -169,6 +172,15 @@ class Finder:
         pairs = [gear.place(search, i, "Weapon 2", self.data.plain(b.name))
                  for i in ideas for b in self.data.bases_for("Weapon 2", i)]
         return search.best(state, pairs)
+
+    def _given(self, search: Search, build: Build) -> list[Build]:
+        """The build with each of the items that grant the main skill, or just the build."""
+        slot = self.data.skills[build.main.skill].granted_slot
+        if not slot:
+            return [build]
+        items = [self.data.plain(b.name) for b in self.data.bases_for(slot, build)]
+        return [gear.place(search, build, slot, i) for i in items + self.data.uniques_for(slot, build, self.evaluate.goal)
+                + self.data.free_uniques_for(slot, build, self.evaluate.goal)]
 
     def _sourced(self, build: Build) -> list[Build]:
         """The build with every skill that can trigger the main one, or pay for its totems."""
@@ -234,6 +246,10 @@ class Finder:
                     break
         if not self.templates:
             corpses = "corpse" in self.data.skills[self.skill].needs
+            givers = self.data.skills[self.skill].granted_by
+            if givers and not any(g in self.data.bases for g in givers):
+                raise ValueError(f"{self.skill} only comes from {' or '.join(givers)}. That is above the budget, hardly "
+                                 "for sale, or needs a higher level")
             raise ValueError(f"{self.skill} deals no damage that counts, with any weapon"
                              + (". It needs corpses, and a lone boss leaves none" if corpses else ""))
         # Triggers double the number of starts for a spell. Those that are hopeless with the

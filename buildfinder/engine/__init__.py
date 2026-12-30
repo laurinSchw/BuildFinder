@@ -43,18 +43,19 @@ EARNED = 1 / 4
 NEEDS_CORPSE = {"Detonate Dead", "Bitter Dead", "Profane Ritual", "Devour", "Soul Extraction"}
 # Skills whose projectiles land anywhere in an area.
 RAIN = {"Firestorm", "Rain of Arrows", "Thunderstorm", "Siege Cascade", "Rain of Steel",
-        "Freezing Salvo", "Stormblast Bolts", "Hailstorm Rounds", "Volcano"}
+        "Freezing Salvo", "Stormblast Bolts", "Hailstorm Rounds", "Volcano", "Icestorm"}
 # One effect that many casts feed, or that has to go off first. Path of Building
 # counts a full hit for every cast.
 # Flame Breath is channelled with 9.6 hits a second, but has a cooldown of 6 seconds
 # that PoB shows and ignores: about 2 seconds of breath in 6.
-SLOW = {"Arohongui's Bloodmoon": 0.25, "Living Bomb": 0.5, "Flame Breath": 3.2,
+SLOW = {"Arohongui's Bloodmoon": 0.25, "Shard of Winter": 0.25, "Living Bomb": 0.5, "Flame Breath": 3.2,
         # these consume an ailment that somebody has to inflict again
         "Snap": 0.25, "Elemental Sundering": 0.25, "Frostflame Nova": 0.25}
 # Path of Building reads the time between two bolts in seconds, but it is in milliseconds.
 MILLISECONDS = {"Thunderstorm"}
 # Parts that only come when the enemy is stunned, as often as Path of Building's build-up says.
-ON_STUN = {("Boneshatter", "Shockwave")}
+ON_STUN = {("Boneshatter", "Shockwave"): "stuns", ("Tasalio's Charge", "Implosion"): "freezes",
+           ("Tasalio's Charge", "Explosion"): "freezes"}
 ONLY_AVERAGE = 0.5                         # PoB itself gives no damage per second here
 
 # Minions, uses per second. All of these are cautious estimates.
@@ -64,6 +65,9 @@ USUAL_ATTACK = 1 / 1.5                     # monsters without an attack time, Po
 PRIMED = 1 / 8                             # needs an enemy that is primed for stun
 MINION_NEEDS = (("minion_death", re.compile(r"OnDeath|DeathMortar|DestructiveLink|MinionInstability|DeathStorm")),
                 ("corpse", re.compile(r"DetonateDead")))
+
+
+GRANTS = re.compile(r"Grants Skill: .*")
 
 
 class EngineError(RuntimeError):
@@ -212,9 +216,9 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         if s.get("minion"):
             sources.append(minion_source(s, raw["minions"]))
             continue
-        most = [*limits, *([ONLY_AVERAGE] if skill and s["average"] else [])]
+        most = [*limits, *([ONLY_AVERAGE] if skill and s["average"] and s.get("kind") != "dot" else [])]
         if skill and s.get("part") and (skill.name, skill.parts[s["part"] - 1]) in ON_STUN:
-            most.append(raw["stuns"])
+            most.append(raw[ON_STUN[skill.name, skill.parts[s["part"] - 1]]])
         limit = min(most) if most else None
         if skill and skill.name in MILLISECONDS and s.get("lasting") and 0 < raw["hitSpeed"] < 0.1:
             s = {**s, "dps": 1000 * s["dps"]}
@@ -231,6 +235,10 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             chance=s.get("chance"), hits_per_second=hits, roll=(s["least"], s["roll"]) if s.get("roll") else None,
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
             empowered=_empowered(raw, s)))
+    if skill and skill.granted_by and build.character:         # a foreign build is loaded as it is
+        if {i.unique or i.base for _, i in build.items if not i.own}.isdisjoint(skill.granted_by) and not any(
+                skill.name in line for _, i in build.items if i.own for line in GRANTS.findall(i.raw)):
+            raw = {**raw, "problems": [*raw["problems"], f"{skill.name} comes from {' or '.join(skill.granted_by)}"]}
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
     # Path of Building's costs are for using the skill without a pause.
     used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else 1.0
