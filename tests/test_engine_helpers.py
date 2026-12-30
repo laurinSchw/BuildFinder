@@ -493,7 +493,7 @@ class Exposure(Helpers):
     def test_the_boss_is_an_enemy_nearby(self):
         """A Knight deals 15 % more damage and takes 15 % less while a single unique enemy is there."""
         lone = next(n for n in self.data.tree.nodes.values() if n.name == "Lead the Crusade")
-        build = self.user("Earthquake", ascendancy="Knight")
+        build = self.user("Fireball", ascendancy="Knight")
         before = self.measure(build)
         chosen = [self.measure(replace(build, nodes=frozenset((lone.id,)), options=((lone.id, option),))) for option in lone.options]
         self.assertAlmostEqual(max(f.sources[0].dps for f in chosen) / before.sources[0].dps, 1.15, 2)

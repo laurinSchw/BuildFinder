@@ -5,6 +5,7 @@
     python run_tests.py all
 """
 import os
+import re
 import subprocess
 import sys
 import time
@@ -43,13 +44,18 @@ def main() -> int:
         return job, subprocess.run([sys.executable, "-m", "unittest", *job], cwd=HERE,
                                    capture_output=True, text=True, creationflags=LOW)
 
-    began, failed = time.time(), 0
+    began, failed, skipped = time.time(), 0, 0
     with ThreadPoolExecutor(WORKERS) as pool:
         for job, done in pool.map(run, jobs):
+            for line in done.stderr.splitlines()[-1:]:          # "OK (skipped=3)" is no success for the whole group
+                count = re.search(r"skipped=(\d+)", line)
+                skipped += int(count[1]) if count else 0
             if done.returncode:
                 failed += 1
                 print(done.stderr[-4000:])
     print(f"{len(names)} tests, {failed} groups failed, {time.time() - began:.0f} s")
+    if skipped:
+        print(f"{skipped} tests or groups were SKIPPED. Without Path of Building nothing that needs it is tested.")
     return 1 if failed or not names else 0
 
 
