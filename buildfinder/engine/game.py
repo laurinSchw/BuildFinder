@@ -29,6 +29,10 @@ DRAWBACK = re.compile(
     r"lose_%|sacrifice_%|_requires_X_glory|required_number|cannot_be_used|unusable|disabled_ms|aiming_delay"
     r"|only_damage|only_detonate|cannot_manually|consumes_X_rage|_per_5_rage_on|endurance_charges_on_use"
     r"|consume_X_|when_cast_interval|spectral_arrows_damage|randomise_lower|explosion_delay|delay_ms")
+# For these there is a rule in bridge.lua, or the drawback does not matter: life or Rage that every use
+# costs, an enemy that regenerates less, arrows that fly slower.
+KNOWN_PRICE = {"Rageforged I", "Rageforged II", "Extraction", "Medved's Felling", "Sacrificial Offering",
+               "Guatelitzi's Ablation", "Atziri's Impatience", "Acrimony", "Hyrri's Draw"}
 ORDER = re.compile(r"when you Command", re.I)     # PoB counts as if orders were given all the time
 KILL = re.compile(r"killing blow|on kill|when you kill|you kill|have killed|enemies killed|slain|on death|corpse", re.I)
 
@@ -218,7 +222,7 @@ def _supports(raw) -> dict[str, Support]:
         if s["hidden"] or s["name"] in result:
             continue
         needs = []
-        if s["drawback"] or any(DRAWBACK.search(u) for u in s["unmodelled"]):
+        if s["name"] not in KNOWN_PRICE and (s["drawback"] or any(DRAWBACK.search(u) for u in s["unmodelled"])):
             needs.append("drawback")
         if KILL.search(s["text"]):
             needs.append("kill")

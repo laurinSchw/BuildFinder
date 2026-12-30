@@ -547,5 +547,46 @@ class Jewels(Helpers):
         self.assertFalse(check(self.data, jewel, Goal(budget="medium")))
 
 
+class SupportsWithAPrice(Helpers):
+    def test_they_are_offered(self):
+        from buildfinder.engine.game import KNOWN_PRICE
+        self.assertLessEqual(KNOWN_PRICE, set(self.data.supports))
+
+    def test_extraction_costs_life_for_every_cast(self):
+        plain, more = (self.measure(self.user("Comet", supports=s)) for s in ((), ("Extraction",)))
+        self.assertGreater(sum(s.dps for s in more.sources), 1.3 * sum(s.dps for s in plain.sources))
+        self.assertAlmostEqual(more.life_cost - plain.life_cost, 0.1 * more.life * more.extra["speed"], 1)
+
+    def test_who_has_no_life_cannot_sacrifice_it(self):
+        node = {n.id for n in self.data.tree.nodes.values() if n.name == "Chaos Inoculation"}
+        build = self.user("Comet", supports=("Extraction",)).with_nodes(node)
+        self.assertIn("has no life to sacrifice", self.judge(build).problems)
+
+    def test_rageforged_needs_rage(self):
+        none = self.measure(self.user("Boneshatter", supports=("Rageforged I",)))
+        self.assertAlmostEqual(sum(s.dps for s in none.sources), sum(s.dps for s in self.measure(self.user("Boneshatter")).sources), 1)
+        poor = self.measure(self.user("Boneshatter", supports=("Rageforged I", "Rage I")))
+        rich = self.measure(self.user("Boneshatter", supports=("Rageforged I", "Rage I", "Medved's Felling")))
+        self.assertTrue(5 < poor.extra["rage"] < 10, poor.extra["rage"])       # 3 Rage for each hit, but 10 for each use
+        self.assertGreater(rich.extra["rage"], poor.extra["rage"])
+        kept = self.measure(self.user("Boneshatter", supports=("Rage I",)))
+        self.assertLess(sum(s.dps for s in poor.sources), 1.35 * sum(s.dps for s in kept.sources))
+
+    def test_medveds_felling_costs_life(self):
+        facts = self.measure(self.user("Boneshatter", supports=("Medved's Felling",)))
+        self.assertAlmostEqual(facts.life_cost, 0.06 * facts.life * facts.extra["speed"], 1)
+
+    def test_ablation_brings_power_charges(self):
+        build = self.user("Skeletal Sniper", "Pain Offering", ascendancy="Infernalist")
+        build = build.with_group(1, build.groups[1].with_supports(["Guatelitzi's Ablation"]))
+        facts = self.measure(build)
+        self.assertAlmostEqual(facts.extra["chargeRates"]["Power"], 0.7 / 4, 3)
+        self.assertGreater(facts.life_cost, 0)
+
+    def test_hyrris_draw_makes_attacks_slower(self):
+        bow = lambda *s: self.measure(self.user("Lightning Arrow", supports=s, ascendancy="Deadeye")).extra["speed"]
+        self.assertAlmostEqual(bow("Hyrri's Draw"), 0.8 * bow(), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

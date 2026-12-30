@@ -36,6 +36,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Skills from items | 33 of them can be the main skill, for example Fangs of Agnar, Blazing Vortex or Chaos Bolt. The item stays on, whatever else the search changes |
 | Time-Lost Jewels | With the affixes that strengthen passives in a radius. Not with the smallest budget |
 | From Nothing and Controlled Metamorphosis | They allow passives around a keystone or in a ring without a path to them. The search looks where several good ones lie together |
+| Supports with a price | Rageforged takes 10 Rage for every use. Extraction, Medved's Felling, Sacrificial Offering, Guatelitzi's Ablation and Atziri's Impatience take life. Who has none, like with Chaos Inoculation, cannot use them |
 | Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
 | Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
 | Pain Offering, Soul Offering | 70 % of the time, and only with skeletons. Those that a sceptre brings are enough. Casting them again takes time |
@@ -68,7 +69,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 ## Stays out, and why
 
-- **69 supports** with an effect that Path of Building does not calculate, for example Rageforged, Combo Finisher or
+- **60 supports.** 21 need kills or corpses. The others have an effect that Path of Building does not calculate, for example Combo Finisher or
   Spectral Volley. Their number would be too good.
 - **What a charge adds to Lightning Spear, Whirlwind Lance, Bonestorm and Flame Breath.** The first three only hit
   more enemies or a larger area with it, and Path of Building does not calculate it for Flame Breath.
