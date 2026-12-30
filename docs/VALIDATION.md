@@ -135,4 +135,10 @@ Contagion from the common ones, and Grim Pillars, Stormcaller Arrow and Frostbol
 Ethereal Knives and Frost Wall. Everything else stays as above: level 96, at least 50k damage per second, the first one whose strongest skill it is.
 Passed if all five are possible and at most one differs from poe.ninja by more than a factor of two without a good reason.
 
+*Changed before anything was measured:* the first characters with these five skills all used them only beside another one. So the second
+round draws classes instead of skills, with `random.Random(20261231)`: Amazon, Pathfinder, Disciple of Varashta, Smith of
+Kitava, Oracle (next Lich, Knight). For each it takes the first character
+of level 96, in the order of the website, whose strongest skill is one that the Build Finder offers and that has not been used in this test
+or for the rules, out of the first five at most.
+
 The searches (results 3 and 4) run with these corrected rules too, for the first 15 skills. The characters are measured again for that.
