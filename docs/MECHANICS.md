@@ -20,6 +20,9 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Freezing Mark, Voltaic Mark | Work for 10 seconds each time the boss is frozen or electrocuted. Path of Building's own build-up says how often that is |
 | Eviscerate and Wind Serpent's Fury | Cannot be used without a Frenzy Charge. One charge every 4 seconds is assumed, or more if the build makes more |
 | Frost Bomb beside another skill | Exposure, and a cold infusion every 6 seconds, for Spark and Ice Nova. With Elemental Equilibrium it is a fire infusion for Comet and Ball Lightning. It takes time and mana |
+| Powered by Verisium | Four infusions of any kind, as often as the Runic Ward pays for them. That ward then protects nobody |
+| Siphon Elements | 7 % chance of an infusion for each freeze, shock and ignite |
+| Skills that use infusions | Comet, Spark, Ice Nova, Ball Lightning, Arc, Frost Darts, Ember Fusillade and Firestorm. A storm needs only one of each kind. Passives that keep or add infusions count |
 | Living Bomb beside Comet or Ball Lightning | A fire infusion each time it goes off. For that the boss must take twice its ailment threshold in hits first |
 | Skills that spend a charge for a stronger version | Rain of Arrows, Spiral Volley, Explosive Spear, Storm Lance, Glacial Lance, Bloodied Blade, Gladiator's Prowess, Sand Scour, Flicker Strike, Falling Thunder and Oil Barrage. Only as many uses are stronger as the build makes charges |
 | Sniper's Mark | Not offered. It helps one critical hit, Path of Building counts all of them |
@@ -45,7 +48,6 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Order | Mechanic | Why it matters |
 |---|---|---|
 | 1 | Skills that a class brings along, like Demon Form or Unbound Avatar, and banners that have to be placed | Every class has some |
-| 1 | Powered by Verisium and Siphon Elements | Infusions for Comet, all strong Comet characters use them |
 | 2 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
 | 3 | Skills from items and supports as main skill | For example Doedre's Undoing |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
@@ -56,8 +58,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
   Spectral Volley. Their number would be too good.
 - **What a charge adds to Lightning Spear, Whirlwind Lance, Bonestorm and Flame Breath.** The first three only hit
   more enemies or a larger area with it, and Path of Building does not calculate it for Flame Breath.
-- **Infusions from Orb of Storms, Snap and Siphon Elements.** An orb brings one every 12 seconds and costs more time
-  than it gives back, the others need an ailment that a boss rarely has.
+- **Infusions from Orb of Storms and Snap.** An orb brings one every 12 seconds and costs more time than it gives
+  back, Snap needs an ailment that it takes away.
 - **Everything that needs corpses or kills** when the enemy is a lone boss, like Detonate Dead.
 - **Cast on Dodge.** Path of Building counts as if somebody rolled without a pause.
 - **Charms and unique flasks.** They work for a moment when something happens, not all the time.

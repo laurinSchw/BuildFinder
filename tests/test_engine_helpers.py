@@ -195,5 +195,64 @@ class Renewed(Helpers):
         self.assertIn("Charged Staff does not work with a Wand", check(self.data, build))
 
 
+class Infusions(Helpers):
+    RUNE = "Perfect Ward Rune"
+
+    def warded(self, skill, *helpers, nodes=()):
+        """With Runic Ward from runes in the armour."""
+        build = self.user(skill, *helpers, ascendancy="Stormweaver")
+        for slot in ("Helmet", "Body Armour", "Gloves", "Boots"):
+            base = max((b for b in self.data.bases.values() if b.slot == slot and b.craftable and b.level_req <= 90),
+                       key=lambda b: (b.level_req, b.name))
+            build = build.with_item(slot, Item(base.name, runes=(self.RUNE,) * base.sockets))
+        return build.with_nodes({n.id for n in self.data.tree.nodes.values() if n.name in nodes})
+
+    def test_verisium_costs_runic_ward(self):
+        without = self.measure(self.user("Comet", "Powered by Verisium"))
+        self.assertEqual((without.infused, without.extra["beside"]), (0, []))
+        facts = self.measure(self.warded("Comet", "Powered by Verisium"))
+        one, = facts.extra["beside"]
+        self.assertEqual(one["makes"], "any")
+        self.assertGreater(4 * one["every"], 5)                 # cannot be used more often than its cooldown
+        self.assertAlmostEqual(facts.infused, 1 / one["every"] / (facts.extra["speed"] * (1 - facts.busy)), 3)
+
+    def test_spent_ward_protects_nobody(self):
+        self.assertLess(self.measure(self.warded("Comet", "Powered by Verisium")).ehp,
+                        0.95 * self.measure(self.warded("Comet")).ehp)
+
+    def test_it_helps_every_infused_spell(self):
+        for skill in ("Comet", "Spark", "Ice Nova", "Ball Lightning", "Arc", "Frost Darts", "Ember Fusillade", "Firestorm"):
+            with self.subTest(skill=skill):
+                plain, infused = (self.judge(self.warded(skill, *more)) for more in ((), ("Powered by Verisium",)))
+                self.assertGreater(infused.facts.infused, 0.03)
+                self.assertGreater(infused.raw_dps, 1.01 * plain.raw_dps)
+
+    def test_a_storm_needs_one_of_each_kind(self):
+        facts = self.measure(self.warded("Firestorm", "Powered by Verisium"))
+        self.assertEqual({s.name.split(":")[0] for s in facts.sources} & {"Ice Bolts", "Lightning Bolts"},
+                         {"Ice Bolts", "Lightning Bolts"})
+        cold = self.measure(self.warded("Firestorm", "Frost Bomb"))
+        self.assertNotIn("Lightning Bolts: hit", {s.name for s in cold.sources})
+
+    def test_passives_for_infusions(self):
+        plain = self.measure(self.warded("Comet", "Powered by Verisium"))
+        kept = self.measure(self.warded("Comet", "Powered by Verisium", nodes=("Everlasting Infusions",)))
+        self.assertAlmostEqual(kept.infused, plain.infused / 0.9, 3)
+        self.assertGreater(sum(s.dps for s in self.measure(self.warded(
+            "Comet", "Powered by Verisium", nodes=("Empowering Infusions",))).sources), 1.1 * sum(s.dps for s in plain.sources))
+        other = self.measure(self.warded("Comet", "Frost Bomb", nodes=("Refracted Infusion",)))
+        self.assertGreater(other.infused, 0)                    # every second time it is a fire infusion as well
+        self.assertEqual(self.measure(self.warded("Comet", "Frost Bomb")).infused, 0)
+
+    def test_consumed_infusions_make_power_charges(self):
+        rate = self.measure(self.warded("Comet", "Powered by Verisium", nodes=("Infusion of Power",))).extra["chargeRates"]["Power"]
+        self.assertGreater(rate, 0.1)
+        self.assertEqual(self.measure(self.warded("Comet", nodes=("Infusion of Power",))).extra["chargeRates"]["Power"], 0)
+
+    def test_siphon_elements_needs_an_ailment(self):
+        makes = {one["makes"] for one in self.measure(self.warded("Fireball", "Siphon Elements")).extra["beside"]}
+        self.assertEqual(makes, {"fire"})
+
+
 if __name__ == "__main__":
     unittest.main()

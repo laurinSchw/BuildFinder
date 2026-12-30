@@ -17,7 +17,7 @@ import random
 from dataclasses import dataclass, field, replace
 
 from ..evaluator import Evaluator
-from ..gamedata import GameData, Plan
+from ..gamedata import MAKE_CHARGES, NEED_CHARGES, GameData, Plan
 from ..model import Build, Group
 from . import buffs, changes, gear, supports, tree
 from .core import MIN_GAIN, Locks, Search, State, Stop, better, gain
@@ -159,7 +159,7 @@ class Finder:
         ideas = []
         for kind, part in skill.monsters or [("", part) for part in skill.usable]:
             main = build.with_main(replace(build.main, part=part, monster=kind))
-            for used in [with_source(main, s) for s in self.data.sources(build)] if plan.needs_source else [main]:
+            for used in self._sourced(main) if plan.needs_source else [main]:
                 ideas += [used] + [] if skill.monsters else [used] + [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
                                    for b in self.data.bases_for("Weapon 1", used)]
         state = search.best(state, ideas)
@@ -169,6 +169,17 @@ class Finder:
         pairs = [gear.place(search, i, "Weapon 2", self.data.plain(b.name))
                  for i in ideas for b in self.data.bases_for("Weapon 2", i)]
         return search.best(state, pairs)
+
+    def _sourced(self, build: Build) -> list[Build]:
+        """The build with every skill that can trigger the main one, or pay for its totems."""
+        found = []
+        for name in self.data.sources(build):
+            starts = [()]
+            if build.main.trigger in NEED_CHARGES:
+                there = self.data.supports_for(name, build.level, self.evaluate.goal)
+                starts += [(s,) for s in MAKE_CHARGES if s in there]
+            found += [with_source(build, name, supported) for supported in starts]
+        return found
 
     def first(self, ascendancy: str, plan: Plan) -> Arm | None:
         made = self.start(ascendancy, plan)

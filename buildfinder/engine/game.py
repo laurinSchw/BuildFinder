@@ -101,6 +101,7 @@ NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
 # only for the time they really work, see PARTIAL in bridge.lua.
 # Damage skills that are also cast beside another one, see "beside" in bridge.lua.
 BESIDE = {"Frost Bomb", "Living Bomb",      # Exposure and a cold infusion, a fire infusion
+          "Powered by Verisium",            # infusions of any kind for Runic Ward
           "Siphoning Strike"}               # turns the shock of the enemy into a Power Charge
 # The explosions of heralds need kills. But the herald is there, and so are its supports.
 HELPERS = {"Barrage", "Pain Offering", "Soul Offering", "Charged Staff", "Mana Tempest", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",

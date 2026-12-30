@@ -953,6 +953,7 @@ local playerEnv			-- the calculation of what the player uses, see playerGroup
 local staff				-- how many charges are in Charged Staff, and the seconds between two uses of it
 local MARK_BUFF = 10		-- seconds that the buff of a mark lasts, starts when the mark is activated
 local TEMPEST = 5			-- seconds until a player lets a Mana Tempest go and makes a new one, estimated
+local SIPHONED = 0.07		-- chance of an infusion from Siphon Elements with quality
 local BY_HAND = 4			-- seconds between two uses of a skill that makes a charge, estimated
 
 -- Seconds between two uses of something that a player does beside the main skill to keep its
@@ -1082,6 +1083,25 @@ local function facts(env)
 		end
 		local makes = effect.id == "FrostBombPlayer" and "cold" or effect.id == "LivingBombPlayer" and "fire"
 			or effect.id == "SiphoningStrikePlayer" and not other.activeEffect.statSet.skillFlags.disable and "power"
+		if effect.id == "SiphonElementsPlayer" and other.socketGroup and other.socketGroup.enabled then
+			local hits = hitsPerSecond(o)
+			for kind, rate in pairs({ cold = freezes, fire = hits * m_min(m_max(n("IgniteChancePerHit"), n("IgniteChance")), 100) / 100,
+					lightning = hits * m_min(m_max(n("ShockChancePerHit"), n("ShockChance")), 100) / 100 }) do
+				if rate > 0 then t_insert(beside, { name = effect.name, makes = kind, every = 1 / (SIPHONED * rate) }) end
+			end
+		end
+		if effect.id == "PoweredByVerisiumPlayer" and other.socketGroup and other.socketGroup.enabled then
+			-- four infusions of any kind, as often as the Runic Ward pays for them
+			local level = effect.levels[other.activeEffect.level] or {}
+			local cost = (level.cost and level.cost.Ward or 0) / calcLib.mod(other.skillModList, other.skillCfg, "WardCostEfficiency", "CostEfficiency")
+			if n("Ward") >= cost and n("WardRegenRecovery") > 0 then
+				local cast = effect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
+				local every = m_max((level.cooldown or 7) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery"), cost / n("WardRegenRecovery"), cast)
+				local set = effect.statSets[1].levels[other.activeEffect.level]
+				busy = busy + cast / every
+				t_insert(beside, { name = effect.name, makes = "any", every = every / (set and set[1] or 4) })
+			end
+		end
 		local byHand = other ~= skill and other.socketGroup and other.socketGroup.enabled and other.socketGroup ~= playerGroup
 		local again = byHand and not makes and usedEvery(env, other, freezes, electrocutes)
 		if byHand and (makes or again) then
@@ -1165,6 +1185,9 @@ local function prepareMinions(env)
 end
 
 local charges = {}		-- kind -> how many the character has on average
+local infusing = 0			-- infusions that the main skill consumes per second, if it has just taken one, see infusedFacts
+local infusedFlag			-- the setting for a skill that has just taken one
+local RECENTLY = 4			-- seconds
 local function calculate(conditions)
 	wipeGlobalCache()
 	build.outputRevision = (build.outputRevision or 0) + 1
@@ -1172,6 +1195,15 @@ local function calculate(conditions)
 	for kind, count in pairs(charges) do
 		env.modDB:NewMod("Condition:Use" .. kind .. "Charges", "FLAG", true, "Finder")
 		env.modDB:NewMod(kind .. "Charges", "OVERRIDE", count, "Finder")
+	end
+	if infusing > 0 then env.modDB:NewMod("Condition:InfusionConsumedRecently", "FLAG", true, "Finder") end
+	if infusedFlag then env.modDB:NewMod(infusedFlag, "FLAG", true, "Finder") end
+	for _, group in ipairs(build.skillsTab.socketGroupList) do		-- what is always spent does not protect anybody
+		local gem = group.enabled and leader(group)
+		if gem and gem.name == "Powered by Verisium" then
+			env.modDB:NewMod("WardBypass", "BASE", 100, "Finder")
+			env.modDB:NewMod("Condition:MissingRunicWard", "FLAG", true, "Finder")
+		end
 	end
 	if staff then		-- it took all charges, so nobody has them any more, but they are in the staff
 		env.modDB:NewMod("Condition:UsePowerCharges", "FLAG", true, "Finder")
@@ -1291,11 +1323,14 @@ local WAYS = {		-- pattern, what has to happen
 	{ "^(%d+)%% chance to gain an? (%a+) charge on hit$", "hit" },
 	{ "^(%d+)%% chance to gain an? (%a+) charge when you stun", "stun" },
 	{ "^(%d+)%% chance when you gain an? (%a+) charge to gain an additional", "more" },
+	{ "^(%d+)%% chance when collecting an elemental infusion to gain an", "infusionMore" },
+	{ "^skills have (%d+)%% chance to not remove elemental infusions but still count as consuming them$", "infusionKeep" },
 }
-local infusing = 0		-- infusions that the main skill consumes per second, see infusedFacts
 local function chargeWays(line, found)
 	line = line:lower()
-	if not line:find("charge", 1, true) then return end
+	if not line:find("charge", 1, true) and not line:find("infusion", 1, true) then return end
+	if line:find("consumed an elemental infusion recently", 1, true) then t_insert(found, { event = "infusionRecent" }) end
+	if line == "when collecting an elemental infusion, gain another different elemental infusion" then t_insert(found, { event = "infusionOther" }) end
 	for _, way in ipairs(WAYS) do
 		local chance, kind = line:match(way[1])
 		if chance then t_insert(found, { event = way[2], kind = kind, chance = tonumber(chance) / 100 }) end
@@ -1417,7 +1452,7 @@ local function averageCharges(env, f)
 		elseif way.event == "double" then double = double + 1
 		elseif way.event == "spend" then spent[way.kind] = true
 		elseif way.event == "more" then more[way.kind] = (more[way.kind] or 0) + way.chance
-		else gain(way.kind, events[way.event] * way.chance) end
+		elseif events[way.event] and way.kind then gain(way.kind, events[way.event] * way.chance) end
 	end
 	for _, group in ipairs(build.skillsTab.socketGroupList) do
 		local gem = group.enabled and leader(group)
@@ -1504,35 +1539,100 @@ local function realFacts()
 	return result
 end
 
--- Some spells are much stronger with an elemental infusion. Frost Bomb leaves one behind each
--- time, Elemental Equilibrium turns its element. PoB knows the stronger version as a part.
-local INFUSED = { Comet = { "Fire-Infused", "fire" }, Spark = { "Cold-Infused", "cold" }, ["Ice Nova"] = { "Cold-Infused", "cold" },
-	["Ball Lightning"] = { "Fire-Infused", "fire" } }
+-- Some spells are much stronger with an elemental infusion. PoB knows the stronger version as a
+-- part (part), as one that comes on top (also) or as a setting (flag).
+local INFUSED = {
+	Comet = { { "fire", part = "Fire-Infused" } }, ["Ball Lightning"] = { { "fire", part = "Fire-Infused" } },
+	Spark = { { "cold", part = "Cold-Infused" } }, ["Ice Nova"] = { { "cold", part = "Cold-Infused" } },
+	Arc = { { "lightning", flag = "Condition:ArcLightningInfused" } },
+	["Frost Darts"] = { { "cold", also = "Explosion" } }, ["Ember Fusillade"] = { { "lightning", also = "Beam" } },
+	Firestorm = { { "cold", also = "Ice Bolts" }, { "lightning", also = "Lightning Bolts" } },
+}
+local TURNED = { cold = "fire", fire = "lightning", lightning = "cold" }		-- by Elemental Equilibrium
+-- How many infusions of each kind come per second, and how often one stays although it was used.
+local function infusions(env, f)
+	local have, keep, more, other = { cold = 0, fire = 0, lightning = 0, any = 0 }, 0, 0, false
+	for _, way in ipairs(allChargeWays(env)) do
+		if way.event == "infusionKeep" then keep = keep + way.chance
+		elseif way.event == "infusionMore" then more = more + way.chance
+		elseif way.event == "infusionOther" then other = true end
+	end
+	local turn = false
+	for _, node in pairs(env.allocNodes) do turn = turn or node.dn == "Elemental Equilibrium" end
+	for _, one in ipairs(f.beside) do
+		local kind, rate = turn and TURNED[one.makes] or one.makes, (1 + more) / one.every
+		if have[kind] then have[kind] = have[kind] + rate end
+		if other and TURNED[kind] then		-- one more of another kind, by chance one of the other two
+			for another in pairs(TURNED) do if another ~= kind then have[another] = have[another] + rate / 2 end end
+		end
+	end
+	return have, m_min(keep, 0.9)
+end
+
 local function infusedFacts()
 	local first = realFacts()
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
-	local infused = first.beside[1] and gem and gem.gemData and INFUSED[gem.gemData.name]
-	if not infused or (first.speed or 0) <= 0 then return first end
-	local env, turned, found = lastEnv, { cold = "cold", fire = "fire" }, nil
-	for _, node in pairs(env.allocNodes) do
-		if node.dn == "Elemental Equilibrium" then turned = { cold = "fire", fire = "lightning" } end
+	local rules = first.beside[1] and gem and gem.gemData and INFUSED[gem.gemData.name]
+	local env, uses = lastEnv, (first.speed or 0) * (1 - first.busy)
+	if not rules or uses <= 0 or env.player.mainSkill.activeEffect.statSet.skillFlags.totem then return first end
+	local have, keep = infusions(env, first)
+	local plan, best = {}, 0
+	for _, rule in ipairs(rules) do
+		local need = uses
+		for _, source in ipairs(first.sources) do		-- one storm needs one, however often it is cast again
+			if source.lasting and (source.duration or 0) > 0 then need = m_min(need, 1 / source.duration) end
+		end
+		local share = m_min(1, (have[rule[1]] + have.any) / (1 - keep) / need)
+		if share > 0 then
+			have.any = have.any - m_max(share * need * (1 - keep) - have[rule[1]], 0)
+			infusing, best = infusing + share * need, m_max(best, share)
+			t_insert(plan, { rule = rule, share = share })
+		end
 	end
-	for _, one in ipairs(first.beside) do if turned[one.makes] == infused[2] then found = one end end
-	if not found then return first end
-	local id, old, part = gem.gemData.grantedEffectId, gem.statSet, nil
-	for i, set in ipairs(gem.gemData.grantedEffect.statSets) do if set.label == infused[1] then part = i end end
-	if not part or old and old[id] == part then return first end
-	local share = m_min(1, 1 / found.every / (first.speed * (1 - first.busy)))
-	infusing = share * first.speed * (1 - first.busy)
+	if not plan[1] then return first end
 	for _, way in ipairs(allChargeWays(env)) do
-		if way.event == "infusion" then first, env = realFacts(), lastEnv break end
+		if way.event == "infusion" or way.event == "infusionRecent" then
+			local after, share = realFacts(), m_min(1, infusing * RECENTLY)
+			local kept, rates = after.charges, after.chargeRates
+			env = lastEnv
+			first = share < 1 and mix(after, first, share) or after
+			first.charges, first.chargeRates = kept, rates
+			break
+		end
 	end
-	gem.statSet = { [id] = part }
-	local strong = realFacts()
-	gem.statSet, lastEnv, infusing = old, env, 0
-	local result = mix(strong, first, share)
-	for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "beside", "busy", "ehp", "problems" }) do result[key] = first[key] end
-	result.infused = share
+	local id, old = gem.gemData.grantedEffectId, gem.statSet
+	local chosen, number, result = old and old[id] or 1, {}, first
+	for i, set in ipairs(gem.gemData.grantedEffect.statSets) do number[set.label] = i end
+	for _, one in ipairs(plan) do
+		local rule, share = one.rule, one.share
+		local part = number[rule.part or rule.also]
+		if rule.flag or part and part ~= chosen then
+			if rule.flag then infusedFlag = rule.flag else gem.statSet = { [id] = part } end
+			local strong = realFacts()
+			gem.statSet, infusedFlag = old, nil
+			if rule.also then
+				for _, source in ipairs(strong.sources) do
+					if source.lasting then source.interval = m_max(source.interval or 0, source.duration or 0) / share
+					elseif source.hits then source.hits = source.hits * share
+					else source.dps = source.dps * share end
+					source.part, source.named = part, true
+					local same
+					for i, other in ipairs(result.sources) do
+						if source.kind == "ailment" and other.name == source.name then		-- only the stronger one counts
+							same = true
+							if source.dps > other.dps then result.sources[i] = source end
+						end
+					end
+					if source.kind ~= "ailment" then source.name = rule.also .. ": " .. source.name end
+					if not same then t_insert(result.sources, source) end
+				end
+			else
+				result = mix(strong, first, share)
+				for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "chargeRates", "beside", "busy", "ehp", "problems" }) do result[key] = first[key] end
+			end
+		end
+	end
+	lastEnv, result.infused = env, best
 	return result
 end
 
@@ -1540,13 +1640,14 @@ end
 -- blend.parts: number of the part -> how often it comes per use, or in a row of uses
 -- (blend.turn), like the third strike of three.
 local function blendedFacts(blend)
+	infusing = 0
 	local first = infusedFacts()
 	local main = build.skillsTab.socketGroupList[1]
 	local gem = blend and leadingGem(main)
-	if not (gem and gem.gemData) then return first end
+	if not (gem and gem.gemData) then infusing = 0; return first end
 	local id = gem.gemData.grantedEffectId
 	local sets, chosen = gem.gemData.grantedEffect.statSets, gem.statSet and gem.statSet[id] or 1
-	if not blend.parts[chosen] then return first end
+	if not blend.parts[chosen] then infusing = 0; return first end
 	local env, old, all, total = lastEnv, gem.statSet, { { f = first, part = chosen } }, 0
 	for part = 1, #sets do
 		if blend.parts[part] and part ~= chosen then
@@ -1554,7 +1655,7 @@ local function blendedFacts(blend)
 			t_insert(all, { f = realFacts(), part = part })
 		end
 	end
-	gem.statSet, lastEnv = old, env
+	gem.statSet, lastEnv, infusing = old, env, 0
 	local uses, count, mana, life = 0, 0, 0, 0
 	for _, one in ipairs(all) do
 		one.weight = blend.parts[one.part]
@@ -1568,7 +1669,7 @@ local function blendedFacts(blend)
 		if blend.turn then one.weight = one.weight / total end
 		mana, life = mana + one.weight * one.f.manaCost, life + one.weight * one.f.lifeCost
 		for _, source in ipairs(one.f.sources) do
-			source.part = one.part
+			source.part = source.part or one.part
 			if source.kind == "ailment" then
 				-- the enemy suffers from the strongest one only
 				if source.hits then source.hits = source.hits * one.weight end
@@ -1581,7 +1682,8 @@ local function blendedFacts(blend)
 					strongest[source.name] = source
 				end
 			else
-				source.dps, source.name = source.dps * one.weight, sets[one.part].label .. ": " .. source.name
+				source.dps = source.dps * one.weight
+				if not source.named then source.name = sets[one.part].label .. ": " .. source.name end
 				t_insert(sources, source)
 			end
 		end
