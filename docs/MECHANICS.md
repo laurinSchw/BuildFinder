@@ -48,6 +48,9 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Siphoning Strike beside a quarterstaff skill | A Power Charge every 4 seconds, if the main skill shocks the enemy |
 | Charged Staff | Takes all Power Charges and works as long as they last |
 | Rage | Comes with melee hits from passives, items and supports, or regenerates. 10 are lost per second, but only 2 seconds after the last hit |
+| Withered | 5 % more damage over time for each one, 10 at most. From Withering Presence, Withering Touch and items, as many as last at the same time. With Blackflame or Cospri's Will they stay |
+| Mana Remnants, Life Remnants | As many as the character needs and as critical hits on an enemy with an elemental ailment, or hits, bring. Fetching four of them takes two seconds, less with more reach and none in close combat |
+| Skills that Path of Building marks as "average only" | Ordinary attacks, and skills that are held and released, have the speed it knows. Explosions that something else has to cause come once in two seconds at most |
 | Berserk | Stronger Rage, and the life it costs has to come back |
 | War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss. Only one at a time |
 | Trinity | 100 points for every element that is the strongest one in at least 3 of 16 hits |

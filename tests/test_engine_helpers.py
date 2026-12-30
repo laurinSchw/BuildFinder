@@ -413,6 +413,95 @@ class Eviscerate(Helpers):
         self.assertAlmostEqual(more.dps / plain.dps, 1, 1, "Engage brings three, and nobody can have a fourth")
 
 
+class Pace(Helpers):
+    """Path of Building marks many skills as "average damage only". Found with characters nobody had looked at before."""
+
+    def share(self, skill, *helpers, weapon=None):
+        build = self.user(skill, *helpers)
+        if weapon:
+            build = build.with_item("Weapon 1", Item(self.base(weapon)))
+        verdict = self.judge(build)
+        self.assertGreater(verdict.raw_dps, 0, skill)
+        return verdict, [c for c in verdict.corrections if c.rule == "uses"]
+
+    def test_an_ordinary_attack_is_as_fast_as_it_is(self):
+        for skill, weapon in (("Charged Slash", "One Hand Sword"), ("Shattering Palm", "Quarterstaff"), ("Leap Slam", "Two Hand Mace")):
+            with self.subTest(skill):
+                self.assertEqual(self.share(skill, weapon=weapon)[1], [])
+
+    def test_what_is_held_and_released_is_as_fast_as_the_shortest_hold(self):
+        verdict, limits = self.share("Flameblast")
+        self.assertEqual(limits, [])
+        hit = next(s for s in verdict.facts.extra["sources"] if s["name"] == "hit")
+        self.assertAlmostEqual(hit["uses"], verdict.facts.extra["hitSpeed"])
+        self.assertLess(hit["uses"], verdict.facts.extra["speed"], "that one counts the stages")
+
+    def test_an_infusion_does_not_slow_the_skill_down(self):
+        verdict, limits = self.share("Ice Nova", "Frost Bomb")
+        self.assertIn("infused", [c.rule for c in verdict.corrections])
+        self.assertEqual(limits, [])
+
+    def test_what_something_else_has_to_cause_stays_limited(self):
+        self.assertTrue(self.share("Lightning Warp")[1])
+
+
+class Withered(Helpers):
+    def stacks(self, build):
+        facts = self.measure(build)
+        return (facts.extra.get("states") or {}).get("enemy Multiplier:WitheredStack", 0), facts
+
+    def burning(self, facts):
+        return next(s.dps for s in facts.sources if s.name == "ignite")
+
+    def test_the_presence_withers_and_damage_over_time_gains(self):
+        plain, helped = self.user("Fireball"), self.user("Fireball", "Withering Presence")
+        (none, before), (some, after) = self.stacks(plain), self.stacks(helped)
+        self.assertEqual(none, 0)
+        self.assertTrue(3 <= some <= 6, "one every 1.4 to 1.8 seconds, for 6 seconds")
+        self.assertAlmostEqual(self.burning(after) / self.burning(before), 1 + 0.05 * some, 2)
+        hit = [next(s.dps for s in f.sources if s.name == "hit") for f in (before, after)]
+        self.assertAlmostEqual(hit[0], hit[1], msg="hits do not gain")
+
+    def test_a_longer_duration_means_more_at_once(self):
+        build = self.user("Fireball", "Withering Presence")
+        longer = build.with_group(1, build.groups[1].with_supports(["Prolonged Duration II"]))
+        self.assertGreater(self.stacks(longer)[0], self.stacks(build)[0])
+
+    def test_with_blackflame_they_stay_while_the_enemy_burns(self):
+        build = self.user("Ember Fusillade", "Withering Presence", supports=["Ignite III", "Eternal Flame II"])
+        build = build.with_main(replace(build.main, level=45, exact=True))
+        worn = self.wearing(build, "Blackflame", "Ring 1")
+        self.assertGreater(self.stacks(worn)[0], self.stacks(build)[0])
+        self.assertLess(self.stacks(worn)[0], 10, "it takes a while until there are ten")
+
+
+class Remnants(Helpers):
+    def caster(self, *helpers, level=45):
+        """Somebody who ignites the enemy and, with a high level, cannot pay for all casts."""
+        build = self.user("Ember Fusillade", *helpers)
+        return build.with_main(replace(build.main, level=level, exact=True))
+
+    def test_mana_remnants_pay_for_casts_and_cost_time(self):
+        before, after = (self.measure(self.caster(*more)) for more in ((), ("Mana Remnants",)))
+        self.assertGreater(before.mana_cost, before.mana_gain)
+        self.assertGreater(after.extra["fetched"]["mana"], 0)
+        self.assertAlmostEqual(after.mana_gain - before.mana_gain, after.extra["fetched"]["mana"], delta=0.05 * after.mana_gain)
+        self.assertGreater(after.busy, before.busy)
+
+    def test_reach_and_power_help(self):
+        build = self.caster("Mana Remnants")
+        plain = self.measure(build)
+        strong = self.measure(build.with_group(1, build.groups[1].with_supports(["Remnant Potency"])))
+        self.assertAlmostEqual(strong.extra["fetched"]["mana"] / plain.extra["fetched"]["mana"], 1.25, 1)
+        far = self.measure(build.with_group(1, build.groups[1].with_supports(["Harmonic Remnants II"])))
+        self.assertLess(far.busy, plain.busy)
+
+    def test_nobody_walks_for_mana_that_is_not_needed(self):
+        cheap = self.measure(self.caster("Mana Remnants", level=1))
+        self.assertLess(cheap.mana_cost, cheap.mana_gain + cheap.flask_mana)
+        self.assertIsNone(cheap.extra.get("fetched"))
+
+
 class FromItems(Helpers):
     """Skills that no gem has. They are only there as long as the item is."""
 

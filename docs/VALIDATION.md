@@ -96,9 +96,40 @@ Mistakes on our side:
 - **Charged Slash, Shattering Palm, Flameblast:** Path of Building marks them as "average damage only". We took that as "at most
   one use in two seconds", even for ordinary attacks with a known speed.
 - **Ice Nova:** the version with a cold infusion carries the same mark, and it spread to all casts. On top of that the
-  character pays for only 27 % of the casts, which is how it is in our count of mana.
+  character paid for only 27 % of the casts, because mana from the gem Mana Remnants did not count.
 - **Tornado:** Withered did not count at all, although the character has Withering Presence. Path of Building only knows a number that
   the player types in. Rage was too low too.
 
 On average poe.ninja shows more, because it fills in the maximum of Rage, charges and Withered whether a character can make them or not.
 Without those entries its numbers would be lower by up to 82 % (Glacial Lance), only the hound stays the same.
+
+## What was corrected afterwards
+
+| Skill | Ours before | Ours after | After / file |
+| --- | ---: | ---: | ---: |
+| Shattering Palm | 69k | 366k | 0.90 |
+| Flameblast | 80k | 249k | 0.82 |
+| Incendiary Shot | 39k | 51k | 0.82 |
+| Tornado | 101k | 185k | 0.73 |
+| Charged Slash | 14k | 85k | 0.45 |
+| Ice Nova | 11k | 74k | 0.37 |
+
+- **Average only:** an ordinary attack, or a skill that is held and released, now has the speed that Path of Building knows.
+- **Withered** counts, as many as really last at the same time, and Rage regeneration includes everything that increases it.
+- **Mana and Life Remnants** count as far as the character needs them, and fetching them takes time.
+- **Two curses with a limit of one** stay forbidden for builds that we make, there is no reason to do that.
+
+Charged Slash stays lower because the banner of that character cannot stand all the time, and the enemy has exposure only on
+poe.ninja. Ice Nova stays lower because Mana Tempest eats more mana than the character makes, and curses, Frost Bomb and the way
+to the remnants take 42 % of the time.
+
+These 15 characters are no proof for the corrected rules, because the corrections were made for them. That needs new ones.
+
+## Second round
+
+The corrected rules are frozen again with the commit that adds this section. The next five skills in reserve are Tear Through Reality and
+Contagion from the common ones, and Grim Pillars, Stormcaller Arrow and Frostbolt from the rare ones, after them Gladiator's Prowess,
+Ethereal Knives and Frost Wall. Everything else stays as above: level 96, at least 50k damage per second, the first one whose strongest skill it is.
+Passed if all five are possible and at most one differs from poe.ninja by more than a factor of two without a good reason.
+
+The searches (results 3 and 4) run with these corrected rules too, for the first 15 skills. The characters are measured again for that.
