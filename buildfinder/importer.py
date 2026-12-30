@@ -21,6 +21,9 @@ from .realism import judge
 from .treegraph import Node, TreeGraph
 
 
+TURNS = "Rigwald's Ferocity"         # the only support that asks for the number of the weapon set
+
+
 @dataclass(frozen=True)
 class Imported:
     build: Build
@@ -144,6 +147,9 @@ def _groups(data: GameData, found: dict, notes: list[str]) -> tuple[Group, ...]:
     if found["weaponSet"] != 1:
         notes.append(f"{main_name} uses weapon set {found['weaponSet']}. "
                      "It is the first set here, and the first one takes its place.")
+        if any(s["name"] == TURNS for s in main["supports"]):
+            notes.append(f"{TURNS} does something else in each weapon set. It counts as in the first one here, "
+                         "so the damage is not that of your file.")
 
     result, off, empty, unsure = [_group(data, main, "main")], 0, 0, set()
     if main["granted"]:

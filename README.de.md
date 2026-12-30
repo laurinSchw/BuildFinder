@@ -50,6 +50,7 @@ Heraus kommt eine kurze Liste von Änderungen, die beste zuerst, jeweils mit dem
 
 - **Bleibt gleich:** Klasse, Ascendancy, Level und Hauptskill. Eigene Items zählen mit ihren echten Werten.
 - **Neue Items** müssen die Grenzen unten einhalten.
+- **Diener:** Beschwört der Hauptskill Diener, zählt der Schaden aller Diener zusammen, und freies Spirit wird mit weiteren gefüllt. Dateien aus dem Spiel nennen immer nur einen Diener pro Sorte und kein Monster für Spectres. Beides kannst du vorher in Path of Building eintragen.
 - **Was das Programm nicht versteht, bleibt, wie es ist.** Ascendancy-Passives, Keystones und eigene Uniques, die Path of Building nicht mitzählt, tauscht es nicht aus. Bei anderen Passives steht es dabei.
 - **Eine Änderung kann Schaden kosten**, wenn der Build unter einem Mindestwert liegt, zum Beispiel unter 20.000 effektivem Leben auf Level 90. Die Liste sagt, wofür sie gut ist.
 - **Dauer:** `quick` misst 60.000 Builds, `normal` 200.000, `deep` 600.000. Mit 5 Prozessen dauerte `quick` vier Minuten, mit 6 Prozessen `normal` zehn bis zwölf.

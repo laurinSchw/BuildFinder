@@ -82,6 +82,8 @@ You can look at finished guides for four skills in [docs/guides](docs/guides).
 
 Class, ascendancy, level and main skill stay the same. Your own items count with their real values, new ones have to keep the [budget and gear limits](#budget-and-gear-limits). What the Build Finder does not understand stays as it is, and the notes say so.
 
+If your main skill summons minions, the damage of all your minions counts together, and free Spirit goes to more of them. Files from the game always say one minion of each kind and do not name the monster of your spectres. You can enter both in Path of Building before you export.
+
 A change can cost damage. That happens if your build is below one of the [minimum values](#how-it-searches), for example 20,000 effective HP at level 90. The list says what such a change is for.
 
 The numbers differ from those in your own Path of Building, because the Build Finder always calculates against a boss, with a plain mana flask but no other flasks, without charms and buffs that are only there for a while.

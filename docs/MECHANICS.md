@@ -56,5 +56,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 - **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.
 - **Runeforged bases and properties from the Genesis tree.** Too hard to get, this was decided on purpose.
 
-Two gaps belong to the mode that improves an existing build: it counts the damage of only one minion skill, and it
-does not use free Spirit.
+## Improving an existing build
+
+If the main skill summons, the damage of all minions of the character counts together, and free Spirit goes to more
+minions or another kind. They share one command per second and the place around the boss, and of the same ailment only
+the strongest counts. A search for a new build still counts the minions of one skill.
