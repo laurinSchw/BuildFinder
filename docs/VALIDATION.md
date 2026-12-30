@@ -130,7 +130,7 @@ These 15 characters are no proof for the corrected rules, because the correction
 
 ## Second round
 
-The corrected rules are frozen again with the commit that adds this section. The next five skills in reserve are Tear Through Reality and
+The corrected rules are frozen again at commit `f05a65d`. The next five skills in reserve are Tear Through Reality and
 Contagion from the common ones, and Grim Pillars, Stormcaller Arrow and Frostbolt from the rare ones, after them Gladiator's Prowess,
 Ethereal Knives and Frost Wall. Everything else stays as above: level 96, at least 50k damage per second, the first one whose strongest skill it is.
 Passed if all five are possible and at most one differs from poe.ninja by more than a factor of two without a good reason.
