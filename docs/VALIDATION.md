@@ -24,8 +24,11 @@ Leap Slam, Boneshatter, Shockchain Arrow, Sandblast, Dark Consequences, Earthqua
 ## Which characters
 
 One for each skill, level 96, in the order of the website. It is the first one whose strongest skill is the drawn one,
-by the damage that poe.ninja shows. If none of the first five fits, the next skill in reserve takes its place. Pages are opened
-by hand. Names and files stay out of this repository.
+by the damage that poe.ninja shows. If none of the first five fits, the next skill in reserve takes its place. Names and files stay
+out of this repository.
+
+*How the pages were opened:* one after the other in a normal browser, with a few seconds between them, about 95 characters in all three rounds.
+Small scripts did the clicking. poe.ninja offers other programs only its prices, so this should not become a habit.
 
 *Changed while choosing, before anything was measured:* the drawn skill has to deal at least 50k damage per second on
 poe.ninja. Without that the first five were almost always characters that use it only beside their main skill.
