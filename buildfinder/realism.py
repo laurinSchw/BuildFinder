@@ -56,6 +56,8 @@ class Source:
     chance: float | None = None       # chance per hit, 0..1
     hits_per_second: float | None = None
     roll: tuple[float, float] | None = None     # lowest roll as part of the highest, and the roll PoB assumes, 0..1
+    crit: tuple[float, float, float] | None = None      # chance per hit, share of critical ones PoB assumes, how much stronger
+    burst: float = 1.0                # so many hits come together, then there is a pause
     # limited uses: glory, combo, consumed charges
     uses_per_second: float | None = None
     max_uses_per_second: float | None = None
@@ -155,7 +157,8 @@ def rule_luck(s: Source, goal: Goal):
     """An ailment with a small chance is not always there."""
     if s.chance is None or s.hits_per_second is None or s.duration is None:
         return None
-    tries, chance = max(0.0, s.hits_per_second * s.duration), min(1.0, max(0.0, s.chance))
+    chance = 1 - (1 - min(1.0, max(0.0, s.chance))) ** s.burst
+    tries = max(0.0, s.hits_per_second * s.duration) / s.burst
     share = chance * tries if tries < 1 else 1 - (1 - chance) ** tries
     if share < 0.995:
         return share, f"active {share:.0%} of the time"
@@ -164,10 +167,14 @@ def rule_luck(s: Source, goal: Goal):
 def rule_roll(s: Source, goal: Goal):
     """The enemy suffers from the strongest of many ailments. With fewer hits there is less to choose from."""
     if s.roll and s.hits_per_second and s.duration:
-        (least, assumed), many = s.roll, s.hits_per_second * s.duration * min(1.0, s.chance or 0)
-        real = max(0.5, many / (many + 1))
-        if real < assumed - 0.01:
-            return (least + (1 - least) * real) / (least + (1 - least) * assumed), f"best of {max(1, many):.1f} hits, not of more"
+        (least, assumed), many = s.roll, max(s.hits_per_second * s.duration, s.burst) * min(1.0, s.chance or 0)
+        real, share = max(0.5, many / (many + 1)), 1.0
+        if s.crit:
+            chance, crits, worth = s.crit
+            share = min(1.0, (1 + (1 - (1 - chance) ** max(many, 1)) * (worth - 1)) / (1 + crits * (worth - 1)))
+        if real < assumed - 0.01 or share < 0.99:
+            share *= min(1.0, (least + (1 - least) * real) / (least + (1 - least) * assumed))
+            return share, f"best of {max(1, many):.1f} hits, not of more"
 
 
 def rule_uses(s: Source, goal: Goal):

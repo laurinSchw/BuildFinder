@@ -1075,12 +1075,17 @@ local function facts(env)
 		add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = interval, lasting = o.Duration and true or false })
 		for _, ailment in ipairs({ "Bleed", "Ignite", "Poison" }) do
 			local least, most = 0, 0
+			local hand = o.MainHand or o
 			for _, kind in ipairs(damageTypes) do
-				local hand = o.MainHand or o
 				least = least + (tonumber(o[ailment .. kind .. "Min"] or hand[ailment .. kind .. "Min"]) or 0)
 				most = most + (tonumber(o[ailment .. kind .. "Max"] or hand[ailment .. kind .. "Max"]) or 0)
 			end
+			-- The strongest one counts, so critical hits count more than their share, but PoB takes hits without a pause for it.
+			local crit = (tonumber(o.CritChance or hand.CritChance) or 0) / 100
+			local sure = 1 - (1 - crit) ^ m_max(n(ailment .. "StackPotential"), 1)
 			add(ailment:lower(), n(ailment .. "DPS"), { kind = "ailment", chance = n(ailment .. "Chance") / 100, hits = perHit,
+				crit = crit, critShare = sure, critWorth = tonumber(o.CritMultiplier or hand.CritMultiplier) or 1,
+				together = not o.HitSpeed and (o.Speed or 0) > 0 and perHit / o.Speed or 1,		-- hits of one use
 				duration = n(ailment .. "Duration"), least = most > 0 and least / most or 1,
 				roll = (tonumber(o[ailment .. "StacksMax"]) or 1) <= 1 and n(ailment .. "RollAverage") / 100 or nil })
 		end
@@ -2100,13 +2105,28 @@ local function chargedFacts(blend)
 	local kind = gem and gem.gemData and TAKES_ALL[gem.gemData.name]
 	if kind and first.chargeRates then
 		local env, most = lastEnv, tonumber(lastEnv.player.output[kind .. "ChargesMax"]) or 0
-		local lasts = tonumber(lastEnv.player.output[kind .. "ChargesDuration"]) or 15
-		certain = {}
-		for other, count in pairs(first.charges) do certain[other] = count end
-		certain[kind] = m_max(1, m_min(math.floor(m_max(EARNED, first.chargeRates[kind]) * lasts), most))
+		local lasts, rate = tonumber(lastEnv.player.output[kind .. "ChargesDuration"]) or 15, m_max(EARNED, first.chargeRates[kind])
 		local kept = perCharge(build.skillsTab.socketGroupList[1])
-		mostHits = PER_CHARGE * m_max(EARNED, first.chargeRates[kind]) * kept
-		local strong = blendedFacts(blend)
+		mostHits = PER_CHARGE * rate * kept
+		local function with(count)
+			certain = {}
+			for other, number in pairs(first.charges) do certain[other] = number end
+			certain[kind] = count
+			local f, hits, burning = blendedFacts(blend), 0, 0
+			f.burst = PER_CHARGE * count * kept
+			for _, source in ipairs(f.sources) do
+				if source.kind == "ailment" then burning = burning + source.dps * m_min(source.duration * rate / count, 1)
+				elseif not source.minion then hits = hits + source.dps * m_min(mostHits / m_max(f.speed, 0.01), 1) end
+			end
+			return f, hits + burning, burning
+		end
+		-- All charges together are stronger. But bleeding stays longer on the enemy with one after the other.
+		local count = m_max(1, m_min(math.floor(rate * lasts), most))
+		local strong, worth, burning = with(count)
+		if count > 1 and burning > 0.05 * worth then
+			local often, more = with(1)
+			if more > worth then strong = often end
+		end
 		certain, lastEnv, mostHits = nil, env, nil
 		for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy" }) do strong[key] = first[key] end
 		strong.kept = kept

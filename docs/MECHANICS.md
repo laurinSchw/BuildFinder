@@ -67,7 +67,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Order | Mechanic | Why it matters |
 |---|---|---|
 | 1 | Unbound Avatar | How fast it fills up is nowhere written |
-| 2 | Damage that a support adds to the main skill | For example Living Lightning or Volcanic Eruption. It is left out, so builds with them are a bit stronger than shown |
+| 2 | Damage that a support adds to the main skill | For example Living Lightning or Volcanic Eruption. On finished builds it was 15 % at most, less than any ordinary support brings in its place |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
 ## Stays out, and why
