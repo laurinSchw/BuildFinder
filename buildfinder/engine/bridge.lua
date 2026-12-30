@@ -8,6 +8,16 @@
 -- bf_read_xml(xml)    what a foreign build consists of, for buildfinder/importer.py
 
 local calcs = build.calcsTab.calcs
+
+-- PoB keeps one life back for Runic Ward while it takes damage away. With "25% of Life
+-- Loss from Hits is prevented" and a hit of several damage types it hands that one life
+-- out again after a deadly hit, and the dead character survived up to ten times as long.
+local reducePools = calcs.reducePoolsByDamage
+calcs.reducePoolsByDamage = function(...)
+	local pools = reducePools(...)
+	if pools.Life and pools.Life <= 1.01 and (pools.OverkillDamage or 0) > 0 then pools.Life = 0 end
+	return pools
+end
 local d = build.data
 local t_insert, m_max, m_min = table.insert, math.max, math.min
 

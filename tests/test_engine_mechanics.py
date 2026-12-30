@@ -2,9 +2,11 @@
 
 Skipped when Path of Building is not there.
 """
+import json
 import random
 import unittest
 from dataclasses import replace
+from pathlib import Path
 
 from buildfinder import pobcode
 from buildfinder.backend import BackendMissing
@@ -431,6 +433,19 @@ class Rewards(Mechanics):
         again = self.engine.measure_xml(pobcode.decode(code), self.goal, "Comet")
         self.assertEqual(again.resists, after.verdict.facts.resists)
         self.assertAlmostEqual(again.ehp, after.verdict.facts.ehp, places=3)
+
+
+class Survival(Mechanics):
+    def test_a_dead_blood_mage_is_dead(self):
+        """Path of Building let characters with Grasping Wounds survive up to ten times as long.
+        If a quarter of the life loss comes later, at most a third more can be survived."""
+        node = next(n.id for n in self.data.tree.nodes.values() if n.name == "Grasping Wounds")
+        build = Build.from_json(json.loads(Path(__file__).with_name("blood_mage.json").read_text("utf-8")))
+        self.assertIn(node, build.nodes)
+        before, after = (self.engine.measure(b, self.goal) for b in (replace(build, nodes=build.nodes - {node}), build))
+        for one, other in zip((before.ehp, *before.max_hits), (after.ehp, *after.max_hits)):
+            self.assertGreater(other, 1.1 * one)
+            self.assertLess(other, 1.4 * one)
 
 
 class Infusions(Mechanics):

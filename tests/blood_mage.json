@@ -1,0 +1,796 @@
+{
+ "character": "Witch",
+ "ascendancy": "Blood Mage",
+ "level": 96,
+ "groups": [
+  {
+   "skill": "Lightning Arrow",
+   "supports": [
+    "Ballistics",
+    "Deliberation",
+    "Elemental Armament II",
+    "Elemental Focus",
+    "Charged Shots II"
+   ],
+   "role": "main",
+   "level": 20,
+   "quality": 20,
+   "count": 1,
+   "monster": "",
+   "part": 1,
+   "exact": false,
+   "raw": "",
+   "trigger": ""
+  },
+  {
+   "skill": "Elemental Conflux",
+   "supports": [],
+   "role": "buff",
+   "level": 20,
+   "quality": 20,
+   "count": 1,
+   "monster": "",
+   "part": 1,
+   "exact": false,
+   "raw": "",
+   "trigger": ""
+  },
+  {
+   "skill": "Elemental Weakness",
+   "supports": [
+    "Heightened Curse"
+   ],
+   "role": "buff",
+   "level": 20,
+   "quality": 20,
+   "count": 1,
+   "monster": "",
+   "part": 1,
+   "exact": false,
+   "raw": "",
+   "trigger": ""
+  }
+ ],
+ "nodes": [
+  630,
+  1433,
+  1826,
+  2582,
+  3165,
+  3458,
+  3640,
+  4157,
+  4203,
+  4456,
+  5088,
+  7353,
+  8415,
+  8631,
+  9046,
+  9485,
+  11504,
+  11604,
+  12078,
+  12253,
+  13419,
+  13799,
+  14262,
+  14267,
+  14658,
+  14725,
+  15438,
+  15671,
+  16387,
+  16460,
+  16596,
+  17088,
+  17101,
+  17724,
+  18969,
+  20024,
+  20916,
+  21112,
+  21746,
+  21788,
+  23915,
+  24483,
+  24647,
+  24825,
+  24958,
+  25362,
+  26107,
+  26598,
+  27705,
+  27910,
+  28992,
+  29408,
+  29479,
+  30071,
+  30555,
+  30839,
+  30979,
+  31055,
+  31172,
+  31888,
+  32545,
+  32660,
+  32671,
+  32683,
+  32701,
+  33713,
+  34015,
+  34058,
+  34233,
+  34300,
+  34612,
+  35671,
+  35696,
+  36479,
+  36576,
+  36634,
+  36778,
+  36931,
+  38535,
+  38676,
+  38993,
+  39037,
+  39569,
+  41017,
+  41529,
+  41580,
+  41877,
+  42736,
+  43691,
+  43893,
+  44141,
+  44223,
+  44733,
+  44871,
+  45012,
+  45609,
+  46358,
+  46782,
+  48116,
+  48773,
+  49220,
+  49537,
+  50469,
+  53149,
+  53150,
+  53698,
+  53779,
+  53938,
+  53960,
+  54984,
+  55101,
+  56045,
+  56162,
+  56216,
+  56776,
+  57462,
+  57710,
+  58016,
+  59376,
+  60685,
+  60764,
+  61196,
+  62388,
+  64462
+ ],
+ "attributes": [
+  [
+   1433,
+   "Dexterity"
+  ],
+  [
+   1826,
+   "Dexterity"
+  ],
+  [
+   2582,
+   "Strength"
+  ],
+  [
+   4203,
+   "Strength"
+  ],
+  [
+   4456,
+   "Strength"
+  ],
+  [
+   9485,
+   "Strength"
+  ],
+  [
+   11604,
+   "Dexterity"
+  ],
+  [
+   12253,
+   "Dexterity"
+  ],
+  [
+   14262,
+   "Strength"
+  ],
+  [
+   14267,
+   "Dexterity"
+  ],
+  [
+   14658,
+   "Intelligence"
+  ],
+  [
+   15671,
+   "Intelligence"
+  ],
+  [
+   16387,
+   "Intelligence"
+  ],
+  [
+   16460,
+   "Strength"
+  ],
+  [
+   17088,
+   "Intelligence"
+  ],
+  [
+   21746,
+   "Strength"
+  ],
+  [
+   24647,
+   "Strength"
+  ],
+  [
+   24825,
+   "Strength"
+  ],
+  [
+   24958,
+   "Intelligence"
+  ],
+  [
+   26598,
+   "Strength"
+  ],
+  [
+   27705,
+   "Strength"
+  ],
+  [
+   29479,
+   "Strength"
+  ],
+  [
+   30555,
+   "Strength"
+  ],
+  [
+   30979,
+   "Strength"
+  ],
+  [
+   32701,
+   "Strength"
+  ],
+  [
+   34015,
+   "Intelligence"
+  ],
+  [
+   34058,
+   "Strength"
+  ],
+  [
+   35696,
+   "Intelligence"
+  ],
+  [
+   39037,
+   "Intelligence"
+  ],
+  [
+   41017,
+   "Intelligence"
+  ],
+  [
+   41877,
+   "Intelligence"
+  ],
+  [
+   42736,
+   "Intelligence"
+  ],
+  [
+   43691,
+   "Intelligence"
+  ],
+  [
+   44733,
+   "Intelligence"
+  ],
+  [
+   46358,
+   "Intelligence"
+  ],
+  [
+   48116,
+   "Strength"
+  ],
+  [
+   48773,
+   "Strength"
+  ],
+  [
+   50469,
+   "Strength"
+  ],
+  [
+   53960,
+   "Intelligence"
+  ],
+  [
+   54984,
+   "Intelligence"
+  ],
+  [
+   56045,
+   "Intelligence"
+  ],
+  [
+   56216,
+   "Intelligence"
+  ],
+  [
+   57710,
+   "Intelligence"
+  ],
+  [
+   59376,
+   "Intelligence"
+  ],
+  [
+   60685,
+   "Intelligence"
+  ],
+  [
+   61196,
+   "Intelligence"
+  ]
+ ],
+ "options": [
+  [
+   7855,
+   "28411"
+  ],
+  [
+   61559,
+   "37405"
+  ],
+  [
+   61963,
+   "53541"
+  ]
+ ],
+ "items": [
+  [
+   "Amulet",
+   {
+    "base": "Stellar Amulet",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:AllAttributes6",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:CriticalMultiplier5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:CriticalStrikeChance5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:IncreasedMana10",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:IncreasedLife6",
+      "roll": 0.5
+     }
+    ],
+    "runes": [],
+    "choices": [],
+    "anoint": "Jack of all Trades",
+    "raw": ""
+   }
+  ],
+  [
+   "Belt",
+   {
+    "base": "Forking Belt",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:ColdResist7",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:Strength6",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:ChaosResist5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:IncreasedLife7",
+      "roll": 0.5
+     }
+    ],
+    "runes": [],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Body Armour",
+   {
+    "base": "Shrouded Mail (Cold Resistance)",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:FireResist7",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LightningResist7",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:ColdResist5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:IncreasedLife10",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LocalIncreasedArmourAndEvasion5",
+      "roll": 0.5
+     }
+    ],
+    "runes": [
+     "Perfect Desert Rune",
+     "Perfect Desert Rune"
+    ],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Boots",
+   {
+    "base": "Dragonscale Boots",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:MovementVelocity5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LightningResist5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:Dexterity7",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:IncreasedLife6",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:ChaosResist3",
+      "roll": 0.5
+     }
+    ],
+    "runes": [
+     "Perfect Ward Rune"
+    ],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Gloves",
+   {
+    "base": "Barbed Bracers",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:IncreasedAttackSpeed3",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:CriticalStrikeChance3",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedLightningDamage6",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedFireDamage8",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedColdDamage6",
+      "roll": 0.5
+     }
+    ],
+    "runes": [
+     "Idol of Sirrius"
+    ],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Helmet",
+   {
+    "base": "Ancestral Tiara",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:FireResist7",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LightningResist7",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:ColdResist5",
+      "roll": 0.5
+     }
+    ],
+    "runes": [
+     "Idol of Egrin"
+    ],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Ring 1",
+   {
+    "base": "Kinetic Ring",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:Dexterity5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedFireDamage8",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedLightningDamage8",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedColdDamage6",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AllAttributes2",
+      "roll": 0.5
+     }
+    ],
+    "runes": [],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Ring 2",
+   {
+    "base": "Topaz Ring",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:AddedFireDamage8",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedLightningDamage8",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AddedColdDamage6",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:Dexterity5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AllAttributes2",
+      "roll": 0.5
+     }
+    ],
+    "runes": [],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Weapon 1",
+   {
+    "base": "Fanatic Bow",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:LocalIncreasedPhysicalDamagePercent7",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LocalAddedPhysicalDamage8",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LocalIncreasedCriticalStrikeChance3",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LocalIncreasedAttackSpeed3",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:LocalIncreasedPhysicalDamagePercentAndAccuracyRating5",
+      "roll": 0.5
+     }
+    ],
+    "runes": [
+     "Saqawal's Rune of the Sky",
+     "Farrul's Rune of the Hunt"
+    ],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   "Weapon 2",
+   {
+    "base": "Visceral Quiver",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Item:ProjectileSpeed3",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:AttackCriticalStrikeChance5",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:GlobalProjectileSkillGemLevel1",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:IncreasedAttackSpeed3",
+      "roll": 0.5
+     },
+     {
+      "mod": "Item:DamageWithBows3",
+      "roll": 0.5
+     }
+    ],
+    "runes": [],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ]
+ ],
+ "jewels": [
+  [
+   15438,
+   {
+    "base": "Emerald",
+    "rarity": "RARE",
+    "unique": "",
+    "affixes": [
+     {
+      "mod": "Jewel:JewelDamageVsRareOrUnique",
+      "roll": 0.5
+     },
+     {
+      "mod": "Jewel:JewelAttackSpeed",
+      "roll": 0.5
+     },
+     {
+      "mod": "Jewel:JewelCriticalDamage",
+      "roll": 0.5
+     }
+    ],
+    "runes": [],
+    "choices": [],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   32671,
+   {
+    "base": "Diamond",
+    "rarity": "UNIQUE",
+    "unique": "Heart of the Well",
+    "affixes": [],
+    "runes": [],
+    "choices": [
+     "Prefix Damage Gained As Fire",
+     "Prefix Damage Gained As Lightning"
+    ],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   36634,
+   {
+    "base": "Diamond",
+    "rarity": "UNIQUE",
+    "unique": "Prism of Belief",
+    "affixes": [],
+    "runes": [],
+    "choices": [
+     "Lightning Arrow"
+    ],
+    "anoint": "",
+    "raw": ""
+   }
+  ],
+  [
+   53779,
+   {
+    "base": "Diamond",
+    "rarity": "UNIQUE",
+    "unique": "Megalomaniac",
+    "affixes": [],
+    "runes": [],
+    "choices": [
+     "Chakra of Thought"
+    ],
+    "anoint": "",
+    "raw": ""
+   }
+  ]
+ ]
+}
