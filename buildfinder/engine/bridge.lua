@@ -1024,6 +1024,7 @@ local demon				-- Demon Form: how many of them on average, the share of the time
 local SACRIFICES = { ["Extraction"] = { life = 0.10 }, ["Sacrificial Offering"] = { life = 0.15 }, ["Guatelitzi's Ablation"] = { life = 0.25 },
 	["Medved's Felling"] = { felling = 0.01 }, ["Atziri's Impatience"] = { life = 0.25, mana = 0.25 } }
 local supportsIn		-- defined further down
+local bonusOf = setmetatable({}, { __mode = "k" })		-- charge rates -> charges for each one that something brings, kept out of the answer
 local groupOf = setmetatable({}, { __mode = "k" })		-- entry in "beside" -> its gems, kept out of the answer
 local TEMPEST = 5			-- seconds until a player lets a Mana Tempest go and makes a new one, estimated
 local SIPHONED = 0.07		-- chance of an infusion from Siphon Elements with quality
@@ -1804,10 +1805,12 @@ local function averageCharges(env, f)
 	end
 	local found
 	f.chargeRates = {}
+	bonusOf[f.chargeRates] = {}
 	any = any * ((rates.power or 0) + (rates.frenzy or 0) + (rates.endurance or 0)) / #CHARGES
 	for _, kind in ipairs(CHARGES) do
 		local rate = ((rates[kind:lower()] or 0) + any) * (1 + double + (more[kind:lower()] or 0))
 		f.chargeRates[kind] = rate
+		bonusOf[f.chargeRates][kind] = 1 + double + (more[kind:lower()] or 0)
 		local lasts = tonumber(o[kind .. "ChargesDuration"]) or 15
 		local spender = rate > 0 and (spent[kind:lower()] and "a passive or item" or spends(kind))
 		if spender == "Barrage" then lasts = 3 elseif spender then lasts = 0 end		-- each volley takes all of them
@@ -2398,6 +2401,7 @@ local function chargedFacts(blend)
 			if one.makes == kind:lower() and one.name == "Engage" then
 				each = PARRY.every / one.every
 				for _, extra in ipairs(supportsIn(groupOf[one], MORE_CHARGES)) do each = each * (1 + extra[1]) end
+				each = each * ((bonusOf[first.chargeRates] or {})[kind] or 1)
 			end
 		end
 		rate = m_max(first.earned, rate - m_max(each - most, 0) / PARRY.every)

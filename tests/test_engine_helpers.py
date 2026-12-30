@@ -471,6 +471,9 @@ class Eviscerate(Helpers):
         build = self.swordsman("Engage")
         more = self.judge(build.with_group(1, build.groups[1].with_supports(["Charge Profusion I"])))
         self.assertAlmostEqual(more.dps / plain.dps, 1, 1, "Engage brings three, and nobody can have a fourth")
+        luckier = self.judge(build.with_nodes({n.id for n in self.data.tree.nodes.values() if n.name == "Savagery"}))
+        self.assertGreater(luckier.facts.extra["chargeRates"]["Frenzy"], 1.1 * plain.facts.extra["chargeRates"]["Frenzy"])
+        self.assertAlmostEqual(luckier.facts.extra["paid"], plain.facts.extra["paid"], 3, "the additional charge is lost as well")
 
 
 class Pace(Helpers):

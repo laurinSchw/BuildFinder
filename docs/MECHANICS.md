@@ -34,7 +34,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Heralds | They are there with their supports. Their explosions need kills |
 | Infernal Cry | With the time it takes to shout |
 | Charges | As many as critical hits, stuns or Combat Frenzy really bring, and none that something spends |
-| Engage beside Eviscerate | Three Frenzy Charges for every parry, one chance every 4 seconds. Eviscerate takes all charges at once and strikes three times for each, more than the maximum are lost. Bleeding and ignite end in the pause between two uses |
+| Engage beside Eviscerate | Three Frenzy Charges for every parry, one chance every 4 seconds. Eviscerate takes all charges at once and strikes three times for each, more than the maximum are lost, additional ones from passives and supports as well. Bleeding and ignite end in the pause between two uses |
 | Skills from items | 38 of them can be the main skill, for example Fangs of Agnar, Blazing Vortex or Chaos Bolt. The item stays on, whatever else the search changes |
 | Time-Lost Jewels | With the affixes that strengthen passives in a radius. Not with the smallest budget |
 | From Nothing and Controlled Metamorphosis | They allow passives around a keystone or in a ring without a path to them. The search looks where several good ones lie together |

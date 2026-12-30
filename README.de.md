@@ -95,6 +95,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `gamedata.py` | Was die Suche über Gems, Items und Passives wissen muss |
 | `search/` | Die Suche: Supports, Buffs, Baum, Ausrüstung und der Gesamtablauf |
 | `check.py` | Unabhängige Regelprüfung, teilt absichtlich keinen Code mit der Suche |
+| `watch.py` | Zeigt im Terminal, wie weit Suchen sind: `python -m buildfinder watch` |
 | `guide.py` | Schreibt den Guide |
 | `jobs.py`, `server.py`, `page.html` | Suchaufträge und die Seite im Browser |
 | `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf, `view.lua` holt die Ansicht für die Seite |
