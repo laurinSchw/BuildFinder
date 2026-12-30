@@ -547,6 +547,29 @@ class Jewels(Helpers):
         self.assertFalse(check(self.data, jewel, Goal(budget="medium")))
 
 
+class Uniques(Helpers):
+    def test_uniques_on_bases_of_their_own_are_offered(self):
+        for name in ("Sable Edge", "Liminal Coil", "The Whispering Ice", "Twisted Empyrean"):
+            base = self.data.bases[self.data.uniques[name].base]
+            self.assertFalse(base.craftable, name)              # nobody finds that base without the unique
+            build = self.user("Comet").with_item("Weapon 1", Item(base.name, "UNIQUE", name))
+            self.assertFalse(self.measure(build).problems, name)
+
+    def test_drawbacks_nobody_calculates_keep_them_out(self):
+        for name in ("Hateforge", "Demon Stitcher", "Reins of the Lord", "Indigon", "Heroic Tragedy"):
+            self.assertNotIn(name, self.data.uniques)
+        for name in ("Atziri's Step", "Decree of Loyalty", "Skysliver"):    # these only sound bad
+            self.assertIn(name, self.data.uniques)
+
+    def test_a_wand_that_loves_curses(self):
+        wand = self.user("Comet").with_item("Weapon 1", Item(self.data.uniques["Liminal Coil"].base, "UNIQUE", "Liminal Coil"))
+        curses = [Group(c, role="buff") for c in ("Despair", "Enfeeble", "Temporal Chains")]
+        one, three = (self.judge(wand.with_buffs(curses[:n])) for n in (1, 3))
+        self.assertFalse(three.problems)                        # it knows no limit
+        self.assertGreater(three.raw_dps, 1.3 * one.raw_dps)
+        self.assertGreater(three.facts.busy, 2.5 * one.facts.busy)
+
+
 class SupportsWithAPrice(Helpers):
     def test_they_are_offered(self):
         from buildfinder.engine.game import KNOWN_PRICE

@@ -21,7 +21,7 @@ from buildfinder.search.finder import Finder, with_source
 
 BACKEND = None
 # Skills from uniques that nobody is offered yet, because Path of Building does not know a line on them.
-NOT_OFFERED = {"Fungal Terrain", "Coiling Bolts", "Perfect Draw", "Starborn Onslaught"}
+NOT_OFFERED = {"Perfect Draw"}
 
 
 def setUpModule():

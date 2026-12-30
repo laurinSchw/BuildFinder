@@ -319,9 +319,10 @@ def _variant(b: dict, first: dict, taken) -> str:
 def _bases(raw) -> dict[str, tuple[Base, dict]]:
     """Uniques use the plain name. It belongs to the same base that Path of Building takes for it."""
     result = {}
+    worn = {u["base"] for u in raw["uniques"]}      # some bases are hidden because they exist only as a unique
     for b in raw["bases"]:
         kind = b["type"]
-        if b["hidden"] or kind in NOT_RELEASED or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
+        if b["hidden"] and (b["name"] not in worn or b["name"] == "Timeless Jewel") or kind in NOT_RELEASED or NOT_A_BASE.search(b["name"]) or "Demigod" in b["id"] \
                 or "demigods" in b["tags"] or re.search(r"Modifiers? allowed|\{variant", b["implicit"]):
             continue
         if kind in WEAPONS:
@@ -345,7 +346,7 @@ def _bases(raw) -> dict[str, tuple[Base, dict]]:
             continue                            # differs in nothing that matters
         base = Base(name, slot, weapon, kind in TWO_HANDED, b["level"], sockets, tags, kinship, b["implicit"],
                     ("not_for_sale" not in b["tags"] or b["subType"] == "Radius" and "Diamond" not in b["name"])
-                    and b["name"] not in ONLY_UNIQUE
+                    and b["name"] not in ONLY_UNIQUE and not b["hidden"]
                     and not (name != b["name"] and "Unique" in b["id"]))
         if name != b["name"]:
             first, info = result[b["name"]]
@@ -405,9 +406,11 @@ def _runes(raw, bases) -> dict[str, tuple[tuple[str, ...], ...]]:
     return result
 
 
-HARMLESS = re.compile(r"cannot be Rerolled", re.I)
+HARMLESS = re.compile(r"cannot be Rerolled|cannot be (Light Stunned|Broken|inflicted on you|damaged by enemies)|Rolls only the minimum or maximum"
+                      r"|be a Power Charge Remnant instead|Lose 5 Life when you use a Skill|take Fire Damage instead of Physical"
+                      r"|take more Spell Damage instead|cannot bypass your Energy Shield", re.I)
 VERSION = re.compile(r"^(Pre |Current|Legacy \(|\d+\.\d)", re.I)
-BAD_LINE = re.compile(r"\b(cannot|can't|no longer|lose|less|sacrifice|only|disable|unable|instead|take \d)\b", re.I)
+BAD_LINE = re.compile(r"\b(cannot|can't|no longer|lose|losing|less|sacrifice|only|disable|unable|instead|take \d)\b", re.I)
 
 
 def _uniques(raw, bases) -> dict[str, Unique]:
