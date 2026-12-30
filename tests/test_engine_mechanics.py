@@ -8,7 +8,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from buildfinder import pobcode
+from buildfinder import guide, pobcode
 from buildfinder.backend import BackendMissing
 from buildfinder.check import check
 from buildfinder.engine import backend
@@ -16,8 +16,8 @@ from buildfinder.evaluator import Evaluator
 from buildfinder.model import Build, Goal, Group, Item
 from buildfinder.realism import judge
 from buildfinder.search import tree
-from buildfinder.search.core import Search
-from buildfinder.search.finder import Finder, with_source
+from buildfinder.search.core import Search, State
+from buildfinder.search.finder import Finder, Result, with_source
 
 BACKEND = None
 # Skills from uniques that nobody is offered yet, because Path of Building does not know a line on them.
@@ -271,10 +271,16 @@ class Charges(Mechanics):
         self.assertEqual(self.engine.measure(worn, self.goal).charges, facts.charges)
 
     def test_eviscerate_needs_a_charge_for_every_use(self):
-        facts = self.engine.measure(self.user("Eviscerate"), self.goal)
-        hit = next(s for s in facts.sources if s.kind == "hit")
-        self.assertEqual(hit.max_uses_per_second, 3 / 4, "three strikes per charge, one charge in 4 seconds")
-        self.assertAlmostEqual(facts.mana_cost, facts.extra["manaCost"] * 0.75 / facts.extra["speed"])
+        for sword, parries in (("Balanced Longsword", True), ("Greatsword", False)):
+            build = self.user("Eviscerate").with_item("Weapon 1", Item(sword))
+            facts = self.engine.measure(build, self.goal)
+            hit = next(s for s in facts.sources if s.kind == "hit")
+            self.assertEqual(hit.max_uses_per_second, 3 / 4, "three strikes per charge, one charge in 4 seconds")
+            self.assertAlmostEqual(facts.mana_cost, facts.extra["manaCost"] * 0.75 / facts.extra["speed"])
+            self.assertEqual(facts.extra["parries"], parries)
+            text = guide.write(self.data, Evaluator([self.engine], self.goal), Result(State(build, judge(facts, self.goal))))
+            self.assertIn("Frenzied Riposte", text)
+            self.assertEqual("second weapon set" in text, not parries)
         free = self.engine.measure(self.user("Double Strike" if "Double Strike" in self.data.skills else "Cyclone"), self.goal)
         self.assertIsNone(next(s for s in free.sources if s.kind == "hit").max_uses_per_second)
 

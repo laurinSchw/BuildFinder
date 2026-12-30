@@ -1004,7 +1004,6 @@ local MARK_BUFF = 10		-- seconds that the buff of a mark lasts, starts when the 
 local BANNERS = { ["War Banner"] = "WarBannerPlayer", ["Defiance Banner"] = "DefianceBannerPlayer", ["Dread Banner"] = "DreadBannerPlayer" }
 local GLORY_PER_HIT, GLORY_FOR_BANNER = 10, 100
 local PARRY = { every = 4, time = 0.75 }		-- seconds: how often a boss gives the chance for it, estimated, and how long it takes
-local canParry		-- does anything in the hands allow it? Defined further down
 local BROKEN = 15			-- seconds that fully broken armour stays broken
 local brokenArmour = false	-- calculate as if it were
 local SIGIL = 11.9			-- seconds that a Sigil of Power lasts
@@ -1193,8 +1192,9 @@ local function facts(env)
 			end
 		end
 		if effect.id == "EngagePlayer" and other ~= skill and other.socketGroup and other.socketGroup.enabled and other.socketGroup ~= playerGroup
-				and not other.activeEffect.statSet.skillFlags.disable and canParry() then
-			-- parry, then stab: that brings several Frenzy Charges at once
+				and not other.activeEffect.statSet.skillFlags.disable then
+			-- Parry, then stab: that brings several Frenzy Charges at once. If the weapon cannot parry, one in the
+			-- second weapon set can, see the guide.
 			local set = effect.statSets[1].levels[other.activeEffect.level]
 			local time = PARRY.time + 1 / m_max(env.player.weaponData1.AttackRate or 1, 0.1) / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
 			busy = busy + time / PARRY.every
@@ -1412,7 +1412,7 @@ end
 
 -- Some helpers only work for a part of the time, PoB counts them always. PARTIAL gives
 -- the share of the time. false: so little that it is not worth asking.
-canParry = function()
+local function canParry()		-- does anything in the hands allow it?
 	local items, slots = build.itemsTab.items, build.itemsTab.slots
 	for _, gems in ipairs({ itemLib.getDefaultSkills(items[slots["Weapon 1"].selItemId], items[slots["Weapon 2"].selItemId]) }) do
 		for _, gem in pairs(gems) do if type(gem) == "table" and gem.name == "Parry" then return true end end
@@ -2098,14 +2098,16 @@ local CHARGED = {
 -- These cannot be used at all without one, and take all there are. Every charge is three strikes of Eviscerate,
 -- each stronger than the one before.
 local TAKES_ALL, PER_CHARGE = { Eviscerate = "Frenzy" }, 3
-local EARNED = 1 / 4		-- charges per second that a player makes somehow, estimated, the same as in __init__.py
 local function chargedFacts(blend)
 	local first = blendedFacts(blend)
+	-- One charge for every parry, with the support Frenzied Riposte in another attack. Nobody needs a special weapon
+	-- for the skill itself, the second weapon set is free for one that can parry.
+	first.earned, first.parries = 1 / PARRY.every, canParry()
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
 	local kind = gem and gem.gemData and TAKES_ALL[gem.gemData.name]
 	if kind and first.chargeRates then
 		local env, most = lastEnv, tonumber(lastEnv.player.output[kind .. "ChargesMax"]) or 0
-		local lasts, rate = tonumber(lastEnv.player.output[kind .. "ChargesDuration"]) or 15, m_max(EARNED, first.chargeRates[kind])
+		local lasts, rate = tonumber(lastEnv.player.output[kind .. "ChargesDuration"]) or 15, m_max(first.earned, first.chargeRates[kind])
 		local kept = perCharge(build.skillsTab.socketGroupList[1])
 		mostHits = PER_CHARGE * rate * kept
 		local function with(count)
@@ -2129,7 +2131,7 @@ local function chargedFacts(blend)
 		end
 		certain, lastEnv, mostHits = nil, env, nil
 		for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy" }) do strong[key] = first[key] end
-		strong.kept = kept
+		strong.kept, strong.earned, strong.parries = kept, first.earned, first.parries
 		return strong
 	end
 	local rule = gem and gem.gemData and CHARGED[gem.gemData.name]

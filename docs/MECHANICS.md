@@ -18,7 +18,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Glory and combo | A lasting effect like the Sand Disk stays as long as its duration says, with one use every 8 seconds |
 | Barrage | Path of Building repeats every shot. Here it repeats one per cooldown, and using it takes time |
 | Freezing Mark, Voltaic Mark | Work for 10 seconds each time the boss is frozen or electrocuted. Path of Building's own build-up says how often that is |
-| Eviscerate and Wind Serpent's Fury | Cannot be used without a Frenzy Charge. One charge every 4 seconds is assumed, or more if the build makes more |
+| Eviscerate and Wind Serpent's Fury | Cannot be used without a Frenzy Charge. One charge every 4 seconds is assumed, for a parry and the support Frenzied Riposte in another attack, or more if the build makes more. The guide says when a weapon that can parry has to go into the second weapon set |
 | Frost Bomb beside another skill | Exposure, and a cold infusion every 6 seconds, for Spark and Ice Nova. With Elemental Equilibrium it is a fire infusion for Comet and Ball Lightning. It takes time and mana |
 | Powered by Verisium | Four infusions of any kind, as often as the Runic Ward pays for them. That ward then protects nobody |
 | Siphon Elements | 7 % chance of an infusion for each freeze, shock and ignite |

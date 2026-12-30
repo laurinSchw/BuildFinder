@@ -374,12 +374,22 @@ class Eviscerate(Helpers):
         self.assertEqual(facts.charges, ())
         self.assertGreater(facts.extra["speed"], 5)                 # nine strikes in a row, not one after a break
 
-    def test_who_cannot_parry_cannot_engage(self):
-        axe = self.user("Eviscerate", "Engage")
+    def test_who_cannot_parry_does_it_with_the_second_weapon_set(self):
         two_handed = max((b for b in self.data.bases.values() if b.weapon == "Two Hand Sword" and b.craftable
                           and b.level_req <= 90 and "Parry" not in b.implicit), key=lambda b: b.level_req)
-        facts = self.measure(axe.with_item("Weapon 1", Item(two_handed.name)))
-        self.assertEqual((facts.extra["chargeRates"]["Frenzy"], facts.busy), (0, 0))
+        facts = self.measure(self.user("Eviscerate", "Engage").with_item("Weapon 1", Item(two_handed.name)))
+        self.assertAlmostEqual(facts.extra["chargeRates"]["Frenzy"], 0.75, 3)
+        self.assertFalse(facts.extra["parries"])
+        axe = self.measure(self.user("Sunder", "Engage", weapon="Two Hand Mace"))
+        self.assertEqual(axe.extra["chargeRates"]["Frenzy"], 0, "Engage needs a sword")
+
+    def test_bleeding_ends_before_the_next_charge(self):
+        verdict = self.judge(self.swordsman(supports=["Bleed III"]))
+        bleed = next(s for s in verdict.facts.sources if s.name == "bleed")
+        self.assertEqual(bleed.burst, 3, "one charge after the other, that is better for bleeding than all at once")
+        why = {c.rule: c.factor for c in verdict.corrections if c.target == "bleed"}
+        self.assertAlmostEqual(why["luck"], min(1, bleed.duration / 4), 2)
+        self.assertLess(why["roll"], 1, "fewer critical hits to choose from than Path of Building thinks")
 
     def test_supports_keep_or_add_charges(self):
         plain = self.judge(self.swordsman("Engage"))

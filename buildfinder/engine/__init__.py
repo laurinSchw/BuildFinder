@@ -20,7 +20,7 @@ from pathlib import Path
 from .. import pobcode, prices
 from ..backend import Backend, BackendMissing
 from ..files import patient, swap_in
-from ..gamedata import GameData
+from ..gamedata import SPENDS, GameData
 from ..model import Build, Goal
 from ..realism import Facts, Source
 from .game import BY_TOTEM, CAMPAIGN, game_data
@@ -35,11 +35,6 @@ FOREIGN_LIMIT = 90                         # seconds; a build of a stranger must
 # How often skills that must be earned can be used against one boss, per second.
 # Path of Building does not limit them at all, these are cautious estimates.
 USES = {"glory": 1 / 8, "combo": 1 / 4}
-# Skills nobody can use without a charge, and how often one charge makes them hit. Players get
-# charges from parrying, deflecting and the like, which nobody can calculate: at least one
-# every 4 seconds, estimated.
-SPENDS = {"Eviscerate": ("Frenzy", 3), "Wind Serpent's Fury": ("Frenzy", 1)}
-EARNED = 1 / 4
 # Toads jump out of two cursed areas four times a second each, as long as the enemy stands in both. Estimated.
 ON_THE_SPOT = {"Dark Consequences": 0.75}
 # Charges of the mana flask for one throw.
@@ -246,8 +241,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         if raw.get("trapCooldown"):             # PoB throws traps as fast as the hands allow
             limits.append(1 / raw["trapCooldown"])
         if skill.name in SPENDS:
-            kind, hits = SPENDS[skill.name]
-            limits.append(hits * max(EARNED, raw["chargeRates"].get(kind, 0)) * raw.get("kept", 1))
+            kind, hits = SPENDS[skill.name]     # "earned": how many there are if PoB sees no way to make them
+            limits.append(hits * max(raw["earned"], raw["chargeRates"].get(kind, 0)) * raw.get("kept", 1))
         # Whoever has to wait for the next use can do something else in the meantime.
         limits = [limit / (1 - raw["busy"]) for limit in limits]
     allies = [a for a in raw.get("allies") or () if a.get("minions") and not a["problem"]]

@@ -29,6 +29,7 @@ FREEING = ("From Nothing", "Controlled Metamorphosis")      # jewels that allow 
 BY_THE_WAY = frozenset({"Sceptre", "Wand"})      # held beside another weapon although the skill does not use them
 GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
 NEED_A_SOURCE = ("Cast on", "Elemental Invocation", "Spell Totem", "Ancestral Warrior Totem")     # gems that do something when another skill does something
+SPENDS = {"Eviscerate": ("Frenzy", 3), "Wind Serpent's Fury": ("Frenzy", 1)}      # not without a charge, hits for each
 NEED_CHARGES = ("Spell Totem", "Ancestral Warrior Totem")       # for these the other skill makes charges
 BANNERS = ("War Banner", "Defiance Banner", "Dread Banner")     # only one can stand at a time
 MAKE_CHARGES = ("Perfected Endurance", "Enduring Impact II", "Enduring Impact I")      # supports the other skill starts with

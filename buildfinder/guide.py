@@ -9,7 +9,7 @@ from itertools import zip_longest
 
 from . import uniques
 from .evaluator import Evaluator
-from .gamedata import BUDGETS, NEED_CHARGES, GameData
+from .gamedata import BUDGETS, NEED_CHARGES, SPENDS, GameData
 from .model import Build, Goal, Item
 from .realism import misses
 from .search.finder import Result
@@ -214,6 +214,14 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     elif build.main.trigger:
         out += [f"A totem uses {build.main.skill} for you. Put {build.main.skill} and its supports into the "
                 f"{build.main.trigger} gem.", ""]
+    if build.main.skill in SPENDS:
+        kind, earned = SPENDS[build.main.skill][0], facts.extra.get("earned", 0)
+        engage = any(g.skill == "Engage" for g in build.buffs)
+        if engage or facts.extra.get("chargeRates", {}).get(kind, 0) < earned:
+            how = "use Engage" if engage else "hit with another attack that has the support Frenzied Riposte"
+            where = "" if facts.extra.get("parries") else (" Your weapon cannot parry, so put a sword that can, or a buckler, "
+                                                           "into the second weapon set.")
+            out += [f"{build.main.skill} needs {kind} Charges. Parry the boss about every {1 / earned:.0f} seconds, then {how}.{where}", ""]
     kind = data.monsters.get(build.main.monster, "")
     many = f" ({facts.minions:.0f} of them)" if facts.minions > 1 else ""
     out.append(f"- **{build.main.skill}{f' of {kind}' if kind else ''}{many}:** {', '.join(build.main.supports) or 'no supports'}")
