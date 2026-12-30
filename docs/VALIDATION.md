@@ -167,6 +167,6 @@ Snap 275k (0.08). Of the first 15 only Rain of Arrows and Blade of Night are sti
 
 ## Third round
 
-The same again with the next five classes: Lich, Knight, Invoker, Assassin, Infiltrator (after them Shaman, Chronomancer). Passed if all five are possible,
+The rules are frozen for the third time at commit `2a5bddf`. The same again with the next five classes: Lich, Knight, Invoker, Assassin, Infiltrator (after them Shaman, Chronomancer). Passed if all five are possible,
 apart from curses above the limit, and at most one differs by more than a factor of two without a good reason. Whatever comes out, the searches
 (results 3 and 4) start with these rules, for the first 15 skills. The characters are measured again for that.
