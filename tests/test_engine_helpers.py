@@ -492,12 +492,14 @@ class Pace(Helpers):
             with self.subTest(skill):
                 self.assertEqual(self.share(skill, weapon=weapon)[1], [])
 
-    def test_what_is_held_and_released_is_as_fast_as_the_shortest_hold(self):
-        verdict, limits = self.share("Flameblast")
-        self.assertEqual(limits, [])
-        hit = next(s for s in verdict.facts.extra["sources"] if s["name"] == "hit")
-        self.assertAlmostEqual(hit["uses"], verdict.facts.extra["hitSpeed"])
-        self.assertLess(hit["uses"], verdict.facts.extra["speed"], "that one counts the stages")
+    def test_what_is_held_and_released_gathers_all_its_stages(self):
+        for skill, weapon, stages, end in (("Flameblast", None, 10, 0.6), ("Supercharged Slam", "Two Hand Mace", 3, 1.0)):
+            with self.subTest(skill):
+                verdict, limits = self.share(skill, weapon=weapon)
+                extra = verdict.facts.extra
+                self.assertAlmostEqual(extra["speed"] / extra["hitSpeed"], stages, 1)
+                self.assertAlmostEqual(limits[0].factor, extra["holds"] / (extra["holds"] + end), 3, "the end takes time too")
+                self.assertAlmostEqual(verdict.facts.mana_cost, extra["manaCost"] * limits[0].factor, 3, "and costs nothing")
 
     def test_an_infusion_does_not_slow_the_skill_down(self):
         verdict, limits = self.share("Ice Nova", "Frost Bomb")

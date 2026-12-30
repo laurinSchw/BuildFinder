@@ -53,6 +53,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Withered | 5 % more damage over time for each one, 10 at most. From Withering Presence, Withering Touch and items, as many as last at the same time. With Blackflame or Cospri's Will they stay |
 | Mana Remnants, Life Remnants | As many as the character needs and as critical hits on an enemy with an elemental ailment, or hits, bring. Fetching four of them takes two seconds, less with more reach and none in close combat |
 | Skills that Path of Building marks as "average only" | Ordinary attacks, and skills that are held and released, have the speed it knows. Explosions that something else has to cause come once in two seconds at most |
+| Flameblast, Supercharged Slam, Bonestorm, Incinerate | Held until all stages are gathered. The end of Flameblast (0.6 seconds) and Supercharged Slam (1 second) takes time too, Path of Building leaves it out |
 | Burning, chilled, shocked, poisoned and bleeding enemies, recent critical hits | If the hits of the main skill cause it at least 95 % of the time. Shock also makes all damage stronger |
 | Infernal Step | Three Sacrificial Flames, one more with every use |
 | Exposure from Fire, Cold and Lightning Exposure | 8 seconds for every ignite, freeze or shock of the main skill |
@@ -84,6 +85,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 - **60 supports.** 21 need kills or corpses. The others have an effect that Path of Building does not calculate, for example Combo Finisher or
   Spectral Volley. Their number would be too good.
+- **More than one stage of Worldcutter.** How long a stage takes is nowhere written.
 - **What a charge adds to Lightning Spear, Whirlwind Lance, Bonestorm and Flame Breath.** The first three only hit
   more enemies or a larger area with it, and Path of Building does not calculate it for Flame Breath.
 - **Infusions from Orb of Storms and Snap.** An orb brings one every 12 seconds and costs more time than it gives

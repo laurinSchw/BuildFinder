@@ -245,13 +245,16 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             limits.append(hits * (raw.get("paid") or max(raw["earned"], raw["chargeRates"].get(kind, 0))) * raw.get("kept", 1))
         # Whoever has to wait for the next use can do something else in the meantime.
         limits = [limit / (1 - raw["busy"]) for limit in limits]
+    # What is held and released has an end that takes time too, and costs nothing.
+    held = raw["holds"] / (raw["holds"] + raw["release"]) if raw.get("holds") else 1.0
+    pace = [1 / (raw["holds"] + raw["release"])] if raw.get("holds") else []
     allies = [a for a in raw.get("allies") or () if a.get("minions") and not a["problem"]]
     kinds = [(raw["minions"], [s for s in raw["sources"] if s.get("minion")])] if raw.get("minions") else []
     sources = []
     for s in raw["sources"]:
         if s.get("minion"):
             continue
-        most = [*limits, *([ONLY_AVERAGE] if skill and s["average"] and s.get("kind") != "dot" else [])]
+        most = [*limits, *pace, *([ONLY_AVERAGE] if skill and s["average"] and s.get("kind") != "dot" else [])]
         if skill and s.get("part") and (skill.name, skill.parts[s["part"] - 1]) in ON_STUN:
             most.append(raw[ON_STUN[skill.name, skill.parts[s["part"] - 1]]])
         limit = min(most) if most else None
@@ -277,7 +280,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         raw = {**raw, "problems": [*raw["problems"], f"nothing grants {skill.name}"]}
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
     # Path of Building's costs are for using the skill without a pause.
-    used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else 1.0
+    used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else held
     beside = min(raw.get("besideMana", 0), raw["manaCost"])             # goes on while the main skill waits
     mana, life, trigger = used * (raw["manaCost"] - beside) + beside, used * raw["lifeCost"], raw.get("trigger")
     if trigger:                                 # somebody uses another skill all the time and pays for it

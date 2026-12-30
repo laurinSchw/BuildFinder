@@ -185,7 +185,7 @@ def rule_uses(s: Source, goal: Goal):
     if s.uses_per_second and s.max_uses_per_second is not None:
         share = min(1.0, s.max_uses_per_second / s.uses_per_second)
         if share < 1:
-            return share, f"only {s.max_uses_per_second:.2f} uses per second are paid for"
+            return share, f"only {s.max_uses_per_second:.2f} uses per second are possible"
 
 
 def rule_empowered(s: Source, goal: Goal):

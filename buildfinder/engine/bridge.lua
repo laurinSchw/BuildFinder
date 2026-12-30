@@ -651,6 +651,12 @@ local function grantedGroups(level, wanted)
 	return found
 end
 
+-- Skills that are held to gather stages, whose time for a stage PoB knows. They are released with as many as they can have:
+-- a stage nearly always brings more than it takes, and PoB takes one if nobody says how many. It cuts the number itself.
+local ALL_STAGES = 99
+local STAGED = { Flameblast = true, Bonestorm = true, Incinerate = true, ["Supercharged Slam"] = true }
+local function stagesOf(name) return STAGED[name] and ALL_STAGES or nil end
+
 -- What a player can change on a granted skill: its supports and its settings.
 local function customized(group, custom)
 	local new, gems = copyTable(group, true), { copyTable(group.gemList[1], true) }
@@ -679,6 +685,9 @@ local function rawGroup(text)
 	local ok, message = pcall(skills.LoadSkill, skills, node, "finder")
 	skills.skillSets.finder = nil
 	if not ok then error(message, 0) end
+	for _, gem in ipairs(set.socketGroupList[1].gemList) do
+		gem.skillStageCount = gem.gemData and stagesOf(gem.gemData.name) or gem.skillStageCount
+	end
 	return set.socketGroupList[1]
 end
 
@@ -836,7 +845,7 @@ local function apply(want, everything)
 		t_insert(gems, { gemId = gem.id, nameSpec = gem.name, level = m_min(group.level, most), quality = group.quality,
 			enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = group.count or 1, corrupted = corrupted or false,
 			corruptLevel = group.exact and m_max(group.level - most, 0) or 0,
-			statSet = { [gem.grantedEffectId] = bySupport and 1 or group.part }, statSetCalcs = {} })
+			statSet = { [gem.grantedEffectId] = bySupport and 1 or group.part }, statSetCalcs = {}, skillStageCount = stagesOf(gem.name) })
 		if onlySummons(gem) then
 			gems[1].statSet, gems[1].skillMinionSkill = {}, group.part
 			gems[1].skillMinion = group.monster ~= "" and group.monster or nil
@@ -1101,6 +1110,16 @@ local function remnantsOf(env)
 		end
 	end
 	return found
+end
+
+-- Seconds that the end of a held skill takes, when nothing else can be used. PoB leaves them out.
+local function releaseTime(skill)
+	local effect = skill.activeEffect
+	local set = effect.statSet and (effect.statSet.statSet or effect.statSet) or {}
+	for _, stat in ipairs(set.constantStats or {}) do
+		if stat[1] == "channel_skill_end_animation_duration_override_ms" then return stat[2] / 1000 end
+	end
+	return 0
 end
 
 local function facts(env)
@@ -1375,6 +1394,7 @@ local function facts(env)
 		resists = { n("FireResist"), n("ColdResist"), n("LightningResist") }, chaosResist = n("ChaosResist"),
 		chaosImmune = env.modDB:Flag(nil, "ChaosInoculation") and true or false,
 		missingAttributes = missing, missingBy = reasons, problems = problems,
+		holds = releaseTime(skill) > 0 and o.HitTime or nil, release = releaseTime(skill),
 		speed = o.Speed or 0, hitSpeed = o.HitSpeed or 0, cooldown = o.Cooldown or 0, crit = n("CritChance"),
 		onlyAverage = onlyAverage,
 		hitChance = n("HitChance"), area = tonumber(o.AreaOfEffectRadiusMetres) or 0,
@@ -2840,7 +2860,7 @@ local function describeGroup(entry, turn)
 		for _, map in pairs(gem.skillMinionSkillStatSetIndexLookup or {}) do
 			for _, index in pairs(map) do if index ~= 1 then strange("a chosen part of the minion's skill") end end
 		end
-		if (gem.skillPart or 1) ~= 1 or (gem.skillStageCount or 1) ~= 1 or (gem.skillMineCount or 1) ~= 1 then strange("a chosen number of stages") end
+		if (gem.skillPart or 1) ~= 1 or (gem.skillStageCount or 1) ~= 1 and not stagesOf(skill.name) or (gem.skillMineCount or 1) ~= 1 then strange("a chosen number of stages") end
 		if gem.skillMinionItemSet then strange("items for the minion") end
 		if gem.gemData and gem.gemData.grantedEffectList[2] and (gem.enableGlobal1 == false or gem.enableGlobal2 == false)
 			and (gem.gemData.vaalGem or effect.hasGlobalEffect) then strange("a part of the skill is switched off") end
