@@ -113,6 +113,37 @@ def craft(search: Search, state: State, where, only=None) -> State:
     return best
 
 
+def weapon_kinds(search: Search, state: State) -> list[tuple[str, State]]:
+    """Every other kind of weapon with its best plain base, the most promising first. A plain
+    wand is worth nothing and a plain sceptre brings Spirit and resistances, so each is judged
+    by the damage with the one affix that helps most. Other items can make up for resistances."""
+    data, now = search.data, state.build.item("Weapon 1")
+    worn_kind = data.bases[now.base].weapon if now else ""
+    kinds: dict[str, list[State]] = {}
+    bases = [b for b in data.bases_for("Weapon 1", state.build) if b.weapon != worn_kind]
+    for base, new in zip(bases, search.states([place(search, state.build, "Weapon 1", data.plain(b.name)) for b in bases])):
+        if new.verdict.dps > 0:
+            kinds.setdefault(base.weapon, []).append(new)
+    ranked = []
+    for kind in sorted(kinds):
+        start = max(kinds[kind], key=lambda s: (s.verdict.dps, s.score))
+        item = start.build.item("Weapon 1")
+        made = [_with_affix(search, item, mod, state.build.level) for _, mod in sorted(data.rollable(item.base, state.build.level).items())]
+        looks = search.states([place(search, start.build, "Weapon 1", i) for i in made if data.item_allowed(i)])
+        ranked.append((max([start, *looks], key=lambda s: s.verdict.dps).verdict.dps, kind, start))
+    ranked.sort(key=lambda r: (-r[0], r[1]))
+    return [(kind, start) for _, kind, start in ranked]
+
+
+def switch_weapon(search: Search, start: State) -> State:
+    """Finish the plain weapon of ``start``, and let everything else make up for what the old one gave."""
+    now = craft(search, start, "Weapon 1", {start.build.item("Weapon 1").base})
+    for where in places(search, now.build):
+        if where != "Weapon 1" and where not in search.locks.slots and not isinstance(where, int):
+            now = fit(search, now, where)
+    return now
+
+
 def _affixes(search: Search, state: State, where, mods, order):
     """Add the affix with the best gain until the item is full, then exchange."""
     data = search.data

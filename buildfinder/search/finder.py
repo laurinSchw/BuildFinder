@@ -25,6 +25,8 @@ from .home import loose
 
 
 HOPELESS = 0.02      # of the best starting plan
+FAR_OFF = 0.5        # of the score, another way to use the skill below that is not worth the work
+PAIR = 0.03          # how much more two things have to be worth together
 WANDER = 0.06        # how much weaker a build may be to go on from it, at the start
 
 
@@ -165,6 +167,8 @@ class Finder:
         state = supports.for_source(search, supports.optimise(search, state, quick=bool(plan.trigger)))
         for where in gear.places(search, state.build):
             state = gear.craft(search, state, where)
+        for _, other in gear.weapon_kinds(search, state)[:1]:
+            state = max(state, gear.switch_weapon(search, other), key=lambda s: s.score)
         state = supports.for_source(search, supports.optimise(search, state, quick=True))
         # Cheap, and good for every class: else many classes run out of budget before they get here.
         state = tree.choose_rewards(search, supports.for_buffs(search, buffs.optimise(search, state)))
@@ -447,6 +451,9 @@ class Moves:
                 self.all["jewel with a radius"] = self.radius_jewel
             if data.near:
                 self.all["passives without a path"] = self.free_passives
+            self.all["unique and ascendancy"] = self.pair
+            if self._uses(skill):
+                self.all["another way to use it"] = self.other_use
         if self.kinds:
             self.all["other monster"] = self.other_monster
         if triggered:
@@ -495,23 +502,11 @@ class Moves:
         """A staff instead of wand and focus means giving up two items at once."""
         if "Weapon 1" in search.locks.slots:
             return state
-        now = state.build.item("Weapon 1")
-        kind = self.data.bases[now.base].weapon if now else ""
-        bases = self.data.bases_for("Weapon 1", state.build)
-        wanted = self._next("weapon", sorted({b.weapon for b in bases} - {kind}))
-        if wanted is None:
+        starts = dict(gear.weapon_kinds(search, state))
+        kind = self._next("weapon", starts)
+        if kind is None or starts[kind].score <= 0:
             return state
-        plain = [gear.place(search, state.build, "Weapon 1", self.data.plain(b.name))
-                 for b in bases if b.weapon == wanted]
-        best = max(search.states(plain), key=lambda s: s.score)
-        if best.score <= 0:
-            return state
-        base = best.build.item("Weapon 1").base
-        only = {b.name for b in bases if b.name == base}
-        best = gear.craft(search, best, "Weapon 1", only)
-        for where in ("Weapon 2", "Helmet", "Body Armour"):
-            if where in gear.places(search, best.build):
-                best = gear.fit(search, best, where)
+        best = gear.switch_weapon(search, starts[kind])
         locks = frozenset({"Weapon 1"})
         return self.repair(self._with(search, slots=locks), best)
 
@@ -607,6 +602,8 @@ class Moves:
     def other_source(self, search: Search, state: State) -> State:
         """Trigger the main skill with something else, and fit the rest to it."""
         build = state.build
+        if build.source is None:                # the player uses it by now
+            return state
         names = [s for s in self.data.sources(build) if s != build.source.skill]
         name = self._next("source", self.rng.sample(names, len(names)))
         if name is None:
@@ -620,6 +617,76 @@ class Moves:
         if now.score <= 0:
             return state
         return self.repair(search, supports.for_source(search, now, quick=False))
+
+    def _uses(self, skill: str) -> list[str]:
+        """The gems that can use this skill for the player."""
+        if skill not in self.data.skills or self.data.skills[skill].inside:
+            return []
+        return sorted({p.trigger for p in self.data.plans_for(skill) if p.trigger})
+
+    def other_use(self, search: Search, state: State) -> State:
+        """A trigger is where a search started, not a duty: the player can use the skill
+        as well, or another gem. What was made for one way often helps the other too."""
+        build = state.build
+        kinds = [k for k in ["", *self._uses(build.main.skill)] if k != build.main.trigger]
+        kind = self._next("use", kinds)
+        if kind is None:
+            return state
+        plain = build.with_main(replace(build.main, trigger=kind)).with_buffs(g for g in build.buffs if g.role != "source")
+        ideas = [plain]
+        if kind and Plan("", trigger=kind).needs_source:
+            ideas = [with_source(plain, name) for name in self.data.sources(plain)]
+        now = max(search.states(ideas), key=lambda s: s.score, default=state)
+        if now.score > 0:
+            now = supports.for_source(search, supports.optimise(search, now, quick=True))
+        if now.score < FAR_OFF * state.score or now.score <= 0:     # to fit everything else to it costs a lot
+            return state
+        return now if better(now, state) else self.repair(search, now)
+
+    def pair(self, search: Search, state: State) -> State:
+        """Some uniques only pay off with one passive of the ascendancy, and the other way
+        round. So look at every two of them together, and force in those that are worth
+        more than both alone."""
+        data, build = search.data, state.build
+        nodes = [n for n in data.tree.nodes.values() if n.kind == "notable" and n.id not in build.nodes
+                 and n.ascendancy and n.ascendancy == data.world(build.ascendancy)]
+        if not nodes:
+            return state
+        if "pairs" not in search.memo:
+            search.memo["pairs"] = self._pairs(search, state, nodes)
+        there, left = {n.id for n in nodes}, search.memo["pairs"]
+        choice = next((p for p in left if p[2] in there and p[0] not in search.locks.slots), None)
+        if choice is None:
+            return state
+        left.remove(choice)             # each gets one chance, there are other moves
+        where, item, node = choice
+        forced = tree.force(search, gear.place(search, build, where, item), [node])
+        if forced is None:
+            return state
+        text = " ".join([data.uniques[item.unique].text or item.unique, *data.tree.nodes[node].stats])
+        return self._forced(search, forced, state, text, nodes=frozenset({node}), slots=frozenset({where}))
+
+    @staticmethod
+    def _pairs(search: Search, state: State, nodes) -> list[tuple]:
+        data, build = search.data, state.build
+        worn = {i.unique for _, i in build.all_items()}
+        items = [(where, i) for where in gear.places(search, build) if not isinstance(where, int)
+                 for i in data.uniques_for(where, build, search.evaluate.goal) if i.unique not in worn]
+
+        def looks(build: Build) -> list[Build]:
+            return [tree.with_path(search, build, (n.id,))[0] for n in nodes]
+
+        alone = [gain(s, state) for s in search.states(looks(build))]
+        found = []
+        for where, item in items:
+            base = gear.place(search, build, where, item)
+            first, *both = search.states([base, *looks(base)])
+            for node, one, two in zip(nodes, alone, both):
+                extra = gain(two, state) - max(gain(first, state), -9.0) - max(one, -9.0) if two.score > 0 else 0.0
+                if extra > PAIR:
+                    found.append((extra + gain(two, state), where, item.unique, node.id, item))
+        found.sort(key=lambda f: (-f[0], *f[1:4]))
+        return [(where, item, node) for _, where, _, node, item in found[:12]]
 
     def buff_for_support(self, search: Search, state: State) -> State:
         """Some supports help the whole character as long as any aura is on."""
