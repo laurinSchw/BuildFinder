@@ -569,6 +569,8 @@ local function setGoal(goal, level, melee)
 	input.enemyIsBoss = goal.enemy
 	input.enemySizePreset = "Medium"
 	input.presetBossSkills = "None"
+	local boss = goal.enemy ~= "None" and 1 or nil		-- the boss itself is a unique enemy nearby
+	input.multiplierNearbyEnemies, input.multiplierNearbyRareOrUniqueEnemies = boss, boss
 	tab.input, tab.placeholder = input, placeholder
 	tab:BuildModList()
 	-- enemy numbers of the boss preset
@@ -1912,9 +1914,28 @@ local function withered(env)
 	return m_min(math.floor(stacks + 0.5), 10)
 end
 
+-- Supports that expose the enemy for 8 seconds each time the main skill ignites, shocks or freezes it. How much of the
+-- time that is lowers the strength, a bit too cautious for a build that has it half of the time.
+local EXPOSES = { ["Fire Exposure"] = "Ignite", ["Lightning Exposure"] = "Shock", ["Cold Exposure"] = "Freeze" }
+local function exposed(env)
+	local o, share = env.player.output, 0
+	local hits = env.player.mainSkill.minion and 0 or hitsPerSecond(o)
+	for _, ailment in ipairs(supportsIn(build.skillsTab.socketGroupList[1], EXPOSES)) do
+		local rate = ailment == "Freeze" and eventRate(o, "Freeze", hits)
+			or hits * m_min(m_max(tonumber(o[ailment .. "ChancePerHit"]) or 0, tonumber(o[ailment .. "Chance"]) or 0) / 100, 1)
+		share = m_max(share, m_min(rate * 8, 1))
+	end
+	return math.floor(30 * share)
+end
+
 -- Buffs that depend on what the character does all the time.
 local function statesOf(env)
 	local found, any = {}, false
+	local exposure = exposed(env)
+	if exposure > 0 then
+		for _, kind in ipairs({ "Fire", "Cold", "Lightning" }) do found["enemy " .. kind .. "Exposure"] = exposure end
+		any = true
+	end
 	local decay = withered(env)
 	if decay > 0 then found["enemy Multiplier:WitheredStack"], any = decay, true end
 	local rage, forged = rageOf(env)

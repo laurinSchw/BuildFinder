@@ -117,6 +117,9 @@ Without those entries its numbers would be lower by up to 82 % (Glacial Lance), 
 - **Average only:** an ordinary attack, or a skill that is held and released, now has the speed that Path of Building knows.
 - **Withered** counts, as many as really last at the same time, and Rage regeneration includes everything that increases it.
 - **Mana and Life Remnants** count as far as the character needs them, and fetching them takes time.
+- **The boss is an enemy nearby.** Passives like Lead the Crusade of the Knight, with 15 % more damage and 15 % less damage taken
+  while a single unique enemy is there, had never counted.
+- **Exposure** from the supports for it counts as long as the main skill ignites, freezes or shocks.
 - **Two curses with a limit of one** stay forbidden for builds that we make, there is no reason to do that.
 
 Charged Slash stays lower because the banner of that character cannot stand all the time, and the enemy has exposure only on

@@ -475,6 +475,31 @@ class Withered(Helpers):
         self.assertLess(self.stacks(worn)[0], 10, "it takes a while until there are ten")
 
 
+class Exposure(Helpers):
+    def hit(self, *supports, skill="Ember Fusillade", level=45):
+        build = self.user(skill, supports=supports)
+        facts = self.measure(build.with_main(replace(build.main, level=level, exact=True)))
+        return next(s.dps for s in facts.sources if s.name == "hit"), (facts.extra.get("states") or {}).get("enemy FireExposure", 0)
+
+    def test_every_ignite_exposes_the_enemy_for_a_while(self):
+        (plain, none), (exposed, some) = self.hit(), self.hit("Fire Exposure")
+        self.assertEqual((none, some), (0, 30))
+        self.assertGreater(exposed, 1.1 * plain)
+
+    def test_who_never_ignites_exposes_nobody(self):
+        self.assertEqual(self.hit("Cold Exposure")[1], 0)
+        self.assertLess(self.hit("Fire Exposure", level=1)[1], 30)
+
+    def test_the_boss_is_an_enemy_nearby(self):
+        """A Knight deals 15 % more damage and takes 15 % less while a single unique enemy is there."""
+        lone = next(n for n in self.data.tree.nodes.values() if n.name == "Lead the Crusade")
+        build = self.user("Earthquake", ascendancy="Knight")
+        before = self.measure(build)
+        chosen = [self.measure(replace(build, nodes=frozenset((lone.id,)), options=((lone.id, option),))) for option in lone.options]
+        self.assertAlmostEqual(max(f.sources[0].dps for f in chosen) / before.sources[0].dps, 1.15, 2)
+        self.assertGreater(max(f.ehp for f in chosen), 1.1 * before.ehp)
+
+
 class Remnants(Helpers):
     def caster(self, *helpers, level=45):
         """Somebody who ignites the enemy and, with a high level, cannot pay for all casts."""
