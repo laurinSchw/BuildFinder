@@ -217,3 +217,10 @@ can only be read from Lightning Arrow.
 - The rules still do not cover every skill. In the last round one number and one "impossible" out of five were still wrong.
 - What we know to be missing: marks and curses that Hand of Chayula, Pounce or the Ezomyte Standard of the Knight put on the enemy without
   casting them, exposure from other skills than the main one, and how long Open Weaknesses of the Amazon last.
+
+*Changed after a first round of searches (commit `e8ae3c5`):* Tornado ended with a score of 7.5M, a fifth of the real character. Starting from
+that character, `improve` got to 92M within the same limits, so the search was at fault and not the rules. It compared plain weapons, where a
+sceptre beats a wand, and went through the kinds of weapons by alphabet. Now each kind is judged with its best affix, and all other slots make
+up for what the old weapon gave. A unique and a passive of the ascendancy are also tried together, and a search that started with a trigger may
+end without one. Tornado then reached 36M. All 20 searches are repeated with this version. Tornado itself proves nothing any more for result 3,
+because it was used to correct the search. The first round used `bd50a0c`, except Lightning Arrow and Eviscerate (`21bb179`).
