@@ -1263,6 +1263,7 @@ local charges = {}		-- kind -> how many the character has on average
 local infusing = 0			-- infusions that the main skill consumes per second, if it has just taken one, see infusedFacts
 local infusedFlag			-- the setting for a skill that has just taken one
 local states = {}			-- what PoB wants to be told: modifier -> how much, or true. See statesOf
+local damageOnly = false	-- leave out effective HP, that is almost half of the work. The caller has it from another run
 local RECENTLY = 4			-- seconds
 local function calculate(conditions, onlyDamage)
 	wipeGlobalCache()
@@ -1292,7 +1293,7 @@ local function calculate(conditions, onlyDamage)
 		env.modDB:NewMod("Multiplier:RemovablePowerCharge", "BASE", staff.charges, "Finder")
 	end
 	if env.player.mainSkill.minion then prepareMinions(env) end
-	calcs.perform(env, onlyDamage)
+	calcs.perform(env, onlyDamage or damageOnly)
 	return env
 end
 
@@ -1321,11 +1322,12 @@ local function wantsCalm(modList)
 	return known
 end
 
-local lastEnv
+local lastEnv, plainFacts
 local function cautiousFacts()
 	local env = calculate()
 	lastEnv = env
 	local result = facts(env)
+	plainFacts = result
 	result.hopefulHit = tonumber(env.player.output.TotalDPS) or 0
 	local calm = false
 	for _, node in pairs(env.allocNodes) do calm = calm or wantsCalm(node.modList) end
@@ -1732,25 +1734,37 @@ local function fillStaff(env, rate)
 end
 
 local certain		-- charges that are given, see chargedFacts
+local likely = false		-- did the last build need a second calculation? Only saves time, the result is the same
 local function withCharges()
 	charges, staff, states, demon = certain or {}, nil, {}, nil
-	local result = cautiousFacts()
+	local result
+	if likely then
+		lastEnv = calculate(nil, true)
+		plainFacts = facts(lastEnv)
+	else
+		result = cautiousFacts()
+	end
 	if certain then
 		states = statesOf(lastEnv) or {}
-		if next(states) then result = cautiousFacts() end
+		if next(states) or not result then result = cautiousFacts() end
 		charges, states, result.charges, result.chargeRates, result.demonShare, demon = {}, {}, certain, {}, demon and demon.share, nil
 		return result
 	end
-	local hopeful = result.hopefulHit
-	local found, more = averageCharges(lastEnv, result), statesOf(lastEnv)
-	staff = fillStaff(lastEnv, result.chargeRates.Power)
-	if found or staff or more then
-		local rates, share = result.chargeRates, staff and staff.share
+	local hopeful = tonumber(lastEnv.player.output.TotalDPS) or 0
+	local found, more = averageCharges(lastEnv, plainFacts), statesOf(lastEnv)
+	local rates = plainFacts.chargeRates
+	staff = fillStaff(lastEnv, rates.Power)
+	likely = found or staff or more
+	if likely then
+		local share = staff and staff.share
 		charges, states = found or {}, more or {}
 		result = cautiousFacts()
 		charges, staff, states, result.chargeRates, result.staff = {}, nil, {}, rates, share
 		result.states, result.demonShare, demon = more, demon and demon.share, nil
 		result.hopefulHit = hopeful		-- what PoB shows by itself, before Rage and the like
+	else
+		result = result or cautiousFacts()
+		result.chargeRates = rates
 	end
 	result.charges = found or {}
 	return result
@@ -1803,9 +1817,10 @@ local function realFacts()
 	local share = m_min(1, BROKEN * (result.breaks or 0))
 	if share > 0.02 and not brokenArmour then
 		local breaks, whole = result.breaks, result
-		brokenArmour = true
+		local before = damageOnly
+		brokenArmour, damageOnly = true, true
 		result = mix(withCharges(), whole, share)
-		brokenArmour = false
+		brokenArmour, damageOnly = false, before
 		for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes", "ehp", "charges", "chargeRates", "beside", "busy", "manaCost", "speed", "problems" }) do result[key] = whole[key] end
 		result.breaks, result.broken = breaks, share
 	end
@@ -1888,8 +1903,10 @@ local function infusedFacts()
 		local part = number[rule.part or rule.also]
 		if rule.flag or part and part ~= chosen then
 			if rule.flag then infusedFlag = rule.flag else gem.statSet = { [id] = part } end
+			local before = damageOnly
+			damageOnly = true
 			local strong = realFacts()
-			gem.statSet, infusedFlag = old, nil
+			gem.statSet, infusedFlag, damageOnly = old, nil, before
 			if rule.also then
 				for _, source in ipairs(strong.sources) do
 					if source.lasting then source.interval = m_max(source.interval or 0, source.duration or 0) / share
@@ -1934,7 +1951,10 @@ local function blendedFacts(blend)
 	for part = 1, #sets do
 		if blend.parts[part] and part ~= chosen then
 			gem.statSet = { [id] = part }
+			local before = damageOnly
+			damageOnly = true
 			t_insert(all, { f = realFacts(), part = part })
+			damageOnly = before
 		end
 	end
 	gem.statSet, lastEnv, infusing = old, env, 0
@@ -2036,8 +2056,9 @@ local function chargedFacts(blend)
 	certain = {}
 	for kind, count in pairs(first.charges) do certain[kind] = count end
 	certain[rule[1]] = m_max(1, m_min(math.floor(rate / need), most))
+	damageOnly = true
 	local strong = blendedFacts(next(parts) and { parts = parts } or nil)
-	certain, gem.statSet, lastEnv = nil, old, env
+	certain, gem.statSet, lastEnv, damageOnly = nil, old, env, false
 	if #strong.problems > 0 then return first end
 	for _, one in ipairs({ { first, chosen }, { strong, leads } }) do
 		for _, source in ipairs(one[1].sources) do		-- so that the same names mean the same
@@ -2055,7 +2076,7 @@ local function chargedFacts(blend)
 		end
 	end
 	local result = mix(strong, first, share)
-	for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy", "problems" }) do result[key] = first[key] end
+	for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy", "problems", "ehp" }) do result[key] = first[key] end
 	result.charged = share
 	return result
 end

@@ -487,7 +487,7 @@ class NoFreeLunch(Engine):
     def test_every_searchable_skill_can_be_measured(self):
         failed, silent = [], []
         for name, skill in self.data.skills.items():
-            if not skill.shown:
+            if not skill.shown or skill.granted_by:         # those have a test of their own, with the item
                 continue
             best = 0
             for weapon in [None, *sorted(skill.weapons)]:

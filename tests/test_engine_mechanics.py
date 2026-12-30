@@ -20,6 +20,8 @@ from buildfinder.search.core import Search
 from buildfinder.search.finder import Finder, with_source
 
 BACKEND = None
+# Skills from uniques that nobody is offered yet, because Path of Building does not know a line on them.
+NOT_OFFERED = {"Fungal Terrain", "Coiling Bolts", "Perfect Draw", "Starborn Onslaught"}
 
 
 def setUpModule():
@@ -62,6 +64,9 @@ class Parts(Mechanics):
         from buildfinder.engine.game import IN_TURN, OTHER_PARTS, TOGETHER
         for table in (OTHER_PARTS, TOGETHER, IN_TURN):
             for skill, labels in table.items():
+                if skill in NOT_OFFERED:
+                    self.assertNotIn(skill, self.data.skills)       # else it is time to take it off the list
+                    continue
                 self.assertLessEqual(set(labels), set(self.data.skills[skill].parts), skill)
                 self.assertTrue(self.data.skills[skill].shown, skill)
 

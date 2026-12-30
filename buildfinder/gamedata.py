@@ -282,7 +282,7 @@ class GameData:
     def sources(self, build: Build) -> list[str]:
         """Skills a player can use to trigger the main skill of the build, or to pay for its totems."""
         main, totem = self.skills[build.main.skill].weapons, build.main.trigger in NEED_CHARGES
-        return sorted(n for n, s in self.skills.items() if (s.charges or totem and s.fuels) and n != build.main.skill
+        return sorted(n for n, s in self.skills.items() if (s.charges or totem and s.fuels) and not s.granted_by and n != build.main.skill
                       and s.level_req <= build.level and (not main or not s.weapons or main & s.weapons))
 
     # -- items ----------------------------------------------------------------
