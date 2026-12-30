@@ -166,7 +166,7 @@ Infernal Step was our mistake: its Sacrificial Flames did not count. The other f
 surely causes with its own hits did not count at all, like burning, chilled and shocked enemies or a recent critical hit.
 
 After correcting both: Thrashing Vines 265k (1.12), Infernal Step 108k (0.63), Lightning Spear 183k (0.19), Explosive Concoction 60k (0.22),
-Snap 275k (0.08). Of the first 15 only Rain of Arrows and Blade of Night are still off by more than a factor of two, both for the reasons above.
+Snap 270k (0.08). Of the first 15 only Rain of Arrows and Blade of Night are still off by more than a factor of two, both for the reasons above.
 
 ## Third round
 
@@ -194,7 +194,12 @@ apart from curses above the limit, and at most one differs by more than a factor
   what Engage and the like bring.
 - **Shred** gets 73 % from Sniper's Mark there. It counts for every critical hit, in the game it helps one and is gone.
 
-All three are corrected now, and the support Rearm counts. The searches that run already do not have that, but none of them is about these skills.
+All three are corrected now, and the support Rearm counts. Tempest Bell rises to 24k (0.40), Null Trap to 28k (0.14).
+
+After these rounds another mistake came up: with two part-time helpers, like Voltaic Mark and Pain Offering, the penalty of the first one was
+lost. All 25 characters were measured again with the correction (commit `21bb179`). Only Snap changed, by 2 %. The builds that a search
+finds changed much more, up to 39 %, because it had found out about the mistake. All searches before that commit are void,
+results 3 and 4 use `21bb179`.
 
 ## What we learn from it
 
