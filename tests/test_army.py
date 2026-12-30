@@ -71,6 +71,12 @@ class Spirit(Case):
         self.assertTrue(new)
         self.assertEqual({g.level for g in new}, {15})
 
+    def test_minions_that_only_passives_or_items_give_are_not_offered(self):
+        for given in ({"granted_at": ((1, ""),)}, {"granted_by": ("Horn",)}):
+            with self.subTest(given=given):
+                self.data.skills["Wolves"] = replace(self.data.skills["Wolves"], **given)
+                self.assertNotIn("Wolves", {g.skill for g in self.filled(self.summoner()).build.groups})
+
     def test_what_the_player_has_stays(self):
         horn = Group("Snakes", role="minion", raw=RAW)
         totem = Group("Bees", role="kept")

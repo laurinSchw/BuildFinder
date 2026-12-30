@@ -1322,7 +1322,7 @@ local infusing = 0			-- infusions that the main skill consumes per second, if it
 local infusedFlag			-- the setting for a skill that has just taken one
 local forgedShare			-- how many uses find enough Rage for Rageforged, nil: all of them
 local states = {}			-- what PoB wants to be told: modifier -> how much, or true. See statesOf
-local damageOnly = false	-- leave out effective HP, that is almost half of the work. The caller has it from another run
+local damageOnly = false	-- leave out effective HP and the largest hits, that is almost half of the work. The caller has it from another run
 local RECENTLY = 4			-- seconds
 local function calculate(conditions, onlyDamage)
 	wipeGlobalCache()
@@ -1381,6 +1381,17 @@ local function wantsCalm(modList)
 	return known
 end
 
+-- The weaker defence of two runs counts. One that left it out (damageOnly) says nothing about it.
+local function defence(one, other)
+	if one.ehp == 0 or other.ehp == 0 then
+		local full = one.ehp == 0 and other or one
+		return full.ehp, full.maxHits
+	end
+	local hits = list()
+	for i, most in ipairs(one.maxHits) do t_insert(hits, m_min(most, other.maxHits[i])) end
+	return m_min(one.ehp, other.ehp), hits
+end
+
 local lastEnv, plainFacts
 local function cautiousFacts()
 	local env = calculate()
@@ -1400,7 +1411,7 @@ local function cautiousFacts()
 		return sum
 	end
 	local weaker = total(other) < total(result) and other or result
-	weaker.ehp = m_min(other.ehp, result.ehp)
+	weaker.ehp, weaker.maxHits = defence(other, result)
 	weaker.hopefulHit = result.hopefulHit
 	return weaker
 end
@@ -1457,7 +1468,7 @@ local function mix(one, other, share)
 			mixed[key] = share * value + (1 - share) * other[key]
 		end
 	end
-	mixed.ehp = m_min(one.ehp, other.ehp)
+	mixed.ehp, mixed.maxHits = defence(one, other)
 	for _, source in ipairs(other.sources) do rest[source.name] = source end
 	mixed.sources = list()
 	for _, source in ipairs(one.sources) do
@@ -1854,6 +1865,7 @@ local function damageOf(f)
 	return sum
 end
 
+local wantsDemon = false		-- is Demon Form worth half of the life? Only a run with effective HP can tell
 local function realFacts()
 	local groups, partial = build.skillsTab.socketGroupList, {}
 	for i, group in ipairs(groups) do
@@ -1876,9 +1888,10 @@ local function realFacts()
 			end
 			local old = worth(without)
 			result = mix(whole, without, share)
-			result.ehp = without.ehp * (1 - 0.5 * without.life / m_max(without.life + without.energyShield, 1))
+			result.ehp, result.maxHits = without.ehp * (1 - 0.5 * without.life / m_max(without.life + without.energyShield, 1)), without.maxHits
 			result.spirit, result.spiritUsed, result.missingAttributes = without.spirit, without.spiritUsed, without.missingAttributes
-			if share <= 0 or worth(result) <= old then result, share = withCharges(), 0 end
+			if not damageOnly then wantsDemon = share > 0 and worth(result) > old end
+			if share <= 0 or not wantsDemon then result, share = withCharges(), 0 end
 			if share == 0 then helper.group.enabled = false; result = withCharges(); helper.group.enabled = true end
 		elseif helper.rule and share < 1 then
 			helper.group.enabled = false
@@ -1897,9 +1910,9 @@ local function realFacts()
 		local breaks, whole = result.breaks, result
 		local before = damageOnly
 		brokenArmour, damageOnly = true, true
-		result = mix(withCharges(), whole, share)
+		result = mix(realFacts(), whole, share)
 		brokenArmour, damageOnly = false, before
-		for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes", "ehp", "charges", "chargeRates", "beside", "busy", "manaCost", "speed", "problems" }) do result[key] = whole[key] end
+		for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes", "charges", "chargeRates", "beside", "busy", "manaCost", "speed", "problems" }) do result[key] = whole[key] end
 		result.breaks, result.broken = breaks, share
 	end
 	lastEnv = env
@@ -2003,7 +2016,7 @@ local function infusedFacts()
 				end
 			else
 				result = mix(strong, first, share)
-				for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "chargeRates", "beside", "busy", "ehp", "problems" }) do result[key] = first[key] end
+				for _, key in ipairs({ "manaCost", "speed", "helpers", "charges", "chargeRates", "beside", "busy", "problems" }) do result[key] = first[key] end
 			end
 		end
 	end
@@ -2154,7 +2167,7 @@ local function chargedFacts(blend)
 		end
 	end
 	local result = mix(strong, first, share)
-	for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy", "problems", "ehp" }) do result[key] = first[key] end
+	for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy", "problems" }) do result[key] = first[key] end
 	result.charged = share
 	return result
 end
