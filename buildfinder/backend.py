@@ -25,7 +25,7 @@ class Backend:
     engines: list
     export: Callable[[Build, Goal], str]      # build -> import code
     picture: Callable[[str | None], str] | None = None      # import code -> JSON for the page, None -> the tree
-    # import code, goal, skill (and True if all minions count) -> what it gives
+    # import code, goal, skill (and Build.army if there is one) -> what it gives
     reimport: Callable[..., Facts] | None = None
 
 

@@ -311,11 +311,11 @@ class Engine:
         """What a foreign build consists of, as Path of Building understands it. See importer.py."""
         return self._foreign("read_xml", xml)
 
-    def measure_xml(self, xml: str, goal: Goal, skill: str, main: str = "", army: bool = False) -> Facts:
+    def measure_xml(self, xml: str, goal: Goal, skill: str, main: str = "", army=()) -> Facts:
         """A foreign build with its own items and tree, but our enemy and settings.
         ``main`` is the key of a gem group from ``read_xml``, "" = the one selected in the file.
-        With ``army`` the damage of all its minions counts."""
-        how = f"{goal.enemy}|{'army' if army else ''}|{blend_table(self.data, skill)}|{main}"
+        ``army`` are the skills whose minions count, too."""
+        how = f"{goal.enemy}|{','.join(army)}|{blend_table(self.data, skill)}|{main}"
         raw = self._foreign("xml", f"{how}\n{xml}")
         from ..model import Group
         return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
@@ -354,6 +354,6 @@ def backend(count: int) -> Backend:
     data = prices.apply(load_data(folder), prices.load(HOME / "cache" / "prices.json"))
     engines = [Engine(folder, data) for _ in range(count)]
     return Backend(data, engines, lambda build, goal: pobcode.encode(engines[0].save(build, goal)),
-                   reimport=lambda code, goal, skill, army=False: engines[0].measure_xml(
+                   reimport=lambda code, goal, skill, army=(): engines[0].measure_xml(
                        pobcode.decode(code), goal, skill, army=army),
                    picture=lambda code: view.picture(folder, code))

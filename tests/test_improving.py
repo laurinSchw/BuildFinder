@@ -107,6 +107,26 @@ class Jobs(unittest.TestCase):
         self.assertEqual((info["id"], info["request"]["skill"], info["request"]["level"], info["request"]["kind"]),
                          ("x-7-improved-1", "Bolt", 60, "improve"))
 
+    def test_auras_that_are_off_in_the_game(self):
+        """Files from the game list every aura, also those the Spirit is too low for."""
+        engine = self.backend.engines[0]
+        plain = type(engine).measure
+        used = {"spirit": 150}
+
+        def measure(engine, build, goal):
+            extra = 40 if any(g.skill == "Doom" for g in build.groups) and used["worse"] else 0
+            return replace(plain(engine, build, goal), spirit=100, spirit_used=used["spirit"] + extra)
+
+        with mock.patch.object(type(engine), "measure", measure):
+            used["worse"] = False
+            _, info, folder = self.improve()
+            self.assertEqual(info["problems"], [])
+            self.assertGreater(info["start_dps"], 0)
+            self.assertIn("50 more Spirit than your character has", (folder / "guide.md").read_text(encoding="utf-8"))
+            used["worse"] = True
+            _, info, _ = self.improve()
+            self.assertIn("reserves 190 Spirit", " ".join(info["problems"]), "no more than before")
+
     def test_nothing_to_improve(self):
         code, info, folder = self.improve(steps=None)
         self.assertEqual((code, info["state"], info["problems"], info["dps"]), (0, "done", [], info["start_dps"]))

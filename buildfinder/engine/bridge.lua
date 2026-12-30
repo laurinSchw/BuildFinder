@@ -1564,7 +1564,8 @@ end
 
 -- As many minions as the Spirit that is left pays for, if the build does not say how many.
 -- The other minions of the character, each kind measured as if it were the main skill. What
--- helps them only for a part of the time does as much for them as for those of the main skill.
+-- helps them only for a part of the time does as much for them as for those of the main skill,
+-- which is right within a few percent and saves half of the work.
 -- PoB adds up several skills in the same way: everything they share is only read once.
 local function allyFacts(helpers)
 	local groups, found, lasting = build.skillsTab.socketGroupList, list(), 1
@@ -1697,7 +1698,7 @@ end
 
 -- The same treatment as our own builds get: the main skill comes first, and skills
 -- of items and passives count if they are always on, see above.
--- With army, so do all minions of the character.
+-- army: the gems whose minions count too, like ",Wolf Pack,".
 local function useAsMain(groups, main, enemy, army)
 	local list = { main.group }
 	main.group.enabled = true
@@ -1705,7 +1706,7 @@ local function useAsMain(groups, main, enemy, army)
 	for _, entry in ipairs(groups) do
 		local group = entry.group
 		local gem = group.gemList[1]
-		local minion = army and gem and leadingGem(group).gemData and leader(group).grantedEffect.minionList
+		local minion = army and gem and leader(group) and leader(group).grantedEffect.minionList and army:find("," .. leader(group).name .. ",", 1, true)
 		if entry ~= main and group.enabled and (not group.source or minion
 				or group.source ~= "Default Attack" and gem and isPersistent(gem.skillId)) then
 			t_insert(list, group)
@@ -1763,7 +1764,7 @@ local function loadForeign(text)
 	return foreignGroups(), ignored, old
 end
 
--- how: the enemy, "army" if all minions count, the parts of the skill that count together as
+-- how: the enemy, the gems whose minions count too with "," between, the parts of the skill that count together as
 -- in bf_measure, and the key of the group that is the main skill (or nothing), with "|" between
 function bf_measure_xml(text, how)
 	local enemy, army, blend, key = how:match("^([^|]*)|([^|]*)|([^|]*)|(.*)$")
@@ -1774,7 +1775,7 @@ function bf_measure_xml(text, how)
 		for _, entry in ipairs(groups) do
 			if key == "" and entry.main or entry.key == key then main = main or entry end
 		end
-		if main then useAsMain(groups, main, enemy, army ~= "") else setGoal({ enemy = enemy }, build.characterLevel, false) end
+		if main then useAsMain(groups, main, enemy, "," .. army .. ",") else setGoal({ enemy = enemy }, build.characterLevel, false) end
 		local result = totemFacts(blend)
 		if #allies > 0 then result.allies = allyFacts(result.helpers) end
 		return toJson(result)

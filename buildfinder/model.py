@@ -99,9 +99,9 @@ class Build:
         return self.groups[1:]
 
     @property
-    def army(self) -> bool:
-        """Do more minions than those of the main skill count?"""
-        return any(g.role == "minion" for g in self.groups)
+    def army(self) -> tuple[str, ...]:
+        """The skills whose minions count beside those of the main skill."""
+        return tuple(g.skill for g in self.groups if g.role == "minion")
 
     @property
     def source(self) -> Group | None:

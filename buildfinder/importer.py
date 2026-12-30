@@ -44,7 +44,7 @@ def read(backend: Backend, text: str) -> Imported:
     rewards = tuple(sorted(set(CAMPAIGN) & {n["id"] for n in found["nodes"]}))
     try:
         ours = judge(engine.measure(build, goal, rewards), goal)
-        army = (True,) if build.army else ()
+        army = (build.army,) if build.army else ()
         file = judge(engine.measure_xml(xml, goal, build.main.skill, main, *army), goal)
         build = _minions(engine, data, goal, build, found["selected"] == main, notes)
     except EngineError as error:
