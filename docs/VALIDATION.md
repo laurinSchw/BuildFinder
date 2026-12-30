@@ -56,8 +56,8 @@ checked by hand for mistakes in the rules.
 ## Which skills it became
 
 Blazing Vortex, Thunderstorm, Blade Conduit, Soulrend, Wave of Frost, Molten Forge and Skeletal Arsonist were nobody's strongest
-skill. Viper Strike, Oil Grenade, Ice Nova, Rain of Arrows, Shattering Palm and Oil Barrage took their places. The three of the
-rare group that dropped out first were replaced in the order of the reserve, so there are seven rare and eight common skills.
+skill. Viper Strike, Oil Grenade, Ice Nova, Rain of Arrows, Shattering Palm and Oil Barrage took their places in the order of the
+reserve, so there are still eight common and seven rare skills.
 
 ## Results 1 and 2: the characters, with the frozen rules
 
@@ -101,4 +101,4 @@ Mistakes on our side:
   the player types in. Rage was too low too.
 
 On average poe.ninja shows more, because it fills in the maximum of Rage, charges and Withered whether a character can make them or not.
-Without those entries its numbers would be 6 to 82 % lower.
+Without those entries its numbers would be lower by up to 82 % (Glacial Lance), only the hound stays the same.
