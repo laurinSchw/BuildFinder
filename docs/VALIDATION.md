@@ -201,6 +201,10 @@ lost. All 25 characters were measured again with the correction (commit `21bb179
 finds changed much more, up to 39 %, because it had found out about the mistake. All searches before that commit are void,
 results 3 and 4 use `21bb179`.
 
+*Changed before the first search was finished:* to save time each skill is only searched with up to six classes, mostly those that players of it pick most,
+for some skills chosen by judgement. Lightning Arrow alone runs with all 27. So result 4, whether the search picks the class that people play,
+can only be read from Lightning Arrow.
+
 ## What we learn from it
 
 - Of 25 characters from outside, 10 were within a factor of two of poe.ninja before any correction for them. The other 15 were lower,
