@@ -400,7 +400,8 @@ class OldBuilds(Engine):
                 new = self.engine.measure_xml(xml, self.goal, same_hit.get(stem, "Comet"))
                 self.assertAlmostEqual(new.ehp, old["TotalEHP"], delta=1)
                 hit = new.extra["hopefulHit"]
-                self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), hit + 1)
+                rage = 1 + (new.extra.get("rage") or 0) / 100       # the old program did not count it
+                self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), rage * hit + 1)
                 if stem in same_hit:
                     self.assertAlmostEqual(hit / old["TotalDPS"], 1, places=4)
                 else:

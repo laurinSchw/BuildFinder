@@ -348,7 +348,7 @@ class Gems(Import):
         self.assertTrue(any(note.startswith("Blasphemy stays exactly as it is") for note in done.notes))
 
     def test_a_main_skill_that_does_nothing_gives_way(self):
-        done = self.same(self.file().group("Archmage").group("Spark").select(2))
+        done = self.same(self.file().group("Archmage").group("Spark").select(3))       # the second one is the sigil of the staff
         self.assertEqual(done.build.main.skill, "Comet")
         self.assertTrue(any("Archmage is selected" in note for note in done.notes), done.notes)
 

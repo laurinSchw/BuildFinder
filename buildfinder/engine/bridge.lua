@@ -1187,6 +1187,7 @@ local function facts(env)
 			t_insert(beside, { name = effect.name, makes = makes or "", every = every, group = makes == "power" and other.socketGroup or nil })
 		end
 	end
+	table.sort(beside, function(a, b) return a.name .. a.makes < b.name .. b.makes end)
 	local curses, marks = 0, 0
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
 		local gem = leader(group)
@@ -1733,6 +1734,7 @@ local function withCharges()
 		charges, states, result.charges, result.chargeRates, result.demonShare, demon = {}, {}, certain, {}, demon and demon.share, nil
 		return result
 	end
+	local hopeful = result.hopefulHit
 	local found, more = averageCharges(lastEnv, result), statesOf(lastEnv)
 	staff = fillStaff(lastEnv, result.chargeRates.Power)
 	if found or staff or more then
@@ -1741,6 +1743,7 @@ local function withCharges()
 		result = cautiousFacts()
 		charges, staff, states, result.chargeRates, result.staff = {}, nil, {}, rates, share
 		result.states, result.demonShare, demon = more, demon and demon.share, nil
+		result.hopefulHit = hopeful		-- what PoB shows by itself, before Rage and the like
 	end
 	result.charges = found or {}
 	return result
