@@ -18,6 +18,7 @@ from buildfinder.realism import judge
 from buildfinder.search import tree
 from buildfinder.search.core import Search, State
 from buildfinder.search.finder import Finder, Result, with_source
+from buildfinder.search.improve import Improvement
 
 BACKEND = None
 # Skills from uniques that nobody is offered yet, because Path of Building does not know a line on them.
@@ -285,6 +286,11 @@ class Charges(Mechanics):
             helped = build.with_buffs([Group("Engage", role="buff")])
             text = guide.write(self.data, evaluate, Result(State(helped, evaluate(helped))))
             self.assertIn("Parry the boss about every 4 seconds, then use Engage", text)
+            two = helped.with_item("Weapon 1 Swap", Item("Balanced Longsword"))
+            for own, told in ((helped, "Your weapon cannot parry"), (two, "If none of your weapons can parry")):
+                text = guide.write_improvement(self.data, self.goal, Improvement(State(own, evaluate(own))))
+                self.assertIn("- Eviscerate needs Frenzy Charges. Parry the boss about every 4 seconds, then use Engage", text)
+                self.assertEqual(told in text, not parries)
         free = self.engine.measure(self.user("Double Strike" if "Double Strike" in self.data.skills else "Cyclone"), self.goal)
         self.assertIsNone(next(s for s in free.sources if s.kind == "hit").max_uses_per_second)
 

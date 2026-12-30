@@ -172,6 +172,21 @@ def item_text(data: GameData, item) -> tuple[str, list[str]]:
     return head, lines
 
 
+def how_to_charge(build, facts) -> str:
+    """Where the charges come from, for a skill that cannot be used without. "" = by themselves."""
+    if build.main.skill not in SPENDS:
+        return ""
+    kind, earned = SPENDS[build.main.skill][0], facts.extra.get("earned", 0)
+    engage = any(g.skill == "Engage" for g in build.groups[1:])
+    if not earned or not engage and facts.extra.get("chargeRates", {}).get(kind, 0) >= earned:
+        return ""
+    how = "use Engage" if engage else "hit with another attack that has the support Frenzied Riposte"
+    two = any(slot.endswith("Swap") for slot, _ in build.items)
+    where = "" if facts.extra.get("parries") else (" If none of your weapons can parry," if two else " Your weapon cannot parry, so")
+    where += " put a sword that can, or a buckler, into the second weapon set." if where else ""
+    return f"{build.main.skill} needs {kind} Charges. Parry the boss about every {1 / earned:.0f} seconds, then {how}.{where}"
+
+
 def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = "",
           problems=(), rows=None, instead=()) -> str:
     build, verdict = result.best.build, result.best.verdict
@@ -215,14 +230,8 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     elif build.main.trigger:
         out += [f"A totem uses {build.main.skill} for you. Put {build.main.skill} and its supports into the "
                 f"{build.main.trigger} gem.", ""]
-    if build.main.skill in SPENDS:
-        kind, earned = SPENDS[build.main.skill][0], facts.extra.get("earned", 0)
-        engage = any(g.skill == "Engage" for g in build.buffs)
-        if engage or facts.extra.get("chargeRates", {}).get(kind, 0) < earned:
-            how = "use Engage" if engage else "hit with another attack that has the support Frenzied Riposte"
-            where = "" if facts.extra.get("parries") else (" Your weapon cannot parry, so put a sword that can, or a buckler, "
-                                                           "into the second weapon set.")
-            out += [f"{build.main.skill} needs {kind} Charges. Parry the boss about every {1 / earned:.0f} seconds, then {how}.{where}", ""]
+    if charged := how_to_charge(build, facts):
+        out += [charged, ""]
     kind = data.monsters.get(build.main.monster, "")
     many = f" ({facts.minions:.0f} of them)" if facts.minions > 1 else ""
     out.append(f"- **{build.main.skill}{f' of {kind}' if kind else ''}{many}:** {', '.join(build.main.supports) or 'no supports'}")
@@ -686,7 +695,7 @@ def write_improvement(data: GameData, goal: Goal, result: Improvement, *, notes=
                 "", "## What to change", "",
                 "Nothing. We found no change within your budget that makes this build better."
                 if result.complete else "Nothing was found before the search was stopped."]
-    notes = [" ".join(note.split()) for note in (*notes, match(drift)) if note]
+    notes = [" ".join(note.split()) for note in (how_to_charge(build, b.facts), *notes, match(drift)) if note]
     if notes:
         out += ["", "## What you should know", "", *(f"- {note}" for note in notes)]
     if better:
