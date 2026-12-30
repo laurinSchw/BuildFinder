@@ -1059,6 +1059,7 @@ local REMNANT_SUPPORTS = {		-- more effect, more of them, more reach
 	["Harmonic Remnants I"] = { 0, 0, 0.40 }, ["Harmonic Remnants II"] = { 0, 0, 0.60 },
 }
 local FETCH = 2 / 4
+local REARMED = { ["Rearm I"] = 0.25, ["Rearm II"] = 0.35 }		-- chance that a trap goes off once more
 local function remnantsOf(env)
 	local o, main, found = env.player.output, env.player.mainSkill, {}
 	local hits = main.minion and 0 or hitsPerSecond(o)
@@ -1229,6 +1230,7 @@ local function facts(env)
 		if effect.skillTypes[SkillType.ThrowsTrap] and other ~= skill and other.activeEffect.srcInstance == skill.activeEffect.srcInstance then
 			local level = effect.levels[other.activeEffect.level] or {}
 			trapCooldown = (level.cooldown or 0) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery")
+			for _, again in ipairs(supportsIn(skill.socketGroup, REARMED)) do trapCooldown = trapCooldown / (1 + again) end
 			trapCooldown = trapCooldown > 0 and trapCooldown or nil
 			besideMana = besideMana + (level.cost and level.cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / m_max(trapCooldown or 1, 1)
 		end

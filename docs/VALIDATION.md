@@ -170,3 +170,38 @@ Snap 275k (0.08). Of the first 15 only Rain of Arrows and Blade of Night are sti
 The rules are frozen for the third time at commit `2a5bddf`. The same again with the next five classes: Lich, Knight, Invoker, Assassin, Infiltrator (after them Shaman, Chronomancer). Passed if all five are possible,
 apart from curses above the limit, and at most one differs by more than a factor of two without a good reason. Whatever comes out, the searches
 (results 3 and 4) start with these rules, for the first 15 skills. The characters are measured again for that.
+
+### Result of the third round
+
+| Skill | Class | File | Without rules | Ours | Ours / file | HP file | HP ours |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Essence Drain | Lich | 337k | 559k | 358k | 1.06 | 31.5k | 30.9k |
+| Shred | Invoker | 171k | 84k | 84k | **0.49** | 51.2k | 45.4k |
+| Spiral Volley | Assassin | 1.48M | 591k | 396k | **0.27** | 14.0k | 11.6k |
+| Null Trap | Infiltrator | 201k | 144k | 26k | **0.13** | 59.0k | 46.0k |
+| Tempest Bell | Knight | 60k | 47k | 6k | **0.10** | 27.8k | 27.1k |
+
+**Possible: not passed.** Path of Building says that Shred comes from one amulet. This character has it as a gem.
+
+**Damage: passed, but only just.** One of four large differences is a mistake of ours, for the other three there are reasons:
+
+- **Tempest Bell** was wrong. We counted only the fall of the bell, not the ten times it rings.
+- **Null Trap** has a cooldown of five seconds. poe.ninja counts 2.4 throws a second.
+- **Spiral Volley** gets most of its damage from three Frenzy Charges for each volley. poe.ninja has them all the time, we count
+  what Engage and the like bring.
+- **Shred** gets 73 % from Sniper's Mark there. It counts for every critical hit, in the game it helps one and is gone.
+
+All three are corrected now, and the support Rearm counts. The searches that run already do not have that, but none of them is about these skills.
+
+## What we learn from it
+
+- Of 25 characters from outside, 10 were within a factor of two of poe.ninja before any correction for them. The other 15 were lower,
+  none was higher.
+- Of those 15, seven were our mistakes or missing mechanics. In the other eight poe.ninja assumes something that a player cannot keep up, like
+  full charges that the skill spends, a trap without its cooldown or a storm that hits one boss with every arrow.
+- Charms and flasks do not matter for this. Switching all of them off changes the damage of 23 of the 25 characters by less than 2 %.
+- So a number from the Build Finder is more often too low than too high. It is good for comparing builds of one skill. Comparing
+  different skills with each other is less certain, because every special mechanic that is missing lowers only that skill.
+- The rules still do not cover every skill. In the last round one number and one "impossible" out of five were still wrong.
+- What we know to be missing: marks and curses that Hand of Chayula, Pounce or the Ezomyte Standard of the Knight put on the enemy without
+  casting them, exposure from other skills than the main one, and how long Open Weaknesses of the Amazon last.

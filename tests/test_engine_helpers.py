@@ -477,6 +477,25 @@ class Withered(Helpers):
         self.assertLess(self.stacks(worn)[0], 10, "it takes a while until there are ten")
 
 
+class ThirdRound(Helpers):
+    """Three mistakes that characters nobody had looked at before brought to light."""
+
+    def test_the_bell_rings_while_it_stands(self):
+        names = {s.name: s.dps for s in self.measure(self.user("Tempest Bell")).sources}
+        self.assertEqual(set(n.split(":")[0] for n in names), {"Impact", "Shockwave"})
+        self.assertGreater(names["Shockwave: hit"], names["Impact: hit"])
+
+    def test_a_trap_can_go_off_again(self):
+        plain, twice = (self.judge(self.user("Null Trap", supports=s)) for s in ((), ("Rearm II",)))
+        self.assertAlmostEqual(twice.dps / plain.dps, 1.35, 1)
+
+    def test_shred_needs_no_item_that_grants_it(self):
+        self.assertEqual(self.data.skills["Shred"].granted_by, ())
+        facts = self.measure(self.user("Shred"))
+        self.assertEqual(facts.problems, ())
+        self.assertGreater(facts.sources[0].dps, 0)
+
+
 class Caused(Helpers):
     """What the own hits cause almost always counts, what they cause now and then does not."""
 

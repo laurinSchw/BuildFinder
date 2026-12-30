@@ -50,6 +50,8 @@ COMMON = {"Parry", "Raise Shield"}          # every weapon or shield of a kind h
 # another skill. Of some nobody knows how the time spent on charging them up counts.
 NOT_ALONE = {"Abyssal Pact", "Bunkerbuster", "Power Siphon", "Volatile Dead", "Runic Tempering", "Crushing Earth",
              "Galvanic Field", "Shattering Spite"}
+# Path of Building says that these come from an item, but characters on poe.ninja have them as a gem without it.
+GEMS_AFTER_ALL = {"Shred"}
 # Skills that passives of an ascendancy grant and that work on a boss by themselves.
 FROM_TREE = {"Explosive Concoction", "Shattering Concoction", "Fulminating Concoction", "Acidic Concoction",
              "Bleeding Concoction", "Summon Infernal Hound", "Wild Protector", "Manifest Weapon"}
@@ -65,7 +67,7 @@ NOT_SEARCHABLE = ("Meta", "Trigger", "Triggered", "Totem", "UsedByTotem", "Summo
 OTHER_PARTS = {
     "Fireball": ("Projectile", "Explosion"), "Stormcaller Arrow": ("Arrow", "Bolt"),
     "Explosive Spear": ("Spear", "Explosion"), "Gas Arrow": ("Arrow", "Gas Cloud"),
-    "Sandblast": ("Sand Disk",), "Spearfield": ("Explosion",), "Tempest Bell": ("Impact",),
+    "Sandblast": ("Sand Disk",), "Spearfield": ("Explosion",),
     "Frozen Locus": ("Explosion",), "Conductive Runes": ("Explosion",), "Stampede": ("Slam",),
     "Bonespear Field": ("Explosion",), "Fungal Terrain": ("Explosion",), "Chayula's Grasp": ("Crushing Vacuum",),
     "Firebolt": ("Projectile", "Explosion"), "Blazing Vortex": ("Tornado", "Impact"),
@@ -87,6 +89,7 @@ TOGETHER = {
     "Snipe": {"Explosion": PERFECT, "Arrow": 1},
     "Storm Lance": {"Lodged Spear": 1, "Projectile": 1},
     "Supercharged Slam": {"Impact": 1, "Aftershock": 1},
+    "Tempest Bell": {"Impact": 1, "Shockwave": 10},     # the bell rings ten times while the player goes on hitting it
     "Tornado Shot": {"Impact": 1, "Tornado": 1},
     "Toxic Growth": {"Explosion": 1, "Pustules": 1},
     "Vine Arrow": {"Vines": 1, "Impact": 1},
@@ -271,6 +274,7 @@ def _granting(raw) -> dict[str, tuple[tuple[int, str], ...]]:
 def _skills(raw, givers, granting) -> dict[str, Skill]:
     """Ordinary gems, and behind them what items grant. A name means the gem if there is one."""
     result = {}
+    raw = {**raw, "skills": [{**s, "fromItem": False} if s["name"] in GEMS_AFTER_ALL else s for s in raw["skills"]]}
     gems = [s for s in raw["skills"] if not s["fromItem"] and not s["fromTree"]]
     granted = [s for s in raw["skills"] if s["fromItem"] and s["name"] in givers and s["name"] not in NOT_ALONE]
     granted += [s for s in raw["skills"] if s["fromTree"] and s["name"] in granting and s["name"] in FROM_TREE]
