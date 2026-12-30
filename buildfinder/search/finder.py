@@ -17,7 +17,7 @@ import random
 from dataclasses import dataclass, field, replace
 
 from ..evaluator import Evaluator
-from ..gamedata import MAKE_CHARGES, NEED_CHARGES, GameData, Plan
+from ..gamedata import MAKE_CHARGES, NEED_CHARGES, RADIUS, GameData, Plan
 from ..model import Build, Group
 from . import army, buffs, changes, gear, supports, tree
 from .core import MIN_GAIN, Locks, Search, State, Stop, better, gain
@@ -157,11 +157,14 @@ class Finder:
         state = search.state(build)
         skill = self.data.skills[self.skill]
         ideas = []
-        for kind, part in skill.monsters or [("", part) for part in skill.usable]:
-            main = build.with_main(replace(build.main, part=part, monster=kind))
-            for used in self._sourced(main) if plan.needs_source else [main]:
-                ideas += [used] + [] if skill.monsters else [used] + [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
-                                   for b in self.data.bases_for("Weapon 1", used)]
+        for giver in self._given(search, build):
+            for kind, part in skill.monsters or [("", part) for part in skill.usable]:
+                main = giver.with_main(replace(build.main, part=part, monster=kind))
+                for used in self._sourced(main) if plan.needs_source else [main]:
+                    ideas.append(used)
+                    if not skill.monsters and skill.granted_slot != "Weapon 1":
+                        ideas += [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
+                                  for b in self.data.bases_for("Weapon 1", used)]
         state = search.best(state, ideas)
         if state.score > 0:
             return state
@@ -169,6 +172,15 @@ class Finder:
         pairs = [gear.place(search, i, "Weapon 2", self.data.plain(b.name))
                  for i in ideas for b in self.data.bases_for("Weapon 2", i)]
         return search.best(state, pairs)
+
+    def _given(self, search: Search, build: Build) -> list[Build]:
+        """The build with each of the items that grant the main skill, or just the build."""
+        slot = self.data.skills[build.main.skill].granted_slot
+        if not slot:
+            return [build]
+        items = [self.data.plain(b.name) for b in self.data.bases_for(slot, build)]
+        return [gear.place(search, build, slot, i) for i in items + self.data.uniques_for(slot, build, self.evaluate.goal)
+                + self.data.free_uniques_for(slot, build, self.evaluate.goal)]
 
     def _sourced(self, build: Build) -> list[Build]:
         """The build with every skill that can trigger the main one, or pay for its totems."""
@@ -234,6 +246,10 @@ class Finder:
                     break
         if not self.templates:
             corpses = "corpse" in self.data.skills[self.skill].needs
+            givers = self.data.skills[self.skill].granted_by
+            if givers and not any(g in self.data.bases for g in givers):
+                raise ValueError(f"{self.skill} only comes from {' or '.join(givers)}. That is above the budget, hardly "
+                                 "for sale, or needs a higher level")
             raise ValueError(f"{self.skill} deals no damage that counts, with any weapon"
                              + (". It needs corpses, and a lone boss leaves none" if corpses else ""))
         # Triggers double the number of starts for a spell. Those that are hopeless with the
@@ -406,6 +422,10 @@ class Moves:
             if data.rewards:
                 self.all["campaign rewards"] = tree.choose_rewards
             self.all["buff for its support"] = self.buff_for_support
+            if any(RADIUS in b.tags for b in data.bases.values()):
+                self.all["jewel with a radius"] = self.radius_jewel
+            if data.near:
+                self.all["passives without a path"] = self.free_passives
         if self.kinds:
             self.all["other monster"] = self.other_monster
         if triggered:
@@ -592,6 +612,35 @@ class Moves:
             if forced.score > 0:
                 return supports.for_buffs(search, forced, name)
         return state
+
+    def radius_jewel(self, search: Search, state: State) -> State:
+        """Worth most in a socket with many passives around it."""
+        sockets = [n for n in sorted(state.build.nodes) if search.data.tree.nodes[n].kind == "socket"]
+        return gear.with_radius(search, state, self.rng.choice(sockets)) if sockets else state
+
+    def free_passives(self, search: Search, state: State) -> State:
+        """Some jewels allow passives without a path to them. That pays where several good ones lie together."""
+        data, build = search.data, state.build
+        jewels = [(node, item, data.freed(build.with_jewel(node, item)) - build.nodes) for node, item in gear.freeing(search, build)]
+        nodes = data.tree.nodes
+        big = sorted({n for *_, free in jewels for n in free if nodes[n].kind in ("notable", "keystone")})
+        if not big:
+            return state
+        value = {n: gain(s, state) for n, s in zip(big, search.states([build.with_nodes(build.nodes | {n}) for n in big]))}
+
+        def promise(free) -> float:
+            return sum(sorted((max(0.0, value.get(n, 0.0)) for n in free), reverse=True)[:6])
+
+        ranked = sorted(jewels, key=lambda j: (-promise(j[2]), j[0], j[1].choices))[:8]
+        choice = self._next("freeing", [(node, item) for node, item, _ in ranked])
+        node, item = choice
+        now = search.state(gear.place(search, build, node, item))
+        if now.score <= 0:
+            return state
+        worth = search.memo.setdefault("worth", {})
+        worth.update((n, value[n]) for n in data.freed(now.build) if value.get(n, 0) > 0)
+        kept = self._with(search, nodes=frozenset({node}), slots=frozenset({node}))
+        return self.repair(kept, tree.rebuild(kept, now, 0.2))
 
     def force_plan(self, search: Search, state: State) -> State:
         plan = self._next("plan", [p for p in search.data.plans_for(state.build.main.skill) if p.keystones or p.buffs])

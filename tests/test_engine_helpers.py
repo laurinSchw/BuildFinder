@@ -10,8 +10,10 @@ from buildfinder.check import check
 from buildfinder.engine import backend
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Build, Goal, Group, Item
-from buildfinder.search import buffs
+from buildfinder.search import buffs, tree
 from buildfinder.search.core import Search
+from buildfinder.search.finder import Finder
+from buildfinder.search.gear import craft, place, places
 from tests.test_engine_mechanics import Mechanics
 
 BACKEND = None
@@ -252,6 +254,338 @@ class Infusions(Helpers):
     def test_siphon_elements_needs_an_ailment(self):
         makes = {one["makes"] for one in self.measure(self.warded("Fireball", "Siphon Elements")).extra["beside"]}
         self.assertEqual(makes, {"fire"})
+
+
+class States(Helpers):
+    """Buffs that Path of Building only counts when somebody types in how far they have grown."""
+
+    def damage(self, build):
+        return sum(s.dps for s in self.measure(build).sources)
+
+    def taking(self, build, *names):
+        return build.with_nodes({n.id for n in self.data.tree.nodes.values() if n.name in names})
+
+    def test_rage_comes_with_melee_hits(self):
+        plain, rage = self.user("Boneshatter"), self.user("Boneshatter", supports=["Rage I"])
+        self.assertIsNone(self.measure(plain).extra.get("rage"))
+        self.assertEqual(self.measure(rage).extra["rage"], 30)
+        self.assertGreater(self.damage(rage), 1.25 * self.damage(plain))
+        node = self.taking(plain, "Bestial Rage")
+        self.assertEqual(self.measure(node).extra["rage"], 30)
+
+    def test_arrows_bring_no_rage(self):
+        bow = self.taking(self.user("Lightning Arrow", ascendancy="Deadeye"), "Bestial Rage")
+        self.assertFalse(self.measure(bow).extra.get("rage"))
+        self.assertEqual(self.measure(self.user("Lightning Arrow", "Eternal Rage", ascendancy="Deadeye")).extra["rage"], 30)
+
+    def test_berserk_costs_life(self):
+        calm, mad = (self.measure(self.user("Boneshatter", *more, supports=["Rage I"])) for more in ((), ("Berserk",)))
+        self.assertGreater(sum(s.dps for s in mad.sources), 1.1 * sum(s.dps for s in calm.sources))
+        self.assertGreater(mad.life_cost, calm.life_cost + 0.02 * mad.life)
+
+    def test_a_banner_needs_glory_from_attacks(self):
+        share = lambda skill, **more: dict(self.measure(self.user(skill, "War Banner", **more)).helpers)["War Banner"]
+        self.assertEqual(share("Comet"), 0)
+        self.assertEqual(share("Lightning Arrow", ascendancy="Deadeye"), 1)
+        slow = share("Boneshatter")
+        self.assertTrue(0.3 < slow < 1, slow)
+        with_more = self.taking(self.user("Boneshatter", "War Banner"), "Banner Glory Gained")
+        self.assertGreater(dict(self.measure(with_more).helpers)["War Banner"], slow)
+
+    def test_a_banner_costs_all_its_spirit(self):
+        facts = self.measure(self.user("Boneshatter", "War Banner"))
+        self.assertGreater(facts.spirit_used, 26)
+        self.assertGreater(facts.busy, 0)
+
+    def test_only_one_banner_stands(self):
+        build = self.user("Boneshatter", "War Banner", "Defiance Banner")
+        self.assertIn("only one banner can stand", check(self.data, build))
+        self.assertFalse([p for p in check(self.data, self.user("Boneshatter", "War Banner")) if "banner" in p])
+        search = Search(self.data, Evaluator([self.engine], self.goal))
+        self.assertNotIn("Defiance Banner", buffs.offered(search, self.user("Boneshatter", "War Banner")))
+
+    def test_trinity_grows_with_every_strong_element(self):
+        one = self.user("Comet", "Trinity")
+        self.assertEqual(self.measure(one).extra["states"]["Multiplier:ResonanceCount"], 100)
+        physical = self.user("Boneshatter", "Trinity")
+        self.assertEqual(self.measure(physical).extra["states"]["Multiplier:ResonanceCount"], 0)
+
+    def test_broken_armour_comes_and_goes(self):
+        plain, broken = (self.measure(self.user("Boneshatter", *more)) for more in ((), ("Armour Breaker",)))
+        self.assertGreater(sum(s.dps for s in broken.sources), sum(s.dps for s in plain.sources))
+        self.assertTrue(0.7 < broken.extra["broken"] < 1)
+        self.assertGreater(broken.busy, 0.05)
+        plated = self.measure(self.user("Boneshatter", "Armour Breaker", "Scavenged Plating"))
+        self.assertTrue(0.4 < dict(plated.helpers)["Scavenged Plating"] < 0.7)
+        self.assertEqual(dict(self.measure(self.user("Boneshatter", "Scavenged Plating")).helpers)["Scavenged Plating"], 0)
+
+    def test_a_sigil_wants_mana_to_be_spent(self):
+        staff = next(b for b in self.data.bases.values() if "Sigil of Power" in b.implicit)
+        facts = self.measure(self.user("Comet").with_item("Weapon 1", Item(staff.name)))
+        self.assertTrue(0.1 < dict(facts.helpers)["Sigil of Power"] < 0.9)
+        self.assertGreater(facts.busy, 0)
+
+    def test_a_breach_has_two_purple_flames(self):
+        monk = self.user("Ice Strike", ascendancy="Acolyte of Chayula")
+        self.assertGreater(self.damage(self.taking(monk, "Waking Dream")), 1.1 * self.damage(monk))
+
+    def test_demon_form_only_if_it_is_worth_half_of_the_life(self):
+        witch = self.user("Comet", ascendancy="Infernalist")
+        weak = self.measure(self.taking(witch, "Demonic Possession"))
+        self.assertEqual((dict(weak.helpers)["Demon Form"], round(weak.ehp)), (0, round(self.measure(witch).ehp)))
+        # with a lot of energy shield the life does not matter much
+        for slot in ("Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2"):
+            bases = [b for b in self.data.bases.values() if b.slot == slot.split(" 1")[0].split(" 2")[0] and b.craftable
+                     and b.level_req <= 90 and ("int_armour" in b.tags or slot[0] in "AR")]
+            base = max(bases, key=lambda b: b.level_req)
+            shield = [m for m in self.data.rollable(base.name, 90).values() if "Energy Shield" in "".join(m.lines)]
+            witch = witch.with_item(slot, Item(base.name, affixes=tuple(self.data.affix(m) for m in shield[:3])))
+        strong = self.measure(self.taking(witch, "Demonic Possession"))
+        self.assertTrue(0 < dict(strong.helpers)["Demon Form"] < 1)
+        self.assertLess(strong.ehp, self.measure(witch).ehp)
+        self.assertGreater(sum(s.dps for s in strong.sources), 1.05 * self.damage(witch))
+
+    def test_chaos_inoculation_and_attacks_have_no_demon_form(self):
+        keystone = self.taking(self.user("Comet", ascendancy="Infernalist"), "Demonic Possession", "Chaos Inoculation")
+        self.assertEqual(dict(self.measure(keystone).helpers)["Demon Form"], 0)
+        attack = self.taking(self.user("Boneshatter", ascendancy="Infernalist"), "Demonic Possession")
+        self.assertEqual(dict(self.measure(attack).helpers)["Demon Form"], 0)
+
+
+class Eviscerate(Helpers):
+    def swordsman(self, *helpers, parry=True, supports=()):
+        sword = max((b for b in self.data.bases.values() if b.weapon == "One Hand Sword" and b.craftable
+                     and b.level_req <= 90 and ("Parry" in b.implicit) == parry), key=lambda b: (b.level_req, b.name))
+        return self.user("Eviscerate", *helpers, supports=supports).with_item("Weapon 1", Item(sword.name))
+
+    def test_engage_brings_three_charges_for_every_parry(self):
+        alone, engage = (self.judge(self.swordsman(*more)) for more in ((), ("Engage",)))
+        self.assertAlmostEqual(engage.facts.extra["chargeRates"]["Frenzy"], 0.75, 3)
+        self.assertGreater(engage.dps, 2.5 * alone.dps)
+        self.assertTrue(0.2 < engage.facts.busy < 0.6)
+
+    def test_waiting_for_charges_is_no_lost_time(self):
+        verdict = self.judge(self.swordsman("Engage"))
+        source = verdict.facts.sources[0]
+        self.assertAlmostEqual(verdict.dps / verdict.raw_dps, 3 * 0.75 / source.uses_per_second, 1)
+
+    def test_all_charges_go_into_one_burst(self):
+        facts = self.measure(self.swordsman("Engage"))
+        self.assertEqual(facts.charges, ())
+        self.assertGreater(facts.extra["speed"], 5)                 # nine strikes in a row, not one after a break
+
+    def test_who_cannot_parry_cannot_engage(self):
+        axe = self.user("Eviscerate", "Engage")
+        two_handed = max((b for b in self.data.bases.values() if b.weapon == "Two Hand Sword" and b.craftable
+                          and b.level_req <= 90 and "Parry" not in b.implicit), key=lambda b: b.level_req)
+        facts = self.measure(axe.with_item("Weapon 1", Item(two_handed.name)))
+        self.assertEqual((facts.extra["chargeRates"]["Frenzy"], facts.busy), (0, 0))
+
+    def test_supports_keep_or_add_charges(self):
+        plain = self.judge(self.swordsman("Engage"))
+        kept = self.judge(self.swordsman("Engage", supports=["Perpetual Charge"]))
+        self.assertGreater(kept.dps, 1.2 * plain.dps)
+        build = self.swordsman("Engage")
+        more = self.judge(build.with_group(1, build.groups[1].with_supports(["Charge Profusion I"])))
+        self.assertGreater(more.dps, 1.2 * plain.dps)
+
+
+class FromItems(Helpers):
+    """Skills that no gem has. They are only there as long as the item is."""
+
+    def granted(self):
+        return {n: s for n, s in self.data.skills.items() if s.granted_by}
+
+    def test_they_know_where_they_come_from(self):
+        skills = self.granted()
+        self.assertGreater(len(skills), 25)
+        self.assertEqual(skills["Fangs of Agnar"].granted_by, ("Agnar",))
+        self.assertEqual(skills["Fangs of Agnar"].granted_slot, "Weapon 1")
+        self.assertIn("Critical Wand", skills["Chaos Bolt"].granted_by)
+        self.assertEqual(skills["Candlemaker's Incinerate"].granted_slot, "Gloves")
+        for name, skill in skills.items():
+            for giver in skill.granted_by:
+                self.assertTrue(giver in self.data.uniques or giver in self.data.bases, (name, giver))
+
+    def test_a_name_means_the_gem_if_there_is_one(self):
+        for name in ("Spark", "Ember Fusillade", "Arohongui's Bloodmoon"):
+            self.assertEqual(self.data.skills[name].granted_by, ())
+
+    def test_without_the_item_there_is_no_skill(self):
+        build = self.user("Chaos Bolt")
+        self.assertTrue(self.judge(build).problems)
+        self.assertTrue([p for p in check(self.data, build) if "only comes from" in p])
+        right = build.with_item("Weapon 1", Item("Critical Wand"))
+        self.assertFalse(self.judge(right).problems)
+        self.assertGreater(self.judge(right).dps, 0)
+        self.assertFalse([p for p in check(self.data, right) if "only comes from" in p])
+
+    def test_only_items_with_the_skill_are_offered(self):
+        build = self.user("Fangs of Agnar").with_item("Weapon 1", Item(self.data.uniques["Agnar"].base, "UNIQUE", "Agnar"))
+        goal = Goal(budget="high")
+        self.assertEqual({i.unique for i in self.data.uniques_for("Weapon 1", build, goal)}, {"Agnar"})
+        self.assertEqual(self.data.bases_for("Weapon 1", build), [])
+        self.assertIn("Weapon 1", places(Search(self.data, Evaluator([self.engine], goal)), build))
+        bolt = self.user("Chaos Bolt").with_item("Weapon 1", Item("Critical Wand"))
+        self.assertLessEqual({b.name for b in self.data.bases_for("Weapon 1", bolt)}, set(self.data.skills["Chaos Bolt"].granted_by))
+
+    def test_every_one_that_is_offered_deals_damage(self):
+        for name, skill in self.granted().items():
+            if not skill.shown:
+                continue
+            with self.subTest(skill=name):
+                finder = Finder(self.data, Evaluator([self.engine], self.goal), name, 90, ascendancies=["Titan"])
+                build = self.user(name)
+                best = max(self.judge(given.with_main(replace(build.main, part=part))).raw_dps
+                           for given in finder._given(finder.search, build)[:3] for part in skill.usable)
+                self.assertGreater(best, 0)
+
+    def test_too_expensive_items_are_named(self):
+        dear = max((u for u in self.data.uniques.values() if u.grants in self.data.skills and self.data.skills[u.grants].granted_by == (u.name,)
+                    and self.data.skills[u.grants].shown), key=lambda u: u.price or 0)
+        finder = Finder(self.data, Evaluator([self.engine], Goal(budget="none")), dear.grants, 96, ascendancies=["Titan"])
+        with self.assertRaisesRegex(ValueError, f"only comes from {dear.name}"):
+            finder.run()
+
+
+class Jewels(Helpers):
+    """Jewels that make the passives around them stronger, and jewels that need no path to some passives."""
+
+    def setUp(self):
+        super().setUp()
+        self.search = Search(self.data, Evaluator([self.engine], self.goal))
+        build = self.user("Comet", ascendancy="Stormweaver")
+        tree = self.data.tree
+        paths = tree.reach(frozenset(), self.data.start_of(build))
+        self.socket = min((len(p), n) for n, p in paths.items() if tree.nodes[n].kind == "socket")[1]
+        self.build = build.with_nodes(paths[self.socket])
+        for node in self.build.nodes:
+            if tree.nodes[node].kind == "attribute":
+                self.build = self.build.with_choice("attributes", node, "Intelligence")
+
+    def notable(self, nodes):
+        return min(n for n in nodes if self.data.tree.nodes[n].kind == "notable")
+
+    def test_the_circles_and_rings_are_known(self):
+        self.assertGreater(len(self.data.near), 35)
+        self.assertTrue(all(5 < len(nodes) < 60 for nodes in self.data.near.values()))
+        sizes = [len(self.data.rings[self.socket, ring]) for ring in ("Very Small Ring", "Massive Ring")]
+        self.assertLess(sizes[0], sizes[1])
+        kinds = {self.data.tree.nodes[n].kind for nodes in (*self.data.near.values(), *self.data.rings.values()) for n in nodes}
+        self.assertFalse(kinds & {"socket", "start"})
+
+    def test_from_nothing_allows_passives_far_away(self):
+        node = self.notable(self.data.near["Crimson Assault"])
+        far = self.build.with_nodes(self.build.nodes | {node})
+        self.assertFalse(tree.legal(self.search, far))
+        self.assertIn("passive tree is not connected", check(self.data, far))
+        jewel = Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",))
+        allowed = far.with_jewel(self.socket, jewel)
+        self.assertTrue(tree.legal(self.search, allowed))
+        self.assertEqual(check(self.data, allowed), [])
+        other = far.with_jewel(self.socket, replace(jewel, choices=("Conduit",)))
+        self.assertIn("passive tree is not connected", check(self.data, other))
+
+    def test_a_ring_lies_around_its_own_socket(self):
+        nodes = self.data.rings[self.socket, "Massive Ring"] - self.build.nodes
+        jewel = Item("Diamond", "UNIQUE", "Controlled Metamorphosis", choices=("Massive Ring",))
+        build = self.build.with_nodes(self.build.nodes | {self.notable(nodes)}).with_jewel(self.socket, jewel)
+        self.assertTrue(tree.legal(self.search, build))
+        self.assertEqual(check(self.data, build), [])
+
+    def test_without_the_jewel_the_passives_are_gone(self):
+        node = self.notable(self.data.near["Crimson Assault"])
+        build = self.build.with_nodes(self.build.nodes | {node}).with_jewel(
+            self.socket, Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",)))
+        self.assertIn(node, place(self.search, build, 7960 if self.socket != 7960 else 1, None).nodes)
+        self.assertEqual(place(self.search, build, self.socket, None).nodes, self.build.nodes)
+        cut = dict(tree._cuts(self.search, build, False))
+        self.assertNotIn(node, cut[self.socket].nodes)              # the socket goes, and what it allowed goes with it
+        self.assertEqual(cut[node].nodes, self.build.nodes)
+
+    def test_the_search_sees_them_without_a_path(self):
+        jewel = Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",))
+        ideas = tree._ideas(self.search, self.build.with_jewel(self.socket, jewel), False, 5)
+        node = self.notable(self.data.near["Crimson Assault"])
+        self.assertEqual(ideas[node], (node,))
+        self.assertNotIn(node, tree._ideas(self.search, self.build, False, 5))
+
+    def test_the_import_code_keeps_them(self):
+        near = sorted(n for n in self.data.near["Crimson Assault"] if self.data.tree.nodes[n].kind == "notable")
+        build = self.build.with_nodes(self.build.nodes | set(near)).with_jewel(
+            self.socket, Item("Diamond", "UNIQUE", "From Nothing", choices=("Crimson Assault",)))
+        facts = self.measure(build)
+        xml = self.engine.save(build, self.goal)
+        self.assertLessEqual(set(near), {n["id"] for n in self.engine.read_xml(xml)["nodes"]})
+        again = self.engine.measure_xml(xml, self.goal, "Comet")
+        self.assertAlmostEqual(again.extra["combined"], facts.extra["combined"], 3)
+        self.assertAlmostEqual(again.ehp, facts.ehp, 1)
+
+    def test_a_time_lost_jewel_strengthens_what_is_around_it(self):
+        nodes = self.data.near and frozenset().union(*(self.data.rings[self.socket, r] for r in ("Very Small Ring", "Small Ring")))
+        small = {n for n in nodes if self.data.tree.nodes[n].kind == "normal"}
+        build = self.build.with_nodes(self.build.nodes | small)
+        mods = self.data.rollable("Time-Lost Sapphire", 90)
+        damage = next(m for m in mods.values() if "Small Passive" in m.lines[0] and "increased Spell Damage" in m.lines[0])
+        jewel = Item("Time-Lost Sapphire", affixes=(self.data.affix(damage),))
+        combined = lambda b: self.measure(b).extra["combined"]
+        with_it = combined(build.with_jewel(self.socket, jewel))
+        self.assertGreater(with_it, combined(build))
+        larger = next(m for m in mods.values() if "Upgrades Radius to Medium" in m.lines[0])
+        self.assertGreaterEqual(combined(build.with_jewel(self.socket, replace(jewel, affixes=(*jewel.affixes, self.data.affix(larger))))), with_it)
+
+    def test_time_lost_jewels_have_their_own_step_and_are_not_cheap(self):
+        names = {b.name for b in self.data.bases_for("Jewel 1", self.build)}
+        self.assertLessEqual({"Ruby", "Emerald", "Sapphire"}, names)
+        self.assertLessEqual({"Time-Lost Ruby", "Time-Lost Emerald", "Time-Lost Sapphire"}, names)
+        self.assertNotIn("Time-Lost Diamond", names)                # only as a unique
+        state = self.search.state(self.build)
+        made = dict(craft(self.search, state, self.socket).build.jewels).get(self.socket)
+        self.assertFalse(made and made.base.startswith("Time-Lost"))
+        jewel = self.build.with_jewel(self.socket, Item("Time-Lost Ruby"))
+        self.assertTrue([p for p in check(self.data, jewel, Goal(budget="cheap")) if "too expensive" in p])
+        self.assertFalse(check(self.data, jewel, Goal(budget="medium")))
+
+
+class SupportsWithAPrice(Helpers):
+    def test_they_are_offered(self):
+        from buildfinder.engine.game import KNOWN_PRICE
+        self.assertLessEqual(KNOWN_PRICE, set(self.data.supports))
+
+    def test_extraction_costs_life_for_every_cast(self):
+        plain, more = (self.measure(self.user("Comet", supports=s)) for s in ((), ("Extraction",)))
+        self.assertGreater(sum(s.dps for s in more.sources), 1.3 * sum(s.dps for s in plain.sources))
+        self.assertAlmostEqual(more.life_cost - plain.life_cost, 0.1 * more.life * more.extra["speed"], 1)
+
+    def test_who_has_no_life_cannot_sacrifice_it(self):
+        node = {n.id for n in self.data.tree.nodes.values() if n.name == "Chaos Inoculation"}
+        build = self.user("Comet", supports=("Extraction",)).with_nodes(node)
+        self.assertIn("has no life to sacrifice", self.judge(build).problems)
+
+    def test_rageforged_needs_rage(self):
+        none = self.measure(self.user("Boneshatter", supports=("Rageforged I",)))
+        self.assertAlmostEqual(sum(s.dps for s in none.sources), sum(s.dps for s in self.measure(self.user("Boneshatter")).sources), 1)
+        poor = self.measure(self.user("Boneshatter", supports=("Rageforged I", "Rage I")))
+        rich = self.measure(self.user("Boneshatter", supports=("Rageforged I", "Rage I", "Medved's Felling")))
+        self.assertTrue(5 < poor.extra["rage"] < 10, poor.extra["rage"])       # 3 Rage for each hit, but 10 for each use
+        self.assertGreater(rich.extra["rage"], poor.extra["rage"])
+        kept = self.measure(self.user("Boneshatter", supports=("Rage I",)))
+        self.assertLess(sum(s.dps for s in poor.sources), 1.35 * sum(s.dps for s in kept.sources))
+
+    def test_medveds_felling_costs_life(self):
+        facts = self.measure(self.user("Boneshatter", supports=("Medved's Felling",)))
+        self.assertAlmostEqual(facts.life_cost, 0.06 * facts.life * facts.extra["speed"], 1)
+
+    def test_ablation_brings_power_charges(self):
+        build = self.user("Skeletal Sniper", "Pain Offering", ascendancy="Infernalist")
+        build = build.with_group(1, build.groups[1].with_supports(["Guatelitzi's Ablation"]))
+        facts = self.measure(build)
+        self.assertAlmostEqual(facts.extra["chargeRates"]["Power"], 0.7 / 4, 3)
+        self.assertGreater(facts.life_cost, 0)
+
+    def test_hyrris_draw_makes_attacks_slower(self):
+        bow = lambda *s: self.measure(self.user("Lightning Arrow", supports=s, ascendancy="Deadeye")).extra["speed"]
+        self.assertAlmostEqual(bow("Hyrri's Draw"), 0.8 * bow(), 2)
 
 
 if __name__ == "__main__":

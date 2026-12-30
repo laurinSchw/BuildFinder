@@ -32,6 +32,11 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Heralds | They are there with their supports. Their explosions need kills |
 | Infernal Cry | With the time it takes to shout |
 | Charges | As many as critical hits, stuns or Combat Frenzy really bring, and none that something spends |
+| Engage beside Eviscerate | Three Frenzy Charges for every parry, one chance every 4 seconds. Eviscerate takes all charges at once and strikes three times for each |
+| Skills from items | 33 of them can be the main skill, for example Fangs of Agnar, Blazing Vortex or Chaos Bolt. The item stays on, whatever else the search changes |
+| Time-Lost Jewels | With the affixes that strengthen passives in a radius. Not with the smallest budget |
+| From Nothing and Controlled Metamorphosis | They allow passives around a keystone or in a ring without a path to them. The search looks where several good ones lie together |
+| Supports with a price | Rageforged takes 10 Rage for every use. Extraction, Medved's Felling, Sacrificial Offering, Guatelitzi's Ablation and Atziri's Impatience take life. Who has none, like with Chaos Inoculation, cannot use them |
 | Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
 | Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
 | Pain Offering, Soul Offering | 70 % of the time, and only with skeletons. Those that a sceptre brings are enough. Casting them again takes time |
@@ -39,6 +44,16 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Supports for charges | Enduring Impact, Perfected Endurance, Charge Profusion and Perpetual Charge |
 | Siphoning Strike beside a quarterstaff skill | A Power Charge every 4 seconds, if the main skill shocks the enemy |
 | Charged Staff | Takes all Power Charges and works as long as they last |
+| Rage | Comes with melee hits from passives, items and supports, or regenerates. 10 are lost per second, but only 2 seconds after the last hit |
+| Berserk | Stronger Rage, and the life it costs has to come back |
+| War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss. Only one at a time |
+| Trinity | 100 points for every element that is the strongest one in at least 3 of 16 hits |
+| Wind Dancer | Two of three stages, because hits take them away |
+| Broken armour | From skills with a fixed number like Armour Breaker, 15 seconds each time. Armour Breaker also works beside another mace skill |
+| Scavenged Plating, Jagged Edge | As often as armour breaks and impales are pulled out |
+| Sigil of Power from a staff | Stages for the mana that is spent in it |
+| Demon Form | Until half of the life is burnt, then 16 seconds without. Only if that is worth it |
+| Into the Breach | Two purple flames on average |
 | Mana Tempest | With all the mana it eats, and a new one every 5 seconds |
 | Curses by hand | They cost time and mana, again each time they run out |
 | Blasphemy | One curse as an aura, for Spirit instead of time |
@@ -48,20 +63,24 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 | Order | Mechanic | Why it matters |
 |---|---|---|
-| 1 | Skills that a class brings along, like Demon Form or Unbound Avatar, and banners that have to be placed | Every class has some |
-| 2 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
-| 3 | Skills from items and supports as main skill | For example Doedre's Undoing |
+| 1 | The other skills that a class brings along, like Unbound Avatar or Temper Weapon | Path of Building calculates few of them |
+| 3 | Skills from supports and ascendancies as main skill | For example Doedre's Undoing or the concoctions of the Pathfinder |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
 ## Stays out, and why
 
-- **69 supports** with an effect that Path of Building does not calculate, for example Rageforged, Combo Finisher or
+- **60 supports.** 21 need kills or corpses. The others have an effect that Path of Building does not calculate, for example Combo Finisher or
   Spectral Volley. Their number would be too good.
 - **What a charge adds to Lightning Spear, Whirlwind Lance, Bonestorm and Flame Breath.** The first three only hit
   more enemies or a larger area with it, and Path of Building does not calculate it for Flame Breath.
 - **Infusions from Orb of Storms and Snap.** An orb brings one every 12 seconds and costs more time than it gives
   back, Snap needs an ailment that it takes away.
 - **Everything that needs corpses or kills** when the enemy is a lone boss, like Detonate Dead.
+- **Eight skills from items** that need a minion to give up, a dying enemy or another skill first, like Power Siphon.
+- **Frenzied Riposte with the sword Greentusk.** It brings even more charges than Engage, but nobody knows how many
+  hits fit into the time that an enemy is parried.
+- **Timeless Jewels.** What they turn the passives into depends on a number between 1 and 8000 on the jewel, and
+  nobody finds one with a wanted number.
 - **Cast on Dodge.** Path of Building counts as if somebody rolled without a pause.
 - **Charms and unique flasks.** They work for a moment when something happens, not all the time.
 - **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.

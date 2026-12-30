@@ -1,7 +1,7 @@
 """Writes a build as the Lua table that ``bridge.lua`` understands."""
 from __future__ import annotations
 
-from ..gamedata import GameData
+from ..gamedata import RADIUS, GameData
 from ..model import Build, Goal, Item
 from ..uniques import resolved
 
@@ -29,6 +29,8 @@ def item_text(data: GameData, item: Item) -> str:
     head = ["Rarity: RARE", "Build Finder", base.called or base.name, f"Item Level: {data.rules.item_level}"]
     if base.type_id:
         head.append(f"Base Type Id: {base.type_id}")
+    if RADIUS in base.tags:
+        head.append("Radius: Small")
     return "\n".join([*head, f"Implicits: {len(implicits)}", *implicits, *lines])
 
 

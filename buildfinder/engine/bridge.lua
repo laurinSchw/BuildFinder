@@ -21,6 +21,9 @@ end
 local d = build.data
 local t_insert, m_max, m_min = table.insert, math.max, math.min
 
+-- Hyrri's Draw makes attacks slower, PoB only knows its additional arrows.
+d.skillStatMap["support_scattershot_skill_speed_+%_final"] = { modLib.createMod("Speed", "MORE", nil) }
+
 -- The buff of Charged Staff is meant for quarterstaves. PoB gives it to the staves of spellcasters,
 -- and those cannot use it.
 for _, mods in pairs(d.skills.ChargedStaffPlayer.statSets[1].statMap) do
@@ -121,7 +124,19 @@ local function nodeFacts(id, node)
 	for _, other in ipairs(node.linkedId) do t_insert(links, other) end
 	local stats = list()
 	for _, line in ipairs(node.sd or {}) do t_insert(stats, line) end
+	-- What lies around it, for jewels that need no path to the passives there: small circles around
+	-- keystones, eight rings around sockets (5 to 12 in PoB's list)
+	local function around(from, index)
+		local found = list()
+		for other in pairs(from and from.nodesInRadius and from.nodesInRadius[index] or {}) do t_insert(found, other) end
+		table.sort(found)
+		return found
+	end
+	local near, rings = list(), list()
+	if kind == "keystone" and not node.ascendancyName then near = around(build.spec.tree.keystoneMap[node.dn], 1)
+	elseif kind == "socket" then for ring = 5, 12 do t_insert(rings, around(build.spec.nodes[id], ring)) end end
 	return {
+		near = near, rings = rings,
 		id = id, name = node.dn or node.name or "", kind = kind, links = links, stats = stats,
 		ascendancy = node.ascendancyName or "", options = options, labels = labels, parent = parent,
 		free = (node.isFreeAllocate or node.isMultipleChoiceOption) and true or false,
@@ -531,6 +546,7 @@ local function setGoal(goal, level, melee)
 	input.touchedDebuffsCount, input.purpleFlameStacks, input.SecondsSinceInevitableCrit = 0, 0, 0
 	input.multiplierDarkWhisper, input.multiplierLeviathanScale = 0, 0
 	input.enemyCriticalWeaknessStacks = 0
+	input.windDancerStacks = 2			-- of 3, they are gone after each hit and come back one a second
 	input.DisableEHPGainOnBlock = true
 	input.enemyIsBoss = goal.enemy
 	input.enemySizePreset = "Medium"
@@ -548,8 +564,10 @@ end
 -- Items and passives can grant skills. Those that are simply always on count,
 -- those somebody would have to cast (like a sigil to stand in) do not.
 local grantedCache = {}
+local RENEWED = { SigilOfPowerPlayer = true, DemonFormPlayer = true }		-- not always on, but there is a rule for them in PARTIAL
 local function isPersistent(skillId)
 	local effect = d.skills[skillId]
+	if RENEWED[skillId] then return true end
 	local types = effect and effect.skillTypes
 	return types and (types[SkillType.Persistent] or types[SkillType.HasReservation]) and not effect.minionList
 		and not types[SkillType.Triggered] and not types[SkillType.Meta] and not types[SkillType.Herald]
@@ -951,13 +969,31 @@ local function eventRate(o, kind, hitRate)
 	return measured * hitRate / (hit - begin)
 end
 
+local mostHits		-- no more than the charges allow, see chargedFacts
 local function hitsPerSecond(o)
-	return (tonumber(o.HitChance) or 0) / 100 * (o.HitSpeed or o.Speed or 0) * (o.DpsMultiplier or 1)
+	return m_min((tonumber(o.HitChance) or 0) / 100 * (o.HitSpeed or o.Speed or 0) * (o.DpsMultiplier or 1), mostHits or math.huge)
 end
 
+local allChargeWays			-- what passives and items say, defined further down
 local playerEnv			-- the calculation of what the player uses, see playerGroup
 local staff				-- how many charges are in Charged Staff, and the seconds between two uses of it
 local MARK_BUFF = 10		-- seconds that the buff of a mark lasts, starts when the mark is activated
+-- Banners are placed for a time. For that they need 100 Glory, and every hit on a boss with an attack brings
+-- 10: its Power of 20, half of that because it is unique. Only one can stand at a time.
+local BANNERS = { ["War Banner"] = "WarBannerPlayer", ["Defiance Banner"] = "DefianceBannerPlayer", ["Dread Banner"] = "DreadBannerPlayer" }
+local GLORY_PER_HIT, GLORY_FOR_BANNER = 10, 100
+local PARRY = { every = 4, time = 0.75 }		-- seconds: how often a boss gives the chance for it, estimated, and how long it takes
+local canParry		-- does anything in the hands allow it? Defined further down
+local BROKEN = 15			-- seconds that fully broken armour stays broken
+local brokenArmour = false	-- calculate as if it were
+local SIGIL = 11.9			-- seconds that a Sigil of Power lasts
+local DEMONFLAME = 1112 / 60		-- life per second that each of up to 10 Demonflames costs
+local demon				-- Demon Form: how many of them on average, the share of the time and seconds between two uses
+-- Supports that take a part of all life for every use of the skill. felling: for every 5 Rage.
+local SACRIFICES = { ["Extraction"] = { life = 0.10 }, ["Sacrificial Offering"] = { life = 0.15 }, ["Guatelitzi's Ablation"] = { life = 0.25 },
+	["Medved's Felling"] = { felling = 0.01 }, ["Atziri's Impatience"] = { life = 0.25, mana = 0.25 } }
+local supportsIn		-- defined further down
+local groupOf = setmetatable({}, { __mode = "k" })		-- entry in "beside" -> its gems, kept out of the answer
 local TEMPEST = 5			-- seconds until a player lets a Mana Tempest go and makes a new one, estimated
 local SIPHONED = 0.07		-- chance of an infusion from Siphon Elements with quality
 local BY_HAND = 4			-- seconds between two uses of a skill that makes a charge, estimated
@@ -972,6 +1008,16 @@ local function usedEvery(env, other, freezes, electrocutes)
 		return rate > 0 and m_max(1 / rate, MARK_BUFF) or nil
 	elseif id == "ChargedStaffPlayer" then return staff and staff.every
 	elseif id == "ManaTempestPlayer" then return TEMPEST
+	elseif id == "SigilOfPowerPlayer" then return SIGIL
+	elseif id == "DemonFormPlayer" then return demon and demon.every
+	elseif types[SkillType.Banner] and not types[SkillType.HasReservation] then		-- the banner itself, not the aura
+		local o, main = env.player.output, env.player.mainSkill
+		local attacks = main.skillTypes[SkillType.Attack] and not main.activeEffect.statSet.skillFlags.totem and hitsPerSecond(o) or 0
+		local more = calcLib.mod(other.skillModList, other.skillCfg, "GloryGeneration")
+		for _, way in ipairs(allChargeWays(env)) do if way.event == "bannerGlory" then more = more + way.chance end end
+		local glory = attacks * GLORY_PER_HIT * more
+		local lasts = calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB)
+		return glory > 0 and m_max(GLORY_FOR_BANNER / glory, lasts) or nil, lasts
 	elseif types[SkillType.AppliesCurse] and not types[SkillType.Aura] and not types[SkillType.Triggered]
 			or id == "SoulOfferingPlayer" or id == "PainOfferingPlayer" then
 		local lasts = calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB)
@@ -1077,6 +1123,24 @@ local function facts(env)
 	-- What a trap does and throwing it are two skills. PoB calculates the first and does not
 	-- know the cooldown and the price of the second.
 	local trapCooldown
+	local lifeLost, manaLost = 0, 0		-- to supports, per second
+	local function sacrifices(group, uses)
+		for _, price in ipairs(supportsIn(group, SACRIFICES)) do
+			if n("Life") < 100 then t_insert(problems, "has no life to sacrifice") end
+			lifeLost = lifeLost + uses * n("Life") * ((price.life or 0) + (price.felling or 0) * math.floor(n("Rage") / 5))
+			manaLost = manaLost + uses * n("Mana") * (price.mana or 0)
+		end
+	end
+	sacrifices(skill.socketGroup, (o.Speed or 0) / (data.averageBurstHits or 1))
+	-- Once the armour of the enemy is gone it stays away for 15 seconds. How much a hit breaks is only
+	-- known for skills with a fixed number, PoB has none for the supports.
+	local breaking = 0
+	do
+		local part = 0
+		for _, way in ipairs(allChargeWays(env)) do if way.event == "breakArmour" then part = part + way.chance end end
+		breaking = hitsPerSecond(o) * (n("ArmourBreakPerHit") + part * n("AverageHit") * calcLib.mod(skill.skillModList, skill.skillCfg, "ArmourBreakPerHit"))
+	end
+	local placed = 0		-- share of the time that a banner stands
 	local freezes, electrocutes = eventRate(o, "Freeze", hitsPerSecond(o)), eventRate(o, "Electrocute", hitsPerSecond(o))
 	local beside, busy, besideMana = list(), o.InfernalCryCooldown and o.InfernalCryCastTime / (o.InfernalCryCooldown + o.InfernalCryCastTime) or 0, 0
 	for _, other in ipairs(env.player.activeSkillList) do
@@ -1086,6 +1150,29 @@ local function facts(env)
 			trapCooldown = (level.cooldown or 0) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery")
 			trapCooldown = trapCooldown > 0 and trapCooldown or nil
 			besideMana = besideMana + (level.cost and level.cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / m_max(trapCooldown or 1, 1)
+		end
+		if effect.id == "ArmourBreakerPlayer" and other ~= skill and other.socketGroup and other.socketGroup.enabled and other.socketGroup ~= playerGroup
+				and not other.activeEffect.statSet.skillFlags.disable then		-- as many strikes as it takes, and again when the armour is back
+			local each = calcLib.val(other.skillModList, "ArmourBreakPerHit", other.skillCfg)
+			local time = effect.castTime / m_max(env.player.weaponData1.AttackRate or 1, 0.1) / calcLib.mod(other.skillModList, other.skillCfg, "Speed") + 0.15
+			local strikes = each > 0 and m_max(math.ceil(calcLib.val(env.enemyDB, "Armour") / each / 0.9), 1) or 0		-- one in ten misses
+			if strikes > 0 then
+				local every = BROKEN + strikes * time
+				breaking = breaking + calcLib.val(env.enemyDB, "Armour") / (strikes * time)
+				busy = busy + strikes * time / every
+				besideMana = besideMana + strikes * (effect.levels[other.activeEffect.level].cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / every
+				t_insert(beside, { name = effect.name, makes = "", every = every })
+			end
+		end
+		if effect.id == "EngagePlayer" and other ~= skill and other.socketGroup and other.socketGroup.enabled and other.socketGroup ~= playerGroup
+				and not other.activeEffect.statSet.skillFlags.disable and canParry() then
+			-- parry, then stab: that brings several Frenzy Charges at once
+			local set = effect.statSets[1].levels[other.activeEffect.level]
+			local time = PARRY.time + 1 / m_max(env.player.weaponData1.AttackRate or 1, 0.1) / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
+			busy = busy + time / PARRY.every
+			besideMana = besideMana + (effect.levels[other.activeEffect.level].cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / PARRY.every
+			t_insert(beside, { name = effect.name, makes = "frenzy", every = PARRY.every / (set and set[1] or 3) })
+			groupOf[beside[#beside]] = other.socketGroup
 		end
 		local makes = effect.id == "FrostBombPlayer" and "cold" or effect.id == "LivingBombPlayer" and "fire"
 			or effect.id == "SiphoningStrikePlayer" and not other.activeEffect.statSet.skillFlags.disable and "power"
@@ -1109,7 +1196,9 @@ local function facts(env)
 			end
 		end
 		local byHand = other ~= skill and other.socketGroup and other.socketGroup.enabled and other.socketGroup ~= playerGroup
-		local again = byHand and not makes and usedEvery(env, other, freezes, electrocutes)
+		local again, lasts
+		if byHand and not makes then again, lasts = usedEvery(env, other, freezes, electrocutes) end
+		if again and lasts then placed = m_min(1, lasts / again) end
 		if byHand and (makes or again) then
 			local level = effect.levels[other.activeEffect.level] or {}
 			local base = effect.castTime
@@ -1128,12 +1217,15 @@ local function facts(env)
 				every = m_max(cast + 1 / m_max(n("Speed"), 0.01), 2 * n("EnemyAilmentThreshold") / m_max(n("TotalDPS"), 1))
 			end
 			busy = busy + cast / every
+			sacrifices(other.socketGroup, 1 / every)
 			besideMana = besideMana + (level.cost and level.cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / every
 			-- The storm eats 1 % of all mana a second, and 30 % of what was spent in it, again and again.
 			if effect.id == "ManaTempestPlayer" then besideMana = besideMana + 0.01 * n("Mana") + 0.3 * TEMPEST / 2 * n("ManaPerSecondCost") end
 			t_insert(beside, { name = effect.name, makes = makes or "", every = every })
+			groupOf[beside[#beside]] = other.socketGroup
 		end
 	end
+	table.sort(beside, function(a, b) return a.name .. a.makes < b.name .. b.makes end)
 	local curses, marks = 0, 0
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
 		local gem = leader(group)
@@ -1143,14 +1235,23 @@ local function facts(env)
 			elseif types[SkillType.AppliesCurse] and i > 1 then curses = curses + 1 end
 		end
 	end
+	local breaks, armour = 0, calcLib.val(env.enemyDB, "Armour")
+	if brokenArmour then breaks, armour = nil, nil
+	elseif breaking > 0 and armour > 0 then breaks = 1 / (armour / breaking + BROKEN) end
 	return {
+		breaks = breaks,
 		sources = sources, ehp = n("TotalEHP"), maxHits = hits, life = n("Life"), mana = n("Mana"), energyShield = n("EnergyShield"),
-		manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) * (1 - busy) + besideMana,
+		-- a burst like Eviscerate costs mana once, but PoB counts its strikes as uses
+		manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) / (data.averageBurstHits or 1) * (1 - busy) + besideMana + manaLost * (1 - busy),
+		besideMana = besideMana,
 		manaGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
 		flaskMana = flaskRate("mana", build.characterLevel),
-		lifeCost = n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life"),
+		-- who loses more life than comes back has to pay for that too, for example with Berserk
+		-- What Demon Form burns is not in here, see demonForm.
+		lifeCost = lifeLost + n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life")
+			+ m_max(-n("LifeRegenRecovery") - (demon and demon.flames * DEMONFLAME or 0), 0),
 		flaskLife = flaskRate("life", build.characterLevel),
-		lifeGain = n("LifeRegenRecovery") + n("LifeLeechGainRate") + n("LifeOnHitRate"),
+		lifeGain = m_max(n("LifeRegenRecovery"), 0) + n("LifeLeechGainRate") + n("LifeOnHitRate"),
 		spirit = n("Spirit"), spiritUsed = n("Spirit") - (tonumber(o.SpiritUnreserved) or n("Spirit")),
 		curses = curses, curseLimit = o.EnemyCurseLimit or 1, marks = marks, markLimit = o.EnemyMarkLimit or 1,
 		resists = { n("FireResist"), n("ColdResist"), n("LightningResist") }, chaosResist = n("ChaosResist"),
@@ -1161,7 +1262,7 @@ local function facts(env)
 		hitChance = n("HitChance"), area = tonumber(o.AreaOfEffectRadiusMetres) or 0,
 		area2 = tonumber(o.AreaOfEffectRadiusSecondaryMetres) or 0, combined = n("CombinedDPS"),
 		movement = n("EffectiveMovementSpeedMod"), minions = minions,
-		freezes = freezes, electrocutes = electrocutes,
+		freezes = freezes, electrocutes = electrocutes, placed = placed, rage = o.Rage,
 		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower,
 		trigger = trigger,
 		busy = m_min(busy, 0.9), beside = beside, trapCooldown = trapCooldown,
@@ -1193,6 +1294,9 @@ end
 local charges = {}		-- kind -> how many the character has on average
 local infusing = 0			-- infusions that the main skill consumes per second, if it has just taken one, see infusedFacts
 local infusedFlag			-- the setting for a skill that has just taken one
+local forgedShare			-- how many uses find enough Rage for Rageforged, nil: all of them
+local states = {}			-- what PoB wants to be told: modifier -> how much, or true. See statesOf
+local damageOnly = false	-- leave out effective HP, that is almost half of the work. The caller has it from another run
 local RECENTLY = 4			-- seconds
 local function calculate(conditions, onlyDamage)
 	wipeGlobalCache()
@@ -1202,7 +1306,12 @@ local function calculate(conditions, onlyDamage)
 		env.modDB:NewMod("Condition:Use" .. kind .. "Charges", "FLAG", true, "Finder")
 		env.modDB:NewMod(kind .. "Charges", "OVERRIDE", count, "Finder")
 	end
+	for name, value in pairs(states) do env.modDB:NewMod(name, value == true and "FLAG" or "BASE", value, "Finder") end
 	if infusing > 0 then env.modDB:NewMod("Condition:InfusionConsumedRecently", "FLAG", true, "Finder") end
+	if brokenArmour then
+		env.enemyDB:NewMod("Condition:ArmourFullyBroken", "FLAG", true, "ArmourBreak")
+		env.enemyDB:NewMod("Armour", "OVERRIDE", 0, "ArmourBreak", { type = "GlobalEffect", effectType = "Debuff", effectName = "ArmourBreak" })
+	end
 	if infusedFlag then env.modDB:NewMod(infusedFlag, "FLAG", true, "Finder") end
 	for _, group in ipairs(build.skillsTab.socketGroupList) do		-- what is always spent does not protect anybody
 		local gem = group.enabled and leader(group)
@@ -1217,7 +1326,7 @@ local function calculate(conditions, onlyDamage)
 		env.modDB:NewMod("Multiplier:RemovablePowerCharge", "BASE", staff.charges, "Finder")
 	end
 	if env.player.mainSkill.minion then prepareMinions(env) end
-	calcs.perform(env, onlyDamage)
+	calcs.perform(env, onlyDamage or damageOnly)
 	return env
 end
 
@@ -1246,11 +1355,12 @@ local function wantsCalm(modList)
 	return known
 end
 
-local lastEnv
+local lastEnv, plainFacts
 local function cautiousFacts()
 	local env = calculate()
 	lastEnv = env
 	local result = facts(env)
+	plainFacts = result
 	result.hopefulHit = tonumber(env.player.output.TotalDPS) or 0
 	local calm = false
 	for _, node in pairs(env.allocNodes) do calm = calm or wantsCalm(node.modList) end
@@ -1271,6 +1381,13 @@ end
 
 -- Some helpers only work for a part of the time, PoB counts them always. PARTIAL gives
 -- the share of the time. false: so little that it is not worth asking.
+canParry = function()
+	local items, slots = build.itemsTab.items, build.itemsTab.slots
+	for _, gems in ipairs({ itemLib.getDefaultSkills(items[slots["Weapon 1"].selItemId], items[slots["Weapon 2"].selItemId]) }) do
+		for _, gem in pairs(gems) do if type(gem) == "table" and gem.name == "Parry" then return true end end
+	end
+	return false
+end
 local OFFERING = 0.7		-- the boss sometimes destroys the spike, estimated
 local function onSkeleton()		-- offerings need a skeleton to stand on
 	for _, group in ipairs(build.skillsTab.socketGroupList) do
@@ -1287,6 +1404,17 @@ local function onSkeleton()		-- offerings need a skeleton to stand on
 	return 0
 end
 local PARTIAL = {
+	["Scavenged Plating"] = function(f) return m_min(1, 10 * (f.breaks or 0)) end,
+	-- A stage for every half of the mana that is spent inside of the sigil, for almost 12 seconds.
+	["Sigil of Power"] = function(f)
+		local stages = 0
+		local each = f.manaCost > 0 and 0.5 * f.mana / f.manaCost or math.huge
+		for stage = 1, 4 do stages = stages + m_max(1 - stage * each / SIGIL, 0) end
+		return stages / 4
+	end,
+	["Demon Form"] = function(f) return f.demonShare or 0 end,
+	["War Banner"] = function(f) return f.placed end, ["Defiance Banner"] = function(f) return f.placed end,
+	["Dread Banner"] = function(f) return f.placed end,
 	["Pain Offering"] = onSkeleton, ["Soul Offering"] = onSkeleton,
 	["Charged Staff"] = function(f) return f.staff or 0 end,
 	["Sniper's Mark"] = false,			-- helps one critical hit, then somebody has to mark again
@@ -1334,7 +1462,15 @@ local WAYS = {		-- pattern, what has to happen
 }
 local function chargeWays(line, found)
 	line = line:lower()
-	if not line:find("charge", 1, true) and not line:find("infusion", 1, true) then return end
+	if not line:find("charge", 1, true) and not line:find("infusion", 1, true) and not line:find("rage", 1, true) and not line:find("glory", 1, true)
+		and not line:find("armour", 1, true) then return end
+	local breaks = line:match("^break armour equal to (%d+)%% of hit damage dealt$")
+	if breaks then t_insert(found, { event = "breakArmour", chance = tonumber(breaks) / 100 }) end
+	local glory = line:match("^(%d+)%% increased glory generation for banner skills$")
+	if glory then t_insert(found, { event = "bannerGlory", chance = tonumber(glory) / 100 }) end
+	local rage = line:match("^gain (%d+) rage on melee hit$") or line:match("^gain (%d+) rage on hit$")
+	if rage then t_insert(found, { event = "rageOnHit", chance = tonumber(rage) }) end
+	if line == "gain 1 rage when your hit ignites a target" then t_insert(found, { event = "rageOnIgnite", chance = 1 }) end
 	if line:find("consumed an elemental infusion recently", 1, true) then t_insert(found, { event = "infusionRecent" }) end
 	if line == "when collecting an elemental infusion, gain another different elemental infusion" then t_insert(found, { event = "infusionOther" }) end
 	for _, way in ipairs(WAYS) do
@@ -1346,6 +1482,7 @@ local function chargeWays(line, found)
 	kind = line:match("consumes? an? (%a+) charges? if") or line:match("consumes? all y?o?u?r? ?(%a+) charges")
 		or line:match("consumes? an? (%a+) charges if able")
 	if kind then t_insert(found, { event = "spend", kind = kind }) end
+	if line:find("^deflecting grants a frenzy charge if you haven't deflected recently") then t_insert(found, { event = "deflect", kind = "frenzy", chance = 1 }) end
 	if line == "gain power charges instead of frenzy charges" then t_insert(found, { event = "resonance" }) end
 	if line == "gain an additional charge when you gain a charge" then t_insert(found, { event = "double" }) end
 	if line == "gain a power charge when you consume an elemental infusion" then t_insert(found, { event = "infusion", kind = "power", chance = 1 }) end
@@ -1354,6 +1491,8 @@ end
 -- Supports say it in numbers that PoB does not read. A boss has a Power of 20.
 local BOSS_POWER = 20
 local SUPPORT_WAYS = {
+	["Armour Break II"] = { event = "broken", kind = "endurance", chance = 0.10 * BOSS_POWER },
+	["Armour Break III"] = { event = "broken", kind = "endurance", chance = 0.10 * BOSS_POWER },
 	["Enduring Impact I"] = { event = "stun", kind = "endurance", chance = 0.10 * BOSS_POWER },
 	["Enduring Impact II"] = { event = "stun", kind = "endurance", chance = 0.15 * BOSS_POWER },
 	["Perfected Endurance"] = { event = "perfect", kind = "endurance", chance = 1 },
@@ -1361,8 +1500,12 @@ local SUPPORT_WAYS = {
 local MORE_CHARGES = {		-- chance of one more, chance of one more of any kind
 	["Charge Profusion I"] = { 0.30, 0 }, ["Charge Profusion II"] = { 0.30, 0.15 },
 }
+-- Rage for every melee hit of the supported skill, or a part of the most one can have.
+local RAGE_SUPPORTS = { ["Rage I"] = { gain = 3 }, ["Rage II"] = { gain = 5 }, ["Rage III"] = { gain = 5 }, ["Medved's Felling"] = { part = 0.2 } }
+-- Rage that one use takes, on average, for 35 % more damage.
+local RAGEFORGED = { ["Rageforged I"] = 10, ["Rageforged II"] = 7 }
 local KEEPS_CHARGES = { ["Perpetual Charge"] = 0.25 }
-local function supportsIn(group, known)
+supportsIn = function(group, known)
 	local found = {}
 	for _, gem in ipairs(group and group.enabled and group.gemList or {}) do
 		local rule = gem.enabled and gem.gemData and gem.gemData.grantedEffect.support and known[gem.gemData.name]
@@ -1376,7 +1519,7 @@ local function perCharge(group)
 end
 
 local nodeWays, itemWays = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
-local function allChargeWays(env)
+allChargeWays = function(env)
 	local all = {}
 	local function add(cache, key, read)
 		local ways = cache[key]
@@ -1434,7 +1577,10 @@ end
 local function averageCharges(env, f)
 	local o, rates, more, spent, resonance, double = env.player.output, {}, {}, {}, false, 0
 	local events, any = charging(env), 0
-	events.infusion = infusing
+	events.infusion, events.broken = infusing, f.breaks
+	-- once in 4 seconds, and then the next hit of the enemy has to be deflected. About one hit every 2 seconds
+	local deflects = m_min(tonumber(o.DeflectChance) or 0, 100) / 100
+	events.deflect = deflects > 0 and 1 / (4 + 2 / deflects) or 0
 	local function gain(kind, rate) rates[kind] = (rates[kind] or 0) + rate end
 	local function bySupports(group, does)
 		local bonus = 1
@@ -1468,7 +1614,15 @@ local function averageCharges(env, f)
 		end
 	end
 	if env.player.mainSkill.activeEffect.grantedEffect.name == "Boneshatter" then gain("endurance", f.stuns) end
-	for _, one in ipairs(f.beside) do if one.makes == "power" then gain("power", 1 / one.every) end end
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		if i > 1 and supportsIn(group, { ["Guatelitzi's Ablation"] = true })[1] then gain("power", onSkeleton() / 4) end
+	end
+	for _, one in ipairs(f.beside) do
+		if one.makes == "power" or one.makes == "frenzy" then
+			gain(one.makes, 1 / one.every)
+			for _, extra in ipairs(supportsIn(groupOf[one], MORE_CHARGES)) do gain(one.makes, extra[1] / one.every); any = any + extra[2] end
+		end
+	end
 	if resonance then
 		rates.power, rates.frenzy, rates.endurance = rates.frenzy, rates.endurance, rates.power
 	end
@@ -1487,6 +1641,129 @@ local function averageCharges(env, f)
 	return found
 end
 
+-- How much Rage there is on average. It comes with every melee hit, and 2 seconds after the last one
+-- 10 are lost per second. Rage that regenerates is taken as if it kept the loss away, or the gem for
+-- it would do nothing at all.
+local function rageOf(env)
+	local mods, cfg = env.modDB, env.player.mainSkill.skillCfg
+	local most = mods:Sum("BASE", cfg, "MaximumRage") * calcLib.mod(mods, nil, "MaximumRage")
+	local regenerates = mods:Sum("BASE", nil, "RageRegen")
+	local perHit, ignites, hits, ignited = 0, 0, 0, 0
+	for _, way in ipairs(allChargeWays(env)) do
+		if way.event == "rageOnHit" then perHit = perHit + way.chance
+		elseif way.event == "rageOnIgnite" then ignites = ignites + way.chance end
+	end
+	local gained, both = 0, { { env, build.skillsTab.socketGroupList[1] } }
+	if playerGroup and playerGroup.enabled and playerEnv then t_insert(both, { playerEnv, playerGroup }) end
+	for _, one in ipairs(both) do
+		local o, skill = one[1].player.output, one[1].player.mainSkill
+		if not skill.activeEffect.statSet.skillFlags.totem then
+			local rate = hitsPerSecond(o)
+			if skill.skillTypes[SkillType.Melee] and skill.skillTypes[SkillType.Attack] and rate > 0 then
+				local each = perHit
+				for _, support in ipairs(supportsIn(one[2], RAGE_SUPPORTS)) do each = each + (support.gain or support.part * most) end
+				if each > 0 then hits, gained = hits + rate, gained + each * rate end
+			end
+			local lit = ignites > 0 and rate * m_min(tonumber(o.IgniteChancePerHit) or tonumber(o.IgniteChance) or 0, 100) / 100 or 0
+			if lit > 0 then hits, gained = hits + lit, gained + ignites * lit end
+		end
+	end
+	if most <= 0 or gained + regenerates <= 0 then return 0 end
+	local price = supportsIn(build.skillsTab.socketGroupList[1], RAGEFORGED)[1]
+	if price then
+		local o = env.player.output
+		local spent = price * (tonumber(o.Speed) or 0) / (env.player.mainSkill.skillData.averageBurstHits or 1)
+		if spent > gained + regenerates then return 10, (gained + regenerates) / spent end		-- only just enough, and only sometimes
+	end
+	if regenerates > 0 or mods:Flag(nil, "InherentRageLossIsPrevented") then return most end
+	local pause, delay = 1 / hits, 2 + mods:Sum("BASE", nil, "InherentRageLossDelay")
+	local lost, each = 10 * calcLib.mod(mods, nil, "InherentRageLoss") * m_max(pause - delay, 0), gained / hits
+	return math.floor(each > lost and most - lost / 2 or m_min(each, most) / 2)
+end
+
+-- Trinity counts how attuned somebody is to each element. A hit adds 13 to the element that did most and takes
+-- 3 from the others, so an element fills up to 100 if it is the strongest one in 3 of 16 hits.
+local SPREAD = { Fire = { 0.7, 1.3 }, Cold = { 0.8, 1.2 }, Lightning = { 0.1, 1.9 } }		-- of the average, usual rolls
+local function resonance(env)
+	local o, points, strongest = env.player.output, 12, { Fire = 0, Cold = 0, Lightning = 0 }
+	local hand = tonumber(o.FireHitAverage) and o or o.MainHand or o
+	local function rolls(kind)
+		local all, average = {}, tonumber(hand[kind .. "HitAverage"]) or 0
+		for i = 1, points do all[i] = average * (SPREAD[kind][1] + (SPREAD[kind][2] - SPREAD[kind][1]) * (i - 0.5) / points) end
+		return all
+	end
+	local fire, cold, lightning = rolls("Fire"), rolls("Cold"), rolls("Lightning")
+	for _, f in ipairs(fire) do for _, c in ipairs(cold) do for _, l in ipairs(lightning) do
+		local most = m_max(f, c, l)
+		if most > 0 then
+			local kind = most == f and "Fire" or most == c and "Cold" or "Lightning"
+			strongest[kind] = strongest[kind] + 1 / points ^ 3
+		end
+	end end end
+	local count = 0
+	for _, share in pairs(strongest) do if share > 3 / 16 then count = count + 100 end end
+	return hitsPerSecond(o) > 0 and count or 0
+end
+
+-- Granted skills have no gem, only an effect.
+local function groupName(group)
+	local gem = leadingGem(group)
+	return gem and (gem.gemData and gem.gemData.name or gem.grantedEffect and gem.grantedEffect.name) or ""
+end
+
+-- These count with full strength for a part of the time, see PARTIAL. In a breach a flame appears every
+-- 1.2 seconds, one in three is purple and works for 8 seconds: two at a time.
+local FULL = {
+	["Sigil of Power"] = { ["Multiplier:SigilOfPowerStage"] = 4 },
+	["Scavenged Plating"] = { ["Multiplier:ScavengedPlatingStacks"] = 10 },
+	["Into the Breach"] = { ["Multiplier:PurpleFlamesCount"] = 2 },
+}
+
+-- Every second in Demon Form adds a flame that burns life, up to 10. A player goes back when half of the
+-- life is gone, and has to wait 15 seconds before the next time.
+local function demonForm(env)
+	local o, skill = env.player.output, env.player.mainSkill
+	local life, regenerates = tonumber(o.Life) or 0, tonumber(o.LifeRegenRecovery) or 0
+	if life < 100 or not skill.skillTypes[SkillType.Spell] or skill.minion then return end
+	local lost, flames, seconds = 0, 0, 0
+	while seconds < 60 do
+		local now = m_min(seconds + 1, 10)
+		lost = m_max(lost + now * DEMONFLAME - regenerates, 0)
+		if lost > life / 2 then break end
+		seconds, flames = seconds + 1, flames + now
+	end
+	if seconds < 1 then return end
+	local pause = 16 / calcLib.mod(env.modDB, nil, "CooldownRecovery")
+	return { flames = math.floor(flames / seconds + 0.5), every = seconds + pause, share = seconds >= 60 and 1 or seconds / (seconds + pause) }
+end
+
+-- Buffs that depend on what the character does all the time.
+local function statesOf(env)
+	local found, any = {}, false
+	local rage, forged = rageOf(env)
+	if rage > 0 then found["Multiplier:RageStack"], any = rage, true end
+	forgedShare = forged
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		local gem = i > 1 and group.enabled and { name = groupName(group) }
+		if gem and gem.name == "Trinity" then
+			found["Multiplier:ResonanceCount"], any = resonance(env), true
+		elseif gem and gem.name == "Demon Form" then
+			demon = demonForm(env)
+			if demon then found["Condition:DemonForm"], found["Multiplier:DemonFlameStacks"], any = true, demon.flames, true end
+		elseif gem and FULL[gem.name] then
+			for name, value in pairs(FULL[gem.name]) do found[name] = value end
+			any = true
+		elseif gem and gem.name == "Jagged Edge" then		-- a shard for each impale that a hit pulls out, for 8 seconds
+			local o = env.player.output
+			local pulled = hitsPerSecond(o) * m_min((tonumber(o.ImpaleChance) or 0) / 100, 1)
+			found["Multiplier:JaggedEdgeShards"], any = math.floor(pulled * 8), true
+		elseif gem and BANNERS[gem.name] then
+			found["Condition:BannerPlanted"], found["Condition:UsedGlorySkillInPast20Sec"], any = true, true, true
+		end
+	end
+	return any and found or nil
+end
+
 -- Charged Staff takes all Power Charges at once, the more the better, and holds them for some seconds each.
 local function fillStaff(env, rate)
 	for _, other in ipairs(env.player.activeSkillList) do
@@ -1501,20 +1778,43 @@ local function fillStaff(env, rate)
 end
 
 local certain		-- charges that are given, see chargedFacts
+local likely = false		-- did the last build need a second calculation? Only saves time, the result is the same
 local function withCharges()
-	charges, staff = certain or {}, nil
-	local result = cautiousFacts()
+	charges, staff, states, demon = certain or {}, nil, {}, nil
+	local result
+	if likely then
+		lastEnv = calculate(nil, true)
+		plainFacts = facts(lastEnv)
+	else
+		result = cautiousFacts()
+	end
 	if certain then
-		charges, result.charges, result.chargeRates = {}, certain, {}
+		states = statesOf(lastEnv) or {}
+		if next(states) or not result then result = cautiousFacts() end
+		charges, states, result.charges, result.chargeRates, result.demonShare, demon = {}, {}, certain, {}, demon and demon.share, nil
 		return result
 	end
-	local found = averageCharges(lastEnv, result)
-	staff = fillStaff(lastEnv, result.chargeRates.Power)
-	if found or staff then
-		local rates, share = result.chargeRates, staff and staff.share
-		charges = found or {}
+	local hopeful = tonumber(lastEnv.player.output.TotalDPS) or 0
+	local found, more = averageCharges(lastEnv, plainFacts), statesOf(lastEnv)
+	local rates = plainFacts.chargeRates
+	staff = fillStaff(lastEnv, rates.Power)
+	likely = found or staff or more
+	if likely then
+		local share, forged = staff and staff.share, forgedShare
+		charges, states = found or {}, more or {}
 		result = cautiousFacts()
-		charges, staff, result.chargeRates, result.staff = {}, nil, rates, share
+		if forged then		-- the others have less than it takes
+			local enough = result
+			states["Multiplier:RageStack"] = 5
+			result = mix(enough, cautiousFacts(), forged)
+			states["Multiplier:RageStack"] = 10
+		end
+		charges, staff, states, result.chargeRates, result.staff = {}, nil, {}, rates, share
+		result.states, result.demonShare, demon = more, demon and demon.share, nil
+		result.hopefulHit = hopeful		-- what PoB shows by itself, before Rage and the like
+	else
+		result = result or cautiousFacts()
+		result.chargeRates = rates
 	end
 	result.charges = found or {}
 	return result
@@ -1529,25 +1829,51 @@ end
 local function realFacts()
 	local groups, partial = build.skillsTab.socketGroupList, {}
 	for i, group in ipairs(groups) do
-		local gem = i > 1 and group.enabled and leader(group) or nil
-		local rule = gem and PARTIAL[gem.name]
+		local name = i > 1 and group.enabled and groupName(group) or nil
+		local rule = PARTIAL[name or ""]
 		if rule == false then group.enabled = false; t_insert(partial, { group = group })
-		elseif rule then t_insert(partial, { group = group, rule = rule, name = gem.name }) end
+		elseif rule then t_insert(partial, { group = group, rule = rule, name = name }) end
 	end
 	local result = withCharges()
 	local env, used = lastEnv, list()
 	for _, helper in ipairs(partial) do
 		local share = helper.rule and helper.rule(result) or 0
-		if helper.rule and share < 1 then
+		if helper.name == "Demon Form" then
+			-- Half of the life is gone at the end of it. Is that worth it?
 			helper.group.enabled = false
-			local without = withCharges()
-			helper.lasting = share + (1 - share) * (damageOf(result) > 0 and damageOf(without) / damageOf(result) or 0)
-			result = mix(result, without, share)
+			local whole, without = result, withCharges()
+			helper.group.enabled = true
+			local function worth(f)
+				return damageOf(f) * math.sqrt(f.ehp) * (1 - f.busy)
+			end
+			local old = worth(without)
+			result = mix(whole, without, share)
+			result.ehp = without.ehp * (1 - 0.5 * without.life / m_max(without.life + without.energyShield, 1))
+			result.spirit, result.spiritUsed, result.missingAttributes = without.spirit, without.spiritUsed, without.missingAttributes
+			if share <= 0 or worth(result) <= old then result, share = withCharges(), 0 end
+			if share == 0 then helper.group.enabled = false; result = withCharges(); helper.group.enabled = true end
+		elseif helper.rule and share < 1 then
+			helper.group.enabled = false
+			local whole, without = result, withCharges()
+			helper.lasting = share + (1 - share) * (damageOf(whole) > 0 and damageOf(without) / damageOf(whole) or 0)
+			result = mix(whole, without, share)
+			for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes" }) do result[key] = whole[key] end
 			helper.group.enabled = true
 		end
 		if helper.rule then t_insert(used, { name = helper.name, share = share, lasting = helper.lasting }) end
 	end
 	for _, helper in ipairs(partial) do helper.group.enabled = true end
+	-- With its armour broken the enemy takes more physical damage.
+	local share = m_min(1, BROKEN * (result.breaks or 0))
+	if share > 0.02 and not brokenArmour then
+		local breaks, whole = result.breaks, result
+		local before = damageOnly
+		brokenArmour, damageOnly = true, true
+		result = mix(withCharges(), whole, share)
+		brokenArmour, damageOnly = false, before
+		for _, key in ipairs({ "spirit", "spiritUsed", "curses", "marks", "missingAttributes", "ehp", "charges", "chargeRates", "beside", "busy", "manaCost", "speed", "problems" }) do result[key] = whole[key] end
+		result.breaks, result.broken = breaks, share
+	end
 	lastEnv = env
 	result.helpers = used
 	return result
@@ -1627,8 +1953,10 @@ local function infusedFacts()
 		local part = number[rule.part or rule.also]
 		if rule.flag or part and part ~= chosen then
 			if rule.flag then infusedFlag = rule.flag else gem.statSet = { [id] = part } end
+			local before = damageOnly
+			damageOnly = true
 			local strong = realFacts()
-			gem.statSet, infusedFlag = old, nil
+			gem.statSet, infusedFlag, damageOnly = old, nil, before
 			if rule.also then
 				for _, source in ipairs(strong.sources) do
 					if source.lasting then source.interval = m_max(source.interval or 0, source.duration or 0) / share
@@ -1673,7 +2001,10 @@ local function blendedFacts(blend)
 	for part = 1, #sets do
 		if blend.parts[part] and part ~= chosen then
 			gem.statSet = { [id] = part }
+			local before = damageOnly
+			damageOnly = true
 			t_insert(all, { f = realFacts(), part = part })
+			damageOnly = before
 		end
 	end
 	gem.statSet, lastEnv, infusing = old, env, 0
@@ -1728,11 +2059,31 @@ local CHARGED = {
 	["Sand Scour"] = { "Frenzy", also = { "Sand Disks" } },
 	["Flicker Strike"] = { "Power" },
 	["Falling Thunder"] = { "Power", also = { "Projectile" } },
+	["Spear Throw"] = { "Frenzy", also = { "Explosion" } },
 	["Oil Barrage"] = { "Power", instead = { "Empowered" }, holds = 1.5 },
 }
+-- These cannot be used at all without one, and take all there are. Every charge is three strikes of Eviscerate,
+-- each stronger than the one before.
+local TAKES_ALL, PER_CHARGE = { Eviscerate = "Frenzy" }, 3
+local EARNED = 1 / 4		-- charges per second that a player makes somehow, estimated, the same as in __init__.py
 local function chargedFacts(blend)
 	local first = blendedFacts(blend)
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
+	local kind = gem and gem.gemData and TAKES_ALL[gem.gemData.name]
+	if kind and first.chargeRates then
+		local env, most = lastEnv, tonumber(lastEnv.player.output[kind .. "ChargesMax"]) or 0
+		local lasts = tonumber(lastEnv.player.output[kind .. "ChargesDuration"]) or 15
+		certain = {}
+		for other, count in pairs(first.charges) do certain[other] = count end
+		certain[kind] = m_max(1, m_min(math.floor(m_max(EARNED, first.chargeRates[kind]) * lasts), most))
+		local kept = perCharge(build.skillsTab.socketGroupList[1])
+		mostHits = PER_CHARGE * m_max(EARNED, first.chargeRates[kind]) * kept
+		local strong = blendedFacts(blend)
+		certain, lastEnv, mostHits = nil, env, nil
+		for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy" }) do strong[key] = first[key] end
+		strong.kept = kept
+		return strong
+	end
 	local rule = gem and gem.gemData and CHARGED[gem.gemData.name]
 	local rate = rule and first.chargeRates and first.chargeRates[rule[1]] or 0
 	rate = rate * perCharge(build.skillsTab.socketGroupList[1])
@@ -1755,8 +2106,9 @@ local function chargedFacts(blend)
 	certain = {}
 	for kind, count in pairs(first.charges) do certain[kind] = count end
 	certain[rule[1]] = m_max(1, m_min(math.floor(rate / need), most))
+	damageOnly = true
 	local strong = blendedFacts(next(parts) and { parts = parts } or nil)
-	certain, gem.statSet, lastEnv = nil, old, env
+	certain, gem.statSet, lastEnv, damageOnly = nil, old, env, false
 	if #strong.problems > 0 then return first end
 	for _, one in ipairs({ { first, chosen }, { strong, leads } }) do
 		for _, source in ipairs(one[1].sources) do		-- so that the same names mean the same
@@ -1774,7 +2126,7 @@ local function chargedFacts(blend)
 		end
 	end
 	local result = mix(strong, first, share)
-	for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy", "problems" }) do result[key] = first[key] end
+	for _, key in ipairs({ "helpers", "charges", "chargeRates", "beside", "busy", "problems", "ehp" }) do result[key] = first[key] end
 	result.charged = share
 	return result
 end
@@ -1825,7 +2177,7 @@ local function totemFacts(blend)
 		end
 		paid = all
 	end
-	result.busy = 0		-- a totem does not wait for the player
+	result.busy, result.besideMana = 0, 0		-- a totem does not wait for the player
 	result.totems = { count = count, limit = limit, lasts = lasts, place = place, name = totem.name, charges = paid }
 	for _, source in ipairs(result.sources) do
 		if source.hits then source.hits = source.hits * count

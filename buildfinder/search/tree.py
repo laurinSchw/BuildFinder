@@ -43,7 +43,7 @@ def _rooted(search: Search, build: Build, ascendancy: bool) -> tuple[frozenset[i
 
 def legal(search: Search, build: Build) -> bool:
     """Some measurements are only a look at what could be, with passives that hang on nothing."""
-    allowed = search.home.stray(search.home.build) if search.home else frozenset()
+    allowed = search.home.stray(search.home.build) if search.home else search.data.freed(build)
     loose = frozenset().union(*(search.data.split(build)[a] - _rooted(search, build, a)[0] for a in (False, True)))
     return loose <= allowed and all(free_points(search, build, a) >= 0 for a in (False, True))
 
@@ -63,6 +63,10 @@ def _ideas(search: Search, build: Build, ascendancy: bool, limit: int):
         kind = tree.nodes[node].kind
         if kind in TARGETS or (len(path) <= 2 and tree.nodes[node].stats):
             result[node] = path
+    if limit and not ascendancy and not search.home:
+        for node in sorted(search.data.freed(build) - build.nodes):       # these need no path
+            if tree.nodes[node].stats:
+                result[node] = (node,)
     return result
 
 
@@ -169,8 +173,15 @@ def _cuts(search: Search, build: Build, ascendancy: bool):
         if data.tree.nodes[node].kind in TARGETS or data.tree.nodes[node].stats:
             rest = data.tree.without(owned, start, node)
             if search.locks.nodes & owned <= rest:
-                result.append((node, build.with_nodes(rest | other)))
+                result.append((node, _settled(search, build.with_nodes(rest | other))))
+    if not ascendancy and not search.home:
+        loose = other & data.split(build)[0] - search.locks.nodes
+        result += [(node, build.with_nodes(build.nodes - {node})) for node in sorted(loose)]
     return result
+
+
+def _settled(search: Search, build: Build) -> Build:
+    return build if search.home else search.data.settled(build)
 
 
 def _words(text: str) -> set[str]:
@@ -217,15 +228,18 @@ def rebuild(search: Search, state: State, share: float, *, ascendancy: bool = Fa
     data = search.data
     owned, other = _rooted(search, build, ascendancy)
     start = data.start_of(build, ascendancy)
-    keep = data.tree.cost(owned) - target
+    loose = other & data.split(build)[0] if not ascendancy and not search.home else frozenset()
+    keep = data.tree.cost(owned | loose) - target
     for _, node in worth:
-        if data.tree.cost(owned) <= keep:
+        if data.tree.cost(owned | loose) <= keep:
             break
-        if node in owned:
+        if node in loose:
+            loose, other = loose - {node}, other - {node}
+        elif node in owned:
             rest = data.tree.without(owned, start, node)
             if search.locks.nodes & owned <= rest:
                 owned = rest
-    torn = search.state(build.with_nodes(owned | other))
+    torn = search.state(_settled(search, build.with_nodes(owned | other)))
     if hint and not ascendancy:
         torn = pair_up(search, torn, hint)
     return grow(search, torn, ascendancy=ascendancy)
@@ -261,7 +275,7 @@ def force(search: Search, build: Build, targets) -> Build | None:
                 return None
             owned = max(loose, key=len)
         other = build.nodes - data.split(build)[ascendancy]
-        build = build.with_nodes(owned | other | stray)
+        build = _settled(search, build.with_nodes(owned | other | stray))
     return build
 
 

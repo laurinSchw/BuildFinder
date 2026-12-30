@@ -24,10 +24,13 @@ class Budget:
 # only for tests and for measuring builds of others.
 BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(100.0, 3),
            "none": Budget(10.0, 2)}         # none = no uniques
+RADIUS = "radius_jewel"                     # tag of jewels that make the passives around them stronger
+FREEING = ("From Nothing", "Controlled Metamorphosis")      # jewels that allow passives without a path to them
 BY_THE_WAY = frozenset({"Sceptre", "Wand"})      # held beside another weapon although the skill does not use them
 GRIPPED = frozenset({"Two Hand Axe", "Two Hand Mace", "Two Hand Sword"})
 NEED_A_SOURCE = ("Cast on", "Elemental Invocation", "Spell Totem", "Ancestral Warrior Totem")     # gems that do something when another skill does something
 NEED_CHARGES = ("Spell Totem", "Ancestral Warrior Totem")       # for these the other skill makes charges
+BANNERS = ("War Banner", "Defiance Banner", "Dread Banner")     # only one can stand at a time
 MAKE_CHARGES = ("Perfected Endurance", "Enduring Impact II", "Enduring Impact I")      # supports the other skill starts with
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
@@ -43,7 +46,8 @@ class Skill:
     curse: bool = False
     needs: tuple[str, ...] = ()
     level_req: int = 0
-    granted_by: str = ""                    # unique that grants it, "" = ordinary gem
+    granted_by: tuple[str, ...] = ()        # uniques or bases that grant it, () = ordinary gem
+    granted_slot: str = ""                  # where such an item is worn
     shown: bool = True                      # can be searched as main skill
     parts: tuple[str, ...] = ("",)          # damage parts Path of Building tells apart
     text: str = ""
@@ -193,6 +197,8 @@ class GameData:
     monsters: dict[str, str] = field(default_factory=dict)  # id -> name in the game
     grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
     pairs: tuple[tuple[frozenset[int], str, str], ...] = ()     # passives, weapon and what they allow beside it
+    near: dict[str, frozenset[int]] = field(default_factory=dict)      # keystone -> passives around it
+    rings: dict[tuple[int, str], frozenset[int]] = field(default_factory=dict)     # socket, size -> passives in that ring
     rules: GearRules = field(default_factory=GearRules)
     anoints: tuple[str, ...] = ()
     recipes: dict[str, tuple[str, ...]] = field(default_factory=dict)      # anoint -> what it takes
@@ -261,6 +267,21 @@ class GameData:
         asc = frozenset(n for n in build.nodes if self.tree.nodes[n].ascendancy)
         return build.nodes - asc, asc
 
+    def freed(self, build: Build) -> frozenset[int]:
+        """Passives that need no path, because of a jewel."""
+        found = frozenset()
+        for node, item in build.jewels:
+            for choice in item.choices if item.unique in FREEING else ():
+                found |= self.near.get(choice, frozenset()) if item.unique == FREEING[0] else self.rings.get((node, choice), frozenset())
+        return found
+
+    def settled(self, build: Build) -> Build:
+        """The build without passives that hang on nothing, after a jewel that allowed them is gone."""
+        ordinary = self.split(build)[0]
+        loose = ordinary - self.tree.connected(ordinary, self.start_of(build))
+        lost = loose - self.freed(build) if loose else loose
+        return build.with_nodes(build.nodes - lost) if lost else build
+
     # -- gems -------------------------------------------------------------------
     def supports_for(self, skill: str, level: int, goal, trigger: str = "") -> list[str]:
         """``trigger`` is the gem that uses the skill, supports for it work in there too."""
@@ -271,14 +292,16 @@ class GameData:
 
     def buffs(self, level: int, taken=(), weapon: str = "") -> list[str]:
         """What can be used beside the main skill, with this kind of weapon if one is given."""
+        banner = any(n in BANNERS for n in taken)
         return sorted(n for n, s in self.skills.items()
                       if (s.buff or s.beside) and s.level_req <= level and n not in taken and not s.granted_by
+                      and not (banner and n in BANNERS)
                       and (not weapon or not s.weapons or weapon in s.weapons))
 
     def sources(self, build: Build) -> list[str]:
         """Skills a player can use to trigger the main skill of the build, or to pay for its totems."""
         main, totem = self.skills[build.main.skill].weapons, build.main.trigger in NEED_CHARGES
-        return sorted(n for n, s in self.skills.items() if (s.charges or totem and s.fuels) and n != build.main.skill
+        return sorted(n for n, s in self.skills.items() if (s.charges or totem and s.fuels) and not s.granted_by and n != build.main.skill
                       and s.level_req <= build.level and (not main or not s.weapons or main & s.weapons))
 
     # -- items ----------------------------------------------------------------
@@ -292,7 +315,7 @@ class GameData:
 
     def bases_for(self, slot: str, build: Build, *, every: bool = False) -> list[Base]:
         kind = self.slot_type(slot)
-        wanted = self.weapons_for(build)
+        wanted, givers = self.weapons_for(build), self.givers(slot, build)
         main_hand = build.item("Weapon 1")
         result = []
         for base in self.bases.values():
@@ -302,10 +325,17 @@ class GameData:
                 continue
             if kind == "Weapon" and wanted and base.weapon not in wanted:
                 continue
+            if givers and not every and base.name not in givers:
+                continue
             if kind == "Offhand" and not self._offhand_ok(main_hand, base, build.nodes):
                 continue
             result.append(base)
         return result if every else self._strongest([b for b in result if b.craftable])
+
+    def givers(self, slot: str, build: Build) -> tuple[str, ...]:
+        """The items of which one has to be worn there, or the main skill is gone."""
+        skill = self.skills.get(build.main.skill)
+        return skill.granted_by if skill and slot == skill.granted_slot else ()
 
     @staticmethod
     def _strongest(bases: list[Base], keep: int = 2) -> list[Base]:
@@ -420,7 +450,7 @@ class GameData:
         return [Item(u.base, "UNIQUE", u.name) for u in self._wearable(slot, build, goal) if u.slots]
 
     def _wearable(self, slot: str, build: Build, goal) -> list[Unique]:
-        bases = {b.name for b in self.bases_for(slot, build, every=True)}
+        bases, givers = {b.name for b in self.bases_for(slot, build, every=True)}, self.givers(slot, build)
         worn: dict[str, int] = {}
         for where, item in build.all_items():
             if item.unique and where != slot:
@@ -429,7 +459,7 @@ class GameData:
             return []
         result = []
         for unique in self.uniques.values():
-            if unique.base not in bases or unique.level_req > build.level:
+            if unique.base not in bases or unique.level_req > build.level or givers and unique.name not in givers:
                 continue
             if unique.name in goal.banned or worn.get(unique.name, 0) >= unique.limit:
                 continue

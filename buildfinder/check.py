@@ -68,6 +68,19 @@ def _loose(links, owned, start) -> set[int]:
     return owned - {start} - (_flood(links, owned, start) if start is not None else set())
 
 
+def _without_path(data: GameData, build: Build) -> set[int]:
+    """Passives that From Nothing and Controlled Metamorphosis allow, if their socket is taken."""
+    found: set[int] = set()
+    for socket, item in build.jewels:
+        if item.raw or socket not in build.nodes or not item.choices:
+            continue
+        if item.unique == "From Nothing":
+            found |= data.near[item.choices[0]]
+        elif item.unique == "Controlled Metamorphosis":
+            found |= data.rings[socket, item.choices[0]]
+    return found
+
+
 def _tree(data: GameData, build: Build, own: Build | None):
     nodes = data.tree.nodes
     same = own is not None and (own.character, own.ascendancy) == (build.character, build.ascendancy)
@@ -101,7 +114,7 @@ def _tree(data: GameData, build: Build, own: Build | None):
         parents, others = (Counter(nodes[n].parent for n in some if nodes[n].parent) for some in (owned, earlier))
         if any(count > max(1, others[parent]) for parent, count in parents.items()):
             yield "two answers to the same choice"
-        loose = _loose(data.tree.links, owned, start)
+        loose = _loose(data.tree.links, owned, start) - (_without_path(data, build) if not world else set())
         if loose - _loose(data.tree.links, earlier, start) or (loose and jewel_gone):
             yield f"{name} tree is not connected"
     options, attributes = (set(own.options), set(own.attributes)) if own else (set(), set())
@@ -129,12 +142,12 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
     for name, count in Counter(g.skill for g in build.groups).items():
         if count > max(1, before[name]) and any(g.role == "buff" and g.skill == name for g in build.groups):
             yield f"{name} is used twice"
-    worn, had = ({i.unique for _, i in b.items} if b else set() for b in (build, own))
+    worn, had = ({i.unique or i.base for _, i in b.items} if b else set() for b in (build, own))
     for group in build.groups:
         skill = data.skills.get(group.skill)
-        if skill and skill.granted_by and skill.granted_by not in worn \
-                and (group not in theirs or skill.granted_by in had):
-            yield f"{group.skill} only comes from {skill.granted_by}, which is not worn"
+        if skill and skill.granted_by and worn.isdisjoint(skill.granted_by) \
+                and (group not in theirs or not had.isdisjoint(skill.granted_by)):
+            yield f"{group.skill} only comes from {' or '.join(skill.granted_by)}, which is not worn"
         if group not in theirs:
             old = next((g for g in theirs if g.skill == group.skill), None)
             yield from _group(data, build.level, goal, group, old, bought)
@@ -144,6 +157,8 @@ def _gems(data: GameData, build: Build, goal, own: Build | None):
     sources = [g.skill for g in build.groups if g.role == "source"]
     if sum(g.trigger == "Blasphemy" for g in build.groups) > 1:
         yield "two Blasphemy gems"
+    if sum(g.skill.endswith(" Banner") and g not in theirs for g in build.groups) > 1:
+        yield "only one banner can stand"
     totem = build.main.trigger in ("Spell Totem", "Ancestral Warrior Totem")
     if len(sources) != (totem or build.main.trigger.startswith(("Cast on", "Elemental Invocation"))) \
             or any(not (data.skills[s].charges or totem and data.skills[s].fuels) for s in sources):
@@ -272,6 +287,8 @@ def _made(data: GameData, where, item: Item, base, level, goal):
     if item.rarity != "UNIQUE":
         if not base.craftable:
             yield f"{where}: {item.base} exists only as a unique"
+        elif item.base.startswith("Time-Lost") and goal and goal.budget == "cheap":
+            yield f"{where}: {item.base} is too expensive"
         else:
             yield from _affixes(data, where, item, base, level, goal)
         return

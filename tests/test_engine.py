@@ -400,7 +400,8 @@ class OldBuilds(Engine):
                 new = self.engine.measure_xml(xml, self.goal, same_hit.get(stem, "Comet"))
                 self.assertAlmostEqual(new.ehp, old["TotalEHP"], delta=1)
                 hit = new.extra["hopefulHit"]
-                self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), hit + 1)
+                rage = 1 + (new.extra.get("rage") or 0) / 100       # the old program did not count it
+                self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), rage * hit + 1)
                 if stem in same_hit:
                     self.assertAlmostEqual(hit / old["TotalDPS"], 1, places=4)
                 else:
@@ -486,7 +487,7 @@ class NoFreeLunch(Engine):
     def test_every_searchable_skill_can_be_measured(self):
         failed, silent = [], []
         for name, skill in self.data.skills.items():
-            if not skill.shown:
+            if not skill.shown or skill.granted_by:         # those have a test of their own, with the item
                 continue
             best = 0
             for weapon in [None, *sorted(skill.weapons)]:

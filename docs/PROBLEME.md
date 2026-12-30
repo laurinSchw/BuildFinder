@@ -69,7 +69,7 @@
 | Ohne Auslöser zählt ein getriggerter Skill, als würde man ihn selbst benutzen | Gilt als Fehler, Wertung 0 |
 | Thunderstorm trifft einmal in 500 Sekunden statt alle 0,5 Sekunden | Wird umgerechnet |
 | Totems zählen einzeln und ohne ihre Dauer | Anzahl und Kosten kommen aus dem Skill, der sie aufstellt |
-| Nachteile von Supports, die Path of Building nicht kennt | 68 Supports bleiben draußen |
+| Nachteile von Supports, die Path of Building nicht kennt | Für neun gibt es eigene Regeln, 60 Supports bleiben draußen |
 | „Full DPS“ von Dienern ist Schaden mal eingetippte Zahl, auch wenn der Spirit nicht reicht | Anzahl wird aus dem Build berechnet |
 | Ein Spectre kostet immer 50 Spirit und ein Begleiter nichts, solange sein Gem nicht angezeigt wurde | Kosten des Monsters werden gesetzt, Test dazu |
 | Supports werden am Gem geprüft statt an dem, was das Monster tut (Controlled Destruction machte den Biss eines Wolfs 41 % stärker) | Es zählen nur Supports, die zur benutzten Fähigkeit passen |
