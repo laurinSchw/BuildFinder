@@ -350,5 +350,43 @@ class States(Helpers):
         self.assertEqual(dict(self.measure(attack).helpers)["Demon Form"], 0)
 
 
+class Eviscerate(Helpers):
+    def swordsman(self, *helpers, parry=True, supports=()):
+        sword = max((b for b in self.data.bases.values() if b.weapon == "One Hand Sword" and b.craftable
+                     and b.level_req <= 90 and ("Parry" in b.implicit) == parry), key=lambda b: (b.level_req, b.name))
+        return self.user("Eviscerate", *helpers, supports=supports).with_item("Weapon 1", Item(sword.name))
+
+    def test_engage_brings_three_charges_for_every_parry(self):
+        alone, engage = (self.judge(self.swordsman(*more)) for more in ((), ("Engage",)))
+        self.assertAlmostEqual(engage.facts.extra["chargeRates"]["Frenzy"], 0.75, 3)
+        self.assertGreater(engage.dps, 2.5 * alone.dps)
+        self.assertTrue(0.2 < engage.facts.busy < 0.6)
+
+    def test_waiting_for_charges_is_no_lost_time(self):
+        verdict = self.judge(self.swordsman("Engage"))
+        source = verdict.facts.sources[0]
+        self.assertAlmostEqual(verdict.dps / verdict.raw_dps, 3 * 0.75 / source.uses_per_second, 1)
+
+    def test_all_charges_go_into_one_burst(self):
+        facts = self.measure(self.swordsman("Engage"))
+        self.assertEqual(facts.charges, ())
+        self.assertGreater(facts.extra["speed"], 5)                 # nine strikes in a row, not one after a break
+
+    def test_who_cannot_parry_cannot_engage(self):
+        axe = self.user("Eviscerate", "Engage")
+        two_handed = max((b for b in self.data.bases.values() if b.weapon == "Two Hand Sword" and b.craftable
+                          and b.level_req <= 90 and "Parry" not in b.implicit), key=lambda b: b.level_req)
+        facts = self.measure(axe.with_item("Weapon 1", Item(two_handed.name)))
+        self.assertEqual((facts.extra["chargeRates"]["Frenzy"], facts.busy), (0, 0))
+
+    def test_supports_keep_or_add_charges(self):
+        plain = self.judge(self.swordsman("Engage"))
+        kept = self.judge(self.swordsman("Engage", supports=["Perpetual Charge"]))
+        self.assertGreater(kept.dps, 1.2 * plain.dps)
+        build = self.swordsman("Engage")
+        more = self.judge(build.with_group(1, build.groups[1].with_supports(["Charge Profusion I"])))
+        self.assertGreater(more.dps, 1.2 * plain.dps)
+
+
 if __name__ == "__main__":
     unittest.main()

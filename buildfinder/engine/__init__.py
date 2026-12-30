@@ -204,7 +204,9 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             limits.append(1 / raw["trapCooldown"])
         if skill.name in SPENDS:
             kind, hits = SPENDS[skill.name]
-            limits.append(hits * max(EARNED, raw["chargeRates"].get(kind, 0)))
+            limits.append(hits * max(EARNED, raw["chargeRates"].get(kind, 0)) * raw.get("kept", 1))
+        # Whoever has to wait for the next use can do something else in the meantime.
+        limits = [limit / (1 - raw["busy"]) for limit in limits]
     sources = []
     for s in raw["sources"]:
         if s.get("minion"):
