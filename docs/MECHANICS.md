@@ -19,7 +19,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Eviscerate and Wind Serpent's Fury | Cannot be used without a Frenzy Charge. One charge every 4 seconds is assumed, or more if the build makes more |
 | Frost Bomb beside another skill | Exposure, and a cold infusion every 6 seconds, for Spark and Ice Nova. With Elemental Equilibrium it is a fire infusion for Comet and Ball Lightning. It takes time and mana |
 | Living Bomb beside Comet or Ball Lightning | A fire infusion each time it goes off. For that the boss must take twice its ailment threshold in hits first |
-| Skills that spend a charge for a stronger version | Rain of Arrows, Spiral Volley, Explosive Spear, Glacial Lance, Bloodied Blade, Gladiator's Prowess, Sand Scour, Flicker Strike, Falling Thunder and Oil Barrage. Only as many uses are stronger as the build makes charges |
+| Skills that spend a charge for a stronger version | Rain of Arrows, Spiral Volley, Explosive Spear, Storm Lance, Glacial Lance, Bloodied Blade, Gladiator's Prowess, Sand Scour, Flicker Strike, Falling Thunder and Oil Barrage. Only as many uses are stronger as the build makes charges |
 | Sniper's Mark | Not offered. It helps one critical hit, Path of Building counts all of them |
 | Supports for buffs, curses and heralds | Chosen like those of the main skill. The same bonus from two buffs counts once |
 | Triggers: Cast on Critical, Cast on Elemental Ailment, Elemental Invocation | For 34 spells. Another skill fills the gem, the player pays for that one. Four supports instead of five |
@@ -44,8 +44,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 - **69 supports** with an effect that Path of Building does not calculate, for example Rageforged, Combo Finisher or
   Spectral Volley. Their number would be too good.
-- **What a charge adds to Lightning Spear, Whirlwind Lance and Bonestorm.** It only helps against more than one
-  enemy. For Storm Lance and Flame Breath Path of Building's number for it cannot be trusted.
+- **What a charge adds to Lightning Spear, Whirlwind Lance, Bonestorm and Flame Breath.** The first three only hit
+  more enemies or a larger area with it, and Path of Building does not calculate it for Flame Breath.
 - **Infusions from Orb of Storms, Snap and Siphon Elements.** An orb brings one every 12 seconds and costs more time
   than it gives back, the others need an ailment that a boss rarely has.
 - **Everything that needs corpses or kills** when the enemy is a lone boss, like Detonate Dead.

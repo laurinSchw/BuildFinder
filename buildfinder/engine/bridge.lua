@@ -1429,18 +1429,19 @@ end
 
 -- Skills that spend a charge for something stronger, if there is one. PoB knows what it
 -- does, but not how often there is a charge: only as often as the build makes them.
--- also: these parts come on top. instead: this one comes in place of the chosen one.
+-- also: these parts come on top. instead: these come in place of all others.
 -- holds: seconds one charge lasts while the skill is channelled.
 local CHARGED = {
 	["Rain of Arrows"] = { "Frenzy" }, ["Spiral Volley"] = { "Frenzy" },
-	["Explosive Spear"] = { "Frenzy", instead = "Frenzy-Charged" },
+	["Explosive Spear"] = { "Frenzy", also = { "Frenzy-Charged" } },		-- PoB knows only the burning ground of it
+	["Storm Lance"] = { "Frenzy", instead = { "Projectile", "Frenzy-Charged", "Detonation" } },
 	["Glacial Lance"] = { "Frenzy", also = { "Explosion" } },
 	["Bloodied Blade"] = { "Frenzy", also = { "Explosion" } },
 	["Gladiator's Prowess"] = { "Frenzy", also = { "Explosion", "Sand Disks" } },
 	["Sand Scour"] = { "Frenzy", also = { "Sand Disks" } },
 	["Flicker Strike"] = { "Power" },
 	["Falling Thunder"] = { "Power", also = { "Projectile" } },
-	["Oil Barrage"] = { "Power", instead = "Empowered", holds = 1.5 },
+	["Oil Barrage"] = { "Power", instead = { "Empowered" }, holds = 1.5 },
 }
 local function chargedFacts(blend)
 	local first = blendedFacts(blend)
@@ -1451,11 +1452,12 @@ local function chargedFacts(blend)
 	if rate <= 0 or uses <= 0 or #first.problems > 0 then return first end
 	local id, env, old = gem.gemData.grantedEffectId, lastEnv, gem.statSet
 	local sets, chosen = gem.gemData.grantedEffect.statSets, old and old[id] or 1
-	local number, parts = {}, {}
+	local number, parts, leads = {}, {}, chosen
 	for i, set in ipairs(sets) do number[set.label] = i end
 	if rule.instead then
-		if chosen == number[rule.instead] then return first end
-		gem.statSet = { [id] = number[rule.instead] }
+		leads = number[rule.instead[1]]
+		gem.statSet = { [id] = leads }
+		for _, label in ipairs(rule.instead) do parts[number[label]] = 1 end
 	elseif rule.also then
 		for part, times in pairs(blend and blend.parts or { [chosen] = 1 }) do parts[part] = times end
 		for _, label in ipairs(rule.also) do parts[number[label]] = 1 end
@@ -1465,10 +1467,10 @@ local function chargedFacts(blend)
 	certain = {}
 	for kind, count in pairs(first.charges) do certain[kind] = count end
 	certain[rule[1]] = m_max(1, m_min(math.floor(rate / need), most))
-	local strong = blendedFacts(rule.also and { parts = parts } or nil)
+	local strong = blendedFacts(next(parts) and { parts = parts } or nil)
 	certain, gem.statSet, lastEnv = nil, old, env
 	if #strong.problems > 0 then return first end
-	for _, one in ipairs({ { first, chosen }, { strong, rule.instead and number[rule.instead] or chosen } }) do
+	for _, one in ipairs({ { first, chosen }, { strong, leads } }) do
 		for _, source in ipairs(one[1].sources) do		-- so that the same names mean the same
 			source.part = source.part or one[2]
 			if #sets > 1 and source.kind ~= "ailment" and not source.name:find(": ", 1, true) then
