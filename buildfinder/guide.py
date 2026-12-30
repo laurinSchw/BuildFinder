@@ -9,7 +9,7 @@ from itertools import zip_longest
 
 from . import uniques
 from .evaluator import Evaluator
-from .gamedata import BUDGETS, GameData
+from .gamedata import BUDGETS, NEED_CHARGES, GameData
 from .model import Build, Goal, Item
 from .realism import misses
 from .search.finder import Result
@@ -204,7 +204,11 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
             out.append(f"- **{c.target}** counts {c.factor:.0%}: {c.why}")
         out.append("")
     out += ["## Gems", ""]
-    if build.source:
+    if build.source and build.main.trigger in NEED_CHARGES:
+        out += [f"You use {build.source.skill} all the time. That makes the charges for {build.main.trigger}, three for "
+                f"every totem, and the totems use {build.main.skill}. Put {build.main.skill} and its supports into the "
+                f"{build.main.trigger} gem.", ""]
+    elif build.source:
         out += [f"You use {build.source.skill} all the time. That fills {build.main.trigger} with energy, which then "
                 f"uses {build.main.skill}. Put {build.main.skill} and its supports into the {build.main.trigger} gem.", ""]
     elif build.main.trigger:
@@ -215,7 +219,8 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     out.append(f"- **{build.main.skill}{f' of {kind}' if kind else ''}{many}:** {', '.join(build.main.supports) or 'no supports'}")
     for group in build.buffs:
         extra = f" with {', '.join(group.supports)}" if group.supports else ""
-        out.append(f"- {group.skill}{extra}")
+        inside = f" inside of {group.trigger}" if group.trigger else ""
+        out.append(f"- {group.skill}{inside}{extra}")
     nodes = [data.tree.nodes[n] for n in sorted(build.nodes)]
     options = dict(build.options)
     ascended = [n.name + (f" ({options[n.id]})" if n.id in options else "")

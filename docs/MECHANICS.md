@@ -30,14 +30,22 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Charges | As many as critical hits, stuns or Combat Frenzy really bring, and none that something spends |
 | Totems and ballistas | Shockwave Totem, Siege Ballista, Artillery Ballista, Dark Effigy, and Mortar Cannon for grenades. As many as a player can keep up |
 | Minions | 9 minion skills, spectres and companions, as many as the Spirit pays for. Monsters are those Path of Building recommends |
-| Pain Offering | 70 % of the time, and only with skeletons |
+| Pain Offering, Soul Offering | 70 % of the time, and only with skeletons. Those that a sceptre brings are enough. Casting them again takes time |
+| Spell Totem and Ancestral Warrior Totem | Three charges for every totem. Another skill of the player makes them, with critical hits, stuns or good timing. Without such a skill there are no totems. Spirit warriors rest after their strike, Path of Building does not know that |
+| Supports for charges | Enduring Impact, Perfected Endurance, Charge Profusion and Perpetual Charge |
+| Siphoning Strike beside a quarterstaff skill | A Power Charge every 4 seconds, if the main skill shocks the enemy |
+| Charged Staff | Takes all Power Charges and works as long as they last |
+| Mana Tempest | With all the mana it eats, and a new one every 5 seconds |
+| Curses by hand | They cost time and mana, again each time they run out |
+| Blasphemy | One curse as an aura, for Spirit instead of time |
 | Rewards of the campaign with a choice | The better choice for the build |
 
 ## Still missing
 
 | Order | Mechanic | Why it matters |
 |---|---|---|
-| 1 | Spell Totem and Ancestral Warrior Totem | Every totem costs three charges |
+| 1 | Skills that a class brings along, like Demon Form or Unbound Avatar, and banners that have to be placed | Every class has some |
+| 1 | Powered by Verisium and Siphon Elements | Infusions for Comet, all strong Comet characters use them |
 | 2 | Jewels with a radius, Time-Lost and Timeless Jewels | About 3 % of the damage of a Lightning Arrow character |
 | 3 | Skills from items and supports as main skill | For example Doedre's Undoing |
 | 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |

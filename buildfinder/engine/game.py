@@ -100,23 +100,28 @@ NEEDS_ANOTHER_SKILL = {"Magnetic Salvo", "Nightmare"}
 # Skills somebody uses beside the main skill to make it stronger. What they bring counts
 # only for the time they really work, see PARTIAL in bridge.lua.
 # Damage skills that are also cast beside another one, see "beside" in bridge.lua.
-BESIDE = {"Frost Bomb", "Living Bomb"}      # Exposure and a cold infusion, a fire infusion
+BESIDE = {"Frost Bomb", "Living Bomb",      # Exposure and a cold infusion, a fire infusion
+          "Siphoning Strike"}               # turns the shock of the enemy into a Power Charge
 # The explosions of heralds need kills. But the herald is there, and so are its supports.
-HELPERS = {"Barrage", "Pain Offering", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",
+HELPERS = {"Barrage", "Pain Offering", "Soul Offering", "Charged Staff", "Mana Tempest", "Freezing Mark", "Voltaic Mark", "Infernal Cry", "Herald of Ash", "Herald of Blood",
            "Herald of Ice", "Herald of Plague", "Herald of Thunder"}
 
 # Gems that use a spell when the player does something else. Path of Building calculates how
 # often. Cast on Dodge is not here, it would count as if somebody rolled all the time.
 TRIGGERS = ("Cast on Critical", "Cast on Elemental Ailment", "Elemental Invocation")
+# Blasphemy keeps a curse on everybody nearby. That costs Spirit instead of time and mana.
+CURSE_AURA = "Blasphemy"
 # The same with a totem that uses the skill. Spell Totem and Ancestral Warrior Totem need three
-# charges for every totem, and the search cannot build something yet that makes so many.
-BY_TOTEM = ("Mortar Cannon",)
+# charges for every totem. The player makes them with another skill in the meantime.
+BY_TOTEM = ("Mortar Cannon", "Spell Totem", "Ancestral Warrior Totem")
+NO_TOTEM = ("Meta", "HasUsageCondition", "Cooldown", "Triggered", "Persistent", "UsedByProxy")
 TOTEMS = {"Shockwave Totem", "Siege Ballista", "Artillery Ballista", "Dark Effigy"}
 # What the player uses meanwhile. Path of Building has to know how often it really hits, so
 # nothing that rains, waits, has to be earned or needs an enemy in a special state.
 NO_SOURCE = {"Duration", "Trapped", "Grenade", "Channel", "Triggered", "Cooldown"}
 NEVER_SOURCE = {"Hailstorm Rounds", "Siege Cascade", "Stormblast Bolts", "Freezing Salvo", "Detonate Living", "Hexblast"}
 ALSO_SOURCE = {"Spark", "Ice Nova"}         # their duration does not make them hit more often
+MAKES_CHARGES = {"Perfect Strike"}          # good beside a totem, but not to fill a gem with energy
 
 PLANS = (
     Plan("free"),
@@ -217,11 +222,23 @@ def _skills(raw) -> dict[str, Skill]:
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
                            for part in range(1, len(m["parts"]) + 1)),
-            triggers=TRIGGERS if shown and types.get("Spell") and types.get("Triggerable") and not types.get("Channel")
-            else BY_TOTEM if shown and types.get("Grenade") else (),
+            triggers=_used_by(types, s["weapons"]) if shown else (CURSE_AURA,) if curse and not mark else (), fuels=shown and s["name"] in MAKES_CHARGES,
             charges=s["name"] in ALSO_SOURCE or shown and not needs and not any(types.get(t) for t in NO_SOURCE)
             and s["name"] not in NEVER_SOURCE and s["name"] not in OTHER_PARTS | TOGETHER | IN_TURN)
     return result
+
+
+def _used_by(types: dict, weapons) -> tuple[str, ...]:
+    """Gems that can use this skill instead of the player."""
+    found = TRIGGERS if types.get("Spell") and types.get("Triggerable") and not types.get("Channel") else ()
+    if types.get("Grenade"):
+        found += ("Mortar Cannon",)
+    if types.get("Totemable") and not any(types.get(t) for t in NO_TOTEM):
+        if types.get("Spell"):
+            found += ("Spell Totem",)
+        elif types.get("Attack") and not types.get("Channel") and any("Mace" in w for w in weapons):
+            found += ("Ancestral Warrior Totem",)
+    return found
 
 
 def _parts(s: dict) -> dict:
