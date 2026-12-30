@@ -27,6 +27,9 @@ One for each skill, level 96, in the order of the website. It is the first one w
 by the damage that poe.ninja shows. If none of the first five fits, the next skill in reserve takes its place. Pages are opened
 by hand. Names and files stay out of this repository.
 
+*Changed while choosing, before anything was measured:* the drawn skill has to deal at least 50k damage per second on
+poe.ninja. Without that the first five were almost always characters that use it only beside their main skill.
+
 ## What is measured
 
 1. **Is the character possible?** Our rule check has to accept every real character. Files list auras that the player
@@ -49,3 +52,53 @@ by hand. Names and files stay out of this repository.
 
 A search that beats a real character by far is not a success by itself. Every found build with more than three times the score is
 checked by hand for mistakes in the rules.
+
+## Which skills it became
+
+Blazing Vortex, Thunderstorm, Blade Conduit, Soulrend, Wave of Frost, Molten Forge and Skeletal Arsonist were nobody's strongest
+skill. Viper Strike, Oil Grenade, Ice Nova, Rain of Arrows, Shattering Palm and Oil Barrage took their places. The three of the
+rare group that dropped out first were replaced in the order of the reserve, so there are seven rare and eight common skills.
+
+## Results 1 and 2: the characters, with the frozen rules
+
+"File" is what poe.ninja calculated with Path of Building, against a pinnacle boss too. "Without rules" is Path of Building with
+our settings, "ours" is after our rules. All in damage per second, then effective HP. Our copy of every character gives exactly the same
+numbers as the untouched file with the same settings, so nothing gets lost on import.
+
+| Skill | Class | File | Without rules | Ours | Ours / file | HP file | HP ours |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Galvanic Rounds | Tactician | 449k | 540k | 514k | 1.14 | 1.3k | 3.1k |
+| Glacial Lance | Tactician | 345k | 472k | 328k | 0.95 | 21.9k | 10.5k |
+| Summon Infernal Hound, the hound alone | Infernalist | 53k | 47k | 47k | 0.89 | 26.4k | 26.4k |
+| Oil Grenade | Gemling Legionnaire | 128k | 100k | 98k | 0.77 | 32.1k | 34.1k |
+| Viper Strike | Assassin | 252k | 178k | 170k | 0.67 | 55.3k | 55.3k |
+| Incendiary Shot | Gemling Legionnaire | 62k | 39k | 39k | 0.62 | 29.6k | 26.4k |
+| Oil Barrage | Martial Artist | 376k | 229k | 215k | 0.57 | 66.8k | 60.8k |
+| Falling Thunder | Martial Artist | 163k | 86k | 83k | 0.51 | 22.3k | 24.0k |
+| Tornado | Shaman | 251k | 128k | 101k | **0.40** | 43.6k | 42.2k |
+| Blade of Night | Acolyte of Chayula | 132k | 46k | 42k | **0.32** | 40.8k | 38.4k |
+| Flameblast | Gemling Legionnaire | 305k | 217k | 80k | **0.26** | 14.8k | 13.0k |
+| Rain of Arrows | Assassin | 716k | 642k | 134k | **0.19** | 13.6k | 12.8k |
+| Shattering Palm | Martial Artist | 405k | 391k | 69k | **0.17** | 92.0k | 84.0k |
+| Charged Slash | Knight | 189k | 87k | 14k | **0.07** | 40.2k | 31.0k |
+| Ice Nova | Disciple of Varashta | 198k | 270k | 11k | **0.06** | 16.0k | 16.1k |
+
+**Possible: not passed.** 14 of 15 were accepted. The Falling Thunder character can place two curses with a limit of one. That is
+useless, but allowed in the game.
+
+**Damage: not passed.** Seven differ by more than a factor of two, three were allowed without a good reason. Good reasons:
+
+- **Rain of Arrows:** the arrows land anywhere in an area, less than a third of them hits one boss.
+- **Blade of Night:** poe.ninja counts ten purple flames all the time, we count what falls on average during a boss fight.
+
+Mistakes on our side:
+
+- **Charged Slash, Shattering Palm, Flameblast:** Path of Building marks them as "average damage only". We took that as "at most
+  one use in two seconds", even for ordinary attacks with a known speed.
+- **Ice Nova:** the version with a cold infusion carries the same mark, and it spread to all casts. On top of that the
+  character pays for only 27 % of the casts, which is how it is in our count of mana.
+- **Tornado:** Withered did not count at all, although the character has Withering Presence. Path of Building only knows a number that
+  the player types in. Rage was too low too.
+
+On average poe.ninja shows more, because it fills in the maximum of Rage, charges and Withered whether a character can make them or not.
+Without those entries its numbers would be 6 to 82 % lower.
