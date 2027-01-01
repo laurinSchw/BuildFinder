@@ -187,6 +187,7 @@ LEAP = "in Very Large Radius of allocated Keystone Passive Skills can be allocat
 MORE_POINTS = re.compile(r"Grants (\d+) Passive Skill Point")
 MORE_STARTS = re.compile(r"Can Allocate Passive Skills from the (\w+)'s starting point")
 PLAIN_ONLY = "Can only use a Normal Body Armour"
+CAPPING = re.compile(r"-(\d+)% to (?:all )?Maximum \w+ Resistance")
 PAIR = re.compile(r"You can equip a (?:non-Unique )?(\w+) while wielding a (\w+)")
 
 
@@ -249,6 +250,7 @@ def game_data(raw: dict) -> GameData:
         more_starts={n["id"]: starts[found[1]] for n in raw["nodes"] if (found := MORE_STARTS.search("\n".join(n["stats"]))) and found[1] in starts},
         plain_only=frozenset(n["id"] for n in raw["nodes"] if PLAIN_ONLY in "\n".join(n["stats"])),
         rune_levels={r["name"]: r["level"] for r in raw["runes"]},
+        capping={r["name"]: int(found[1]) for r in raw["runes"] if (found := CAPPING.search("\n".join(r["lines"])))},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
                               and not n["ascendancy"]})),
         recipes={n["name"]: tuple(n["anoint"]) for n in raw["nodes"] if n["anoint"]},

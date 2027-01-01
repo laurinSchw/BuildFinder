@@ -236,6 +236,11 @@ class Steps(unittest.TestCase):
         yours = self.bare.with_item("Weapon 1", Item("Ash Wand", runes=("Gold",), raw="Rarity: RARE\nOld Song\nAsh Wand\nSockets: S"))
         self.assertFalse([p for p in check(self.data, yours, Goal(), yours) if "level" in p], "the player has it already")
 
+    def test_no_rune_that_puts_the_wanted_resistance_out_of_reach(self):
+        self.data.runes["Weapon"], self.data.capping = (("Prism",), ("Iron",)), {"Prism": 10}
+        for level, wanted, offered in ((40, 75, ["Iron"]), (40, 65, ["Iron", "Prism"]), (89, 75, ["Iron"]), (90, 75, ["Iron", "Prism"])):
+            self.assertEqual(self.data.runes_for("Ash Wand", Goal(min_resist=wanted), level), offered, (level, wanted))
+
     def test_boots_of_a_low_level_player_get_an_affix_that_can_be_worn(self):
         self.data.rules = replace(self.data.rules, must_have=(("Boots", "Life"),))
         low = Build("Mage", "Seer", 40, self.bare.groups, items=self.bare.items)

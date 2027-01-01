@@ -50,6 +50,7 @@ SPENDS = {"Eviscerate": ("Frenzy", 3), "Wind Serpent's Fury": ("Frenzy", 1)}    
 NEED_CHARGES = ("Spell Totem", "Ancestral Warrior Totem")       # for these the other skill makes charges
 BANNERS = ("War Banner", "Defiance Banner", "Dread Banner")     # only one can stand at a time
 MAKE_CHARGES = ("Perfected Endurance", "Enduring Impact II", "Enduring Impact I")      # supports the other skill starts with
+CAP = 75                                    # the normal maximum of a resistance
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
 # Levels of the areas whose quests give two passive points each, two in every act and for the end of the campaign.
@@ -254,6 +255,7 @@ class GameData:
     rune_limits: dict[str, tuple[str, int]] = field(default_factory=dict)
     rune_prices: dict[str, float] = field(default_factory=dict)
     rune_levels: dict[str, int] = field(default_factory=dict)      # an item with this rune needs that level
+    capping: dict[str, int] = field(default_factory=dict)          # rune -> what it takes from the maximum of a resistance
     body_runes: dict[str, tuple[tuple[str, ...], ...]] = field(default_factory=dict)   # slot in the body -> kinds of runes
     openers: dict[str, int] = field(default_factory=dict)          # slot that not everybody has -> passive that opens it
     wide: dict[int, frozenset[int]] = field(default_factory=dict)  # keystone -> passives in a very large radius
@@ -299,8 +301,11 @@ class GameData:
 
     def runes_for(self, base: str, goal, level: int = 100) -> list[str]:
         """The strongest rune of every kind that the budget and the level allow."""
+        # A rune that lowers the maximum looks good as long as resistances are low, and later nothing reaches the
+        # wanted value any more. From level 90 on a search has enough of them to see that by itself.
+        most = CAP - goal.min_resist if level < 90 else CAP
         best = (next((r for r in kind if self.affordable(self.rune_prices.get(r), goal)
-                      and self.rune_levels.get(r, 0) <= level), None)
+                      and self.rune_levels.get(r, 0) <= level and self.capping.get(r, 0) <= most), None)
                 for kind in self.rune_kinds(base))
         return sorted({r for r in best if r})
 

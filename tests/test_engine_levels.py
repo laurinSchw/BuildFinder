@@ -63,6 +63,8 @@ class LowLevels(unittest.TestCase):
         self.assertGreater(best.verdict.dps, 0)
         self.assertEqual(check(self.data, best.build, evaluate.goal), [])
         self.assertTrue(list(best.build.runes()))
+        self.assertEqual(self.data.capping, {"Rune of the Prism": 10}, "with it nobody gets beyond 65 %")
+        self.assertNotIn("Rune of the Prism", list(best.build.runes()))
         self.assertTrue(any("MovementVelocity" in a.mod for a in best.build.item("Boots").affixes))
 
 

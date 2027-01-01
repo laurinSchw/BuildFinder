@@ -139,6 +139,7 @@ The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIE
 | Skills that gather stages counted with one stage (Flameblast with 1 of 10) | All stages, plus the time after letting go, with a test |
 | The import code lacked Rage, Withered, charges and infusions, so Path of Building showed much less than we did | They are settings in the code, with a test |
 | A gem that lacked attributes was thrown out at once. One build ended with a single gem and 213 idle Spirit | Attributes are moved before the gem is judged, with a test |
+| Every build below level 65 took the Rune of the Prism (more resistances, but a lower maximum) and then never reached 75 % | Not offered below level 90 if the aim is above what it allows, with a test |
 | A staff had +4 to fire and +4 to cold spells. Spell affixes of two elements exclude each other in the game | Rule in the search and in the rule check, with a test |
 | The search ended in the middle of a change, single places were not at their best. An orderly round brought 33 to 96 % more score for four finished builds | Every search ends with this round now |
 | Armour that hits break never counted for attacks, because their damage is in another place | With a test |
