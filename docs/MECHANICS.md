@@ -95,6 +95,9 @@ A mechanic counts as done when the search can pick it, the independent rule chec
   more enemies or a larger area with it, and Path of Building does not calculate it for Flame Breath.
 - **Infusions from Orb of Storms and Snap.** An orb brings one every 12 seconds and costs more time than it gives
   back, Snap needs an ailment that it takes away.
+- **Hollow Form and Fire Spell on Hit as ways to use the main skill.** The numbers for both are in
+  [ASCENDANCIES.md](ASCENDANCIES.md). Attacking and casting by hand is stronger.
+- **Impales.** Path of Building calculates them as in the first game, with a number of stacks that somebody types in.
 - **Everything that needs corpses or kills** when the enemy is a lone boss, like Detonate Dead.
 - **Eight skills from items** that need a minion to give up, a dying enemy or another skill first, like Power Siphon.
 - **Frenzied Riposte with the sword Greentusk.** It brings even more charges than Engage, but nobody knows how many

@@ -153,11 +153,11 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Passive | | How |
 |---|---|---|
 | Expert Planning | ok |  |
-| Leave No Trace | no | Open: 20 % more damage for hazards set off by fire |
+| Leave No Trace | no | Helps what a detonator sets off, like gas and oil. The search counts none of these explosions, because they take a second skill |
 | Perfect Crime | no | A decoy takes damage, not counted |
 | Stolen Sight | rule | When the build blinds often enough |
 | Target: Cadigan's Forge | ok |  |
-| Target: Maligaro's Workshop | no | Open: impales that stay, neurotoxin |
+| Target: Maligaro's Workshop | no | Open: pulling out an impale would explode for 60 % of what it stored. But Path of Building calculates impales as in the first game, and no build here has damage from them |
 | Target: The Lord's Labyrinth | rule | One dart of four hits the boss for every hazard that goes off. Only for hazards as the main skill |
 | The Grand Heist | no | Random runic modifiers, or a totem for hazards |
 
@@ -179,9 +179,9 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 
 | Passive | | How |
 |---|---|---|
-| Bannerlord | no | Open: the effects of placed banners |
+| Bannerlord | no | Kalguuran runes would bring about 5 % by their area and duration, the others need walking through whirlwinds, a warcry, or spells that bring no Glory. Where all of it appears is not described |
 | Esteemed Mentor | no | Open: the Squire needs equipment of its own |
-| Glorious Entrance | no | Open: a charge that takes Glory |
+| Glorious Entrance | no | Open: 1168 % weapon damage for 100 Glory and about a second. It places a banner of its own, so it replaces the one a build has |
 | Honourbound | rule | Collects Valour from the boss and from the Glory of banners, then eight strikes send a wave. Not together with Rage, they take each other away. Valour also gives armour and evasion |
 | Lead the Crusade | ok |  |
 | Oathsworn | no | Random shrines |
@@ -206,7 +206,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Passive | | How |
 |---|---|---|
 | Hollow Focus Technique | rule | A bell every 2 seconds |
-| Hollow Form Technique | no | Open: the images need a second melee attack in the gem |
+| Hollow Form Technique | no | The images attack 30 % slower with 15 % less damage, so they only pay off when Power Charges bring three at a time, and none can be gained meanwhile. By the numbers of the skill that is about a tenth more with one charge a second, for more than twice the mana |
 | Hollow Resonance Technique | rule | Rings with critical hits, twice a second at most |
 | Martial Adept | fits some | Combo for skills that use it is assumed already |
 | Martial Master | fits some | Combo for skills that use it is assumed already |
@@ -225,7 +225,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Formative Years | rule | Blades of the Blackguard with every slam, or a disk of sand with every heavy stun. Blood of the Arena only brings life leech, which is not counted |
 | From the Ashes | no | Behind Lessons in War |
 | Heat Mirage | no | Behind Lessons in War |
-| Lessons in War | no | Open: thrown weapons, and the twelve passives behind them |
+| Lessons in War | no | Open: nobody can attack with the thrown weapon until it is called back, so it takes a second set of weapons |
 | Lightning Strikes | no | Behind Lessons in War |
 | Manifold Master | rule | One weapon mastery for the one set of weapons we use. Weapon set points are open |
 | Molten Offering | no | Behind Lessons in War |
@@ -251,7 +251,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 
 | Passive | | How |
 |---|---|---|
-| Converging Paths | no | Open: how the visage stands beside the boss is not described |
+| Converging Paths | no | Open: how the visage stands beside the boss is not described, so nobody knows which hits reach both |
 | Entwined Realities | rule | Passives around every keystone without a path |
 | Fateful Vision | rule | One cast every 9 seconds deals 30 % more damage |
 | Forced Outcome | ok |  |
@@ -308,7 +308,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Dedication to Kitava | ok |  |
 | Flowing Metal | ok |  |
 | Forged in Flame | ok |  |
-| Heat of the Forge | no | Open: a fire spell in the gem, like Cast on Critical |
+| Heat of the Forge | no | Measured: a fire spell in the gem brings 500 to 3,200 DPS on three finished melee builds, 4 % at most. As a way to use the main skill it goes off 0.4 times a second, casting is faster |
 | Heatproofing | ok |  |
 | Internal Layer | ok |  |
 | Kitavan Engraving | ok |  |
@@ -327,7 +327,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Passive | | How |
 |---|---|---|
 | Idolatry | ok |  |
-| Primal Bounty | no | Dodging |
+| Primal Bounty | no | Two more projectiles for one shot every 4 seconds, and each time somebody has to dodge. That helps only skills that hit one target with several |
 | Sacred Unity | no | Together with the three spirits |
 | The Catha's Guidance | no | Moving |
 | The Mhacha's Gift | no | Dodging |
@@ -374,7 +374,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Crushing Impacts | rule | 25 % more damage for the 4 seconds that a boss stays stunned. Crushing Blows stun at 70 % of the build-up |
 | Earthbreaker | ok |  |
 | Hulking Form | ok |  |
-| Mountain Splitter | no | Open: whether the aftershocks reach the same boss |
+| Mountain Splitter | no | The aftershocks are ahead and to each side. Neither the data nor players say whether they reach the boss in the middle |
 | Mysterious Lineage | ok |  |
 | Stone Skin | ok |  |
 
