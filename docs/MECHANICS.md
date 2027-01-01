@@ -58,10 +58,10 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Infernal Step | Three Sacrificial Flames, one more with every use |
 | Exposure from Fire, Cold and Lightning Exposure | 8 seconds for every ignite, freeze or shock of the main skill |
 | Berserk | Stronger Rage, and the life it costs has to come back |
-| War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss. Only one at a time |
+| War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss and twice a second at most. Only one at a time |
 | Trinity | 100 points for every element that is the strongest one in at least 3 of 16 hits |
 | Wind Dancer | Two of three stages, because hits take them away |
-| Passives of ascendancies | 47 big ones have a rule of their own, because Path of Building gives them no number. Passives are chosen in pairs, since many pay off only together. All 259 are listed in [ASCENDANCIES.md](ASCENDANCIES.md) |
+| Passives of ascendancies | 48 big ones have a rule of their own, because Path of Building gives them no number. Passives are chosen in pairs, since many pay off only together. All 259 are listed in [ASCENDANCIES.md](ASCENDANCIES.md) |
 | Skills that passives trigger | Hollow Focus, Hollow Resonance, Elemental Expression, Elemental Storm and Blades of the Blackguard hit beside the main skill, as often as it sets them off |
 | Third ring, runes in the body, normal body armour | The Ritualist, the Martial Artist and the Smith of Kitava have them. The search fills the slots, the rule check knows who may |
 | Passives that another one opens | 192 for the Oracle and a few others, and attribute passives of the Pathfinder that give damage |

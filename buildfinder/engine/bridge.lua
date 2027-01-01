@@ -1037,6 +1037,7 @@ local MARK_BUFF = 10		-- seconds that the buff of a mark lasts, starts when the 
 -- 10: its Power of 20, half of that because it is unique. Only one can stand at a time.
 local BANNERS = { ["War Banner"] = "WarBannerPlayer", ["Defiance Banner"] = "DefianceBannerPlayer", ["Dread Banner"] = "DreadBannerPlayer" }
 local GLORY_PER_HIT, GLORY_FOR_BANNER = 10, 100
+MOST_GLORIOUS = 2			-- an enemy gives Glory twice a second at most, however often it is hit
 local PARRY = { every = 4, time = 0.75 }		-- seconds: how often a boss gives the chance for it, estimated, and how long it takes
 local BROKEN = 15			-- seconds that fully broken armour stays broken
 local brokenArmour = false	-- calculate as if it were
@@ -1070,10 +1071,11 @@ local function usedEvery(env, other, freezes, electrocutes)
 		local attacks = main.skillTypes[SkillType.Attack] and not main.activeEffect.statSet.skillFlags.totem and hitsPerSecond(o) or 0
 		local more = calcLib.mod(other.skillModList, other.skillCfg, "GloryGeneration")
 		for _, way in ipairs(allChargeWays(env)) do if way.event == "bannerGlory" then more = more + way.chance end end
-		local glory = attacks * GLORY_PER_HIT * more
+		local glory = m_min(attacks, MOST_GLORIOUS) * GLORY_PER_HIT * more
 		for _, way in ipairs(allChargeWays(env)) do if way.event == "gloryEverySecond" then glory = glory + way.chance end end
 		local lasts = calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB)
 		return glory > 0 and m_max(GLORY_FOR_BANNER / glory, lasts) or nil, lasts
+	elseif BF_OF_PASSIVES[id] then return BF_OF_PASSIVES[id](env, other, hitsPerSecond(env.player.output), allChargeWays(env))
 	elseif types[SkillType.AppliesCurse] and not types[SkillType.Aura] and not types[SkillType.Triggered]
 			or id == "SoulOfferingPlayer" or id == "PainOfferingPlayer" then
 		local lasts = calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB)
@@ -1333,7 +1335,7 @@ local function facts(env)
 		local byHand = other ~= skill and other.socketGroup and other.socketGroup.enabled and other.socketGroup ~= playerGroup
 		local again, lasts
 		if byHand and not makes then again, lasts = usedEvery(env, other, freezes, electrocutes) end
-		if again and lasts then placed = m_min(1, lasts / again) end
+		if again and lasts and not BF_OF_PASSIVES[effect.id] then placed = m_min(1, lasts / again) end
 		if byHand and (makes or again) then
 			local level = effect.levels[other.activeEffect.level] or {}
 			local base = effect.castTime
@@ -1356,7 +1358,7 @@ local function facts(env)
 			besideMana = besideMana + (level.cost and level.cost.Mana or 0) * calcLib.mod(other.skillModList, other.skillCfg, "ManaCost", "Cost") / every
 			-- The storm eats 1 % of all mana a second, and 30 % of what was spent in it, again and again.
 			if effect.id == "ManaTempestPlayer" then besideMana = besideMana + 0.01 * n("Mana") + 0.3 * TEMPEST / 2 * n("ManaPerSecondCost") end
-			t_insert(beside, { name = effect.name, makes = makes or "", every = every })
+			t_insert(beside, { name = effect.name, makes = makes or "", every = every, lasts = BF_OF_PASSIVES[effect.id] and lasts or nil })
 			groupOf[beside[#beside]] = other.socketGroup
 		end
 	end
@@ -2659,34 +2661,50 @@ end
 function BF_TRIGGERS(result)
 	local groups, found, c = build.skillsTab.socketGroupList, list(), nil
 	if playerEnv or lastEnv.player.mainSkill.skillTypes[SkillType.SummonsTotem] or lastEnv.player.mainSkill.minion then return found end
+	local lasting = 1		-- what helps only for a part of the time helps them as much as the main skill
+	for _, helper in ipairs(result.helpers or {}) do lasting = lasting * (helper.lasting or 1) end
 	for index, group in ipairs(groups) do
 		local gem = group.enabled and group.source and group.gemList[1]
 		local rule = gem and BF_TRIGGERED[gem.skillId]
 		if rule then
 			c = c or BF_CONTEXT(lastEnv, result, hitsPerSecond(lastEnv.player.output))
-			local set, dps, mana = gem.statSet, 0, 0
+			local set, active, mana, each = gem.statSet, group.mainActiveSkill, 0, {}
 			charges, states = result.charges or {}, copyTable(result.states or {})
 			states.ascended = {}
 			for _, one in ipairs(result.ascended or {}) do if one.text then t_insert(states.ascended, { mods = BF_SPOKEN(one.text) }) end end
 			build.mainSocketGroup = index
 			for part, rate in pairs(rule(c)) do
-				gem.statSet = { [gem.skillId] = part }
+				-- A number is a part of the skill itself, "Name/1" one of another skill that it triggers.
+				local id, number, place = gem.skillId, part, 1
+				if type(part) == "string" then
+					id, number = part:match("^(%w+)/(%d)$")
+					for i, effect in ipairs(effectsOf(gem)) do if effect.id == id then place = i end end
+				end
+				gem.statSet, group.mainActiveSkill = { [id] = tonumber(number) }, place
 				local ok, env = pcall(calculate, nil, true)
-				if ok and rate > 0 then
+				if ok and rate > 0 and env.player.mainSkill.activeEffect.grantedEffect.id == id then
 					local o = env.player.output
 					if (tonumber(o.Cooldown) or 0) > 0 then rate = m_min(rate, 1 / o.Cooldown) end
 					-- a storm stays and hits again and again
 					mana = mana + rate * (tonumber(o.ManaCost) or 0)		-- players say that it empties their mana
-					dps = dps + rate * (tonumber(o.AverageDamage or (o.MainHand or {}).AverageDamage) or 0) * (o.HitSpeed and o.Duration and o.HitSpeed * o.Duration or 1)
+					local name = d.skills[gem.skillId].name .. (id ~= gem.skillId and ": " .. d.skills[id].name or "")
+					local one = each[name]
+					if not one then
+						one = { name = name, dps = 0 }
+						each[name] = one
+						-- what falls anywhere in an area does not always hit the boss
+						if BF_RAINS[id] then one.area, one.area2 = tonumber(o.AreaOfEffectRadiusMetres), tonumber(o.AreaOfEffectRadiusSecondaryMetres) end
+					end
+					one.dps = one.dps + lasting * rate * (tonumber(o.AverageDamage or (o.MainHand or {}).AverageDamage) or 0) * (o.HitSpeed and o.Duration and o.HitSpeed * o.Duration or 1)
 				end
 			end
-			gem.statSet, build.mainSocketGroup, charges, states = set, 1, {}, {}
-			if dps > 0 then
-				t_insert(found, { name = d.skills[gem.skillId].name, dps = dps, mana = mana })
-				result.manaCost = (result.manaCost or 0) + mana * (1 - (result.busy or 0))
-			end
+			gem.statSet, group.mainActiveSkill, build.mainSocketGroup, charges, states = set, active, 1, {}, {}
+			local hits = false
+			for _, one in pairs(each) do if one.dps > 0 then hits = true; t_insert(found, one) end end
+			if hits then result.manaCost = (result.manaCost or 0) + mana * (1 - (result.busy or 0)) end
 		end
 	end
+	table.sort(found, function(a, b) return a.name < b.name end)
 	return found
 end
 

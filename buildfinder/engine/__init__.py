@@ -281,7 +281,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
     # Path of Building's costs are for using the skill without a pause.
     used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else held
-    sources += [Source(t["name"], t["dps"] * used * (1 - raw["busy"])) for t in raw.get("triggers") or ()]       # the main skill sets them off
+    sources += [Source(t["name"], t["dps"] * used, area_radius=t.get("area"), bolt_radius=t.get("area2"))       # the main skill sets them off
+                for t in raw.get("triggers") or ()]
     beside = min(raw.get("besideMana", 0), raw["manaCost"])             # goes on while the main skill waits
     mana, life, trigger = used * (raw["manaCost"] - beside) + beside, used * raw["lifeCost"], raw.get("trigger")
     if trigger:                                 # somebody uses another skill all the time and pays for it

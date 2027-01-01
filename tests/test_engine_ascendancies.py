@@ -167,6 +167,24 @@ class Triggered(Ascendancies):
             with self.subTest(passive):
                 self.assertEqual(new > old + 0.5, costs)
 
+    def test_an_apocalypse_takes_elemental_hits_and_time(self):
+        for skill, there in (("Comet", True), ("Boneshatter", False)):
+            with self.subTest(skill):
+                plain = self.user(skill, ascendancy="Shaman")
+                old, new = (self.engine.measure(b, self.goal) for b in (plain, self.having(plain, "Bringer of the Apocalypse")))
+                found = {s.name for s in new.sources if s.name.startswith("Apocalypse: ")}
+                self.assertEqual(found, {f"Apocalypse: {n}" for n in ("Meteor", "Hailstorm", "Crash Lightning")} if there else set())
+                self.assertEqual(new.busy > old.busy, there)
+        # twelve seconds of it, and then five hits for the next one
+        every = {one["name"]: one["every"] for one in self.engine.measure(self.having(self.user("Comet", ascendancy="Shaman"), "Bringer of the Apocalypse"), self.goal).extra["beside"]}
+        self.assertGreater(every["Apocalypse"], 12 + 5 * 0.5)
+
+    def test_hailstones_do_not_all_hit_one_boss(self):
+        verdict = self.judge(self.having(self.user("Comet", ascendancy="Shaman"), "Bringer of the Apocalypse"))
+        share = {c.target: c.factor for c in verdict.corrections if c.rule == "rain"}
+        self.assertEqual(list(share), ["Apocalypse: Hailstorm"])
+        self.assertTrue(0.5 < share["Apocalypse: Hailstorm"] < 1)
+
     def test_the_main_skill_stays_what_it_is(self):
         plain = self.user("Shattering Palm", ascendancy="Martial Artist")
         old, new = (self.engine.measure(b, self.goal) for b in (plain, self.having(plain, "Hollow Resonance Technique")))

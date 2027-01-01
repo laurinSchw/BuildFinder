@@ -68,6 +68,7 @@ The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIE
 | Whispers of the Flesh | 15 % of the boss's life is reserved | No text leaves bosses out, but we have not seen it in the game |
 | Skills that passives trigger | One trigger for each critical hit, no supports, with their mana | Elemental Expression was worth four times the main skill for one real character, by the game's data |
 | Eldritch Empowerment | The energy shield recharges half of the time | Estimated |
+| Apocalypse | Meteor, hail and lightning come equally often, and the boss stays where they fall | The text only says "one of three". Ailments from them do not count |
 
 ## Mistakes of Path of Building and what stops them
 

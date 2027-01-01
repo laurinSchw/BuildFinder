@@ -13,7 +13,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 
 | | ok | rule | fits some | no |
 |---|---|---|---|---|
-| Passives | 86 | 47 | 36 | 90 |
+| Passives | 86 | 48 | 36 | 89 |
 
 ## Acolyte of Chayula
 
@@ -291,7 +291,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Passive | | How |
 |---|---|---|
 | Avatar of Evolution | ok |  |
-| Bringer of the Apocalypse | no | Open: twelve seconds of elemental skills for 100 Glory |
+| Bringer of the Apocalypse | rule | Twelve seconds with a meteor, hail or lightning every 0.75 seconds. The next one takes five hits with elemental damage, and a second to cast |
 | Druidic Champion | ok |  |
 | Furious Wellspring | ok |  |
 | Reactive Growth | ok |  |

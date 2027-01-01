@@ -38,6 +38,32 @@ BF_TRIGGERED = {
 		end
 		return best and { [best] = c.crits } or {}
 	end,
+	-- One of three disasters every 0.75 seconds: a meteor, nine hailstones, or three pulses and a last strike.
+	ApocalypsePlayer = function(c)
+		local every, lasts = c.beside("Apocalypse")
+		if not every then return {} end
+		local each = lasts / 0.75 / 3 / every
+		return { ["ApocalypseFirePlayer/1"] = each, ["ApocalypseColdPlayer/1"] = 9 * each,
+			["ApocalypseLightningPlayer/1"] = 3 * each, ["ApocalypseLightningPlayer/2"] = each }
+	end,
+}
+-- Parts of them that fall anywhere in an area, so not all of it touches the boss.
+BF_RAINS = { ApocalypseColdPlayer = true }
+-- Skills of passives that a player uses beside the main skill -> seconds between two uses and how long it lasts.
+-- Their time and mana count like those of curses, see usedEvery in bridge.lua.
+BF_OF_PASSIVES = {
+	-- 100 Glory from hits with elemental damage, 20 from each, twice a second at most. None while the last one goes on.
+	ApocalypsePlayer = function(env, other, hits, ways)
+		local o, main = env.player.output, env.player.mainSkill
+		local hand, elemental = o.MainHand or o, 0
+		for _, kind in ipairs({ "Fire", "Cold", "Lightning" }) do elemental = elemental + (tonumber(o[kind .. "HitAverage"] or hand[kind .. "HitAverage"]) or 0) end
+		if elemental <= 0 or hits <= 0 or main.minion or main.activeEffect.statSet.skillFlags.totem then return end
+		local glory = m_min(hits, MOST_GLORIOUS) * 20 * calcLib.mod(other.skillModList, other.skillCfg, "GloryGeneration")
+		for _, way in ipairs(ways) do if way.event == "gloryEverySecond" then glory = glory + way.chance end end
+		local lasts = calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB)
+		local cast = other.activeEffect.grantedEffect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
+		return cast + lasts + 100 / glory, lasts
+	end,
 }
 -- What the rules look at: how often the main skill is used, hits and is critical.
 function BF_CONTEXT(env, f, hits)
@@ -47,6 +73,9 @@ function BF_CONTEXT(env, f, hits)
 		n = function(name) return tonumber(o[name] or hand[name]) or 0 end }
 	c.crits = hits * c.n("CritChance") / 100
 	c.sum = function(name) return main.skillModList:Sum("BASE", main.skillCfg, name) end
+	c.beside = function(name)		-- seconds between two uses of something beside the main skill, and how long it lasts
+		for _, one in ipairs(f.beside or {}) do if one.name == name then return one.every, one.lasts end end
+	end
 	c.chaos = c.n("ChaosHitAverage") > 0 or c.n("PoisonDPS") > 0
 	return c
 end
