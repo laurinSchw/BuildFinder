@@ -107,6 +107,13 @@ class Parts(Mechanics):
         self.assertEqual({s.name: round(s.dps, 6) for s in alone[1].sources if s.kind == "hit"},
                          {name: round(dps, 6) for name, dps in hits.items()})
 
+    def test_a_supercharged_slam_has_one_impact_and_three_aftershocks(self):
+        """Path of Building has all four in the number of either part, so only one part may count."""
+        raw = self.engine.measure(self.user("Supercharged Slam"), self.goal).extra
+        hits = [s for s in raw["sources"] if s["name"].endswith("hit")]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(self.data.skills["Supercharged Slam"].blend, ())
+
     def test_the_third_strike_is_every_third_one(self):
         build = self.user("Ice Strike", ascendancy="Invoker")
         facts = self.engine.measure(build, self.goal)

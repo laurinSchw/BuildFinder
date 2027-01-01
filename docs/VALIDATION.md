@@ -356,8 +356,9 @@ that a pioneer lent. "Own passives" is round 4, "own gear" round 5.
 
 Then once with every skill, for the Infernalist at level 96: 235 skills, of which 230 dealt damage. Rounds 1 to 4 measured about 95,000 builds and took 30 minutes with
 one process, beside other work on the PC. It was stopped in round 5, so it does not say which skill is the best one. In front were Supercharged Slam (2.16M after
-round 5), Bonestorm (1.71M) and Earthquake (1.15M). The build of Supercharged Slam passed the rule check, and its import code gave the same numbers. Nobody has checked
-yet whether Path of Building counts these three too high.
+round 5), Bonestorm (1.71M) and Earthquake (1.15M). The build of Supercharged Slam passed the rule check, and its import code gave the same numbers. Checked afterwards:
+Supercharged Slam counted twice, because Path of Building has the impact and all aftershocks in the number of each part and we added both parts. So it is half as strong
+as the tables here say. Bonestorm is right: 20 spikes, each hits once.
 
 That run also showed a mistake: one physical spell was the pioneer for all 50 spells. Comet came 81st, Viper Strike 54th and Flameblast 48th, and only 50 went on. Now
 every large group with the same kind of damage has a pioneer of its own. The same class with 18 of the skills, after round 3:

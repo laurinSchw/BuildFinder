@@ -238,6 +238,8 @@ def cautious(data, evaluate: Evaluator, best, request: "Request", stopped):
         if state is None or check(data, state.build, aim.goal):
             return None
         return state, with_breaks(state.verdict.facts, aim.goal, request.dodging / 100)
+    except Stop:            # the finished build is not lost because of that
+        return None
     finally:
         aim.release()
 
@@ -343,5 +345,7 @@ def run(folder: Path) -> str:
                   **({"skill": request.skill, "others": [asdict(p) for p in ranking if p.skill != request.skill][:guide.OTHERS]} if ranking else {}),
                   **({"cautious": {"dps": modest[1].dps, "ehp": modest[1].ehp}} if modest else {}))
         return state
+    except Stop:
+        raise ValueError("It was stopped before there was a first build") from None
     finally:
         evaluate.close()

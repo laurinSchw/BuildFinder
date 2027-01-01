@@ -98,7 +98,6 @@ TOGETHER = {
     "Shield Charge": {"Collision": 1, "Area of Effect": 1},
     "Snipe": {"Explosion": PERFECT, "Arrow": 1},
     "Storm Lance": {"Lodged Spear": 1, "Projectile": 1},
-    "Supercharged Slam": {"Impact": 1, "Aftershock": 1},
     "Tempest Bell": {"Impact": 1, "Shockwave": 10},     # the bell rings ten times while the player goes on hitting it
     "Tornado Shot": {"Impact": 1, "Tornado": 1},
     "Toxic Growth": {"Explosion": 1, "Pustules": 1},

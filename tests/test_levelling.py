@@ -219,6 +219,17 @@ class Job(unittest.TestCase):
             self.assertNotIn(guide.THE_WAY, text)
             self.assertTrue(any("left out" in line for line in info["log"]), info["log"])
 
+    def test_a_stop_while_the_cheap_version_is_made_neither(self):
+        with mock.patch.object(Finder, "frugal", side_effect=Stop()):
+            info, text = self.run_job()
+        self.assertEqual(info["state"], "done")
+        self.assertIn("# Bolt: Seer", text)
+        self.assertNotIn("cheap items", text)
+
+    def test_a_stop_before_the_first_build_says_so(self):
+        with mock.patch.object(Finder, "run", side_effect=Stop()), self.assertRaisesRegex(ValueError, "before there was a first build"):
+            self.run_job()
+
 
 if __name__ == "__main__":
     unittest.main()

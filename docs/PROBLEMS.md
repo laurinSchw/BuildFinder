@@ -197,5 +197,6 @@ What does not count although it would help in maps: explosions of heralds and of
 | The search ended in the middle of a change, single places were not at their best. An orderly round brought 33 to 96 % more score for four finished builds | Every search ends with this round now |
 | Armour that hits break never counted for attacks, because their damage is in another place | With a test |
 | The search put affixes on the normal armour of the Smith of Kitava | The rule check refused the build, now the search does not do it any more, with a test |
+| Supercharged Slam counted twice: Path of Building has the impact and three aftershocks in the number of each of its two parts, and we added both | One part counts, with a test. The comparison of all skills brought it to light |
 | The guide did not name the effects of the ascendancy although they counted | A test follows them from the measurement to the guide |
 | For skills that spend charges the import code lacked Rage and everything else we found out, and the guide the effects of the ascendancy | With a test |
