@@ -167,7 +167,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 |---|---|---|
 | ...and I Shall Rage | rule | Fury from every chill, shock, ignite, freeze and electrocution. Unbound for 9.9 seconds each time it is full |
 | ...and Protect me from Harm | ok |  |
-| ...and Scatter Them to the Winds | rule | With every critical melee hit, four times a second at most. The attributes decide which of the three it is |
+| ...and Scatter Them to the Winds | rule | With every critical melee hit, four times a second at most, and it costs mana each time. The attributes decide which of the three it is |
 | Faith is a Choice | no | Recharge of energy shield is not part of effective HP |
 | I am the Blizzard... | ok |  |
 | I am the Thunder... | ok |  |
@@ -348,7 +348,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Shaper of Storms | ok |  |
 | Storm's Recollection | fits some | With skills that use infusions |
 | Strike Twice | rule | Two shocks at once, when the boss is shocked at all |
-| Tempest Caller | rule | A storm with a critical spell, every 3 seconds at most |
+| Tempest Caller | rule | A storm with a critical spell, every 3 seconds at most, for some mana |
 
 ## Tactician
 

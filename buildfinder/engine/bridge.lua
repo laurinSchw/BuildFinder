@@ -2664,7 +2664,7 @@ function BF_TRIGGERS(result)
 		local rule = gem and BF_TRIGGERED[gem.skillId]
 		if rule then
 			c = c or BF_CONTEXT(lastEnv, result, hitsPerSecond(lastEnv.player.output))
-			local set, dps = gem.statSet, 0
+			local set, dps, mana = gem.statSet, 0, 0
 			charges, states = result.charges or {}, copyTable(result.states or {})
 			states.ascended = {}
 			for _, one in ipairs(result.ascended or {}) do if one.text then t_insert(states.ascended, { mods = BF_SPOKEN(one.text) }) end end
@@ -2676,11 +2676,15 @@ function BF_TRIGGERS(result)
 					local o = env.player.output
 					if (tonumber(o.Cooldown) or 0) > 0 then rate = m_min(rate, 1 / o.Cooldown) end
 					-- a storm stays and hits again and again
+					mana = mana + rate * (tonumber(o.ManaCost) or 0)		-- players say that it empties their mana
 					dps = dps + rate * (tonumber(o.AverageDamage or (o.MainHand or {}).AverageDamage) or 0) * (o.HitSpeed and o.Duration and o.HitSpeed * o.Duration or 1)
 				end
 			end
 			gem.statSet, build.mainSocketGroup, charges, states = set, 1, {}, {}
-			if dps > 0 then t_insert(found, { name = d.skills[gem.skillId].name, dps = dps }) end
+			if dps > 0 then
+				t_insert(found, { name = d.skills[gem.skillId].name, dps = dps, mana = mana })
+				result.manaCost = (result.manaCost or 0) + mana * (1 - (result.busy or 0))
+			end
 		end
 	end
 	return found

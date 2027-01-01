@@ -148,6 +148,14 @@ class Triggered(Ascendancies):
                     build = self.having(self.user(skill, ascendancy=world), passive)
                     self.assertEqual(name in {s.name for s in self.engine.measure(build, self.goal).sources}, there)
 
+    def test_waves_cost_mana_and_bells_do_not(self):
+        for skill, world, passive, costs in (("Boneshatter", "Invoker", "...and Scatter Them to the Winds", True),
+                                             ("Shattering Palm", "Martial Artist", "Hollow Resonance Technique", False)):
+            plain = self.user(skill, ascendancy=world)
+            old, new = (self.engine.measure(b, self.goal).mana_cost for b in (plain, self.having(plain, passive)))
+            with self.subTest(passive):
+                self.assertEqual(new > old + 0.5, costs)
+
     def test_the_main_skill_stays_what_it_is(self):
         plain = self.user("Shattering Palm", ascendancy="Martial Artist")
         old, new = (self.engine.measure(b, self.goal) for b in (plain, self.having(plain, "Hollow Resonance Technique")))
