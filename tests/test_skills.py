@@ -19,7 +19,7 @@ from buildfinder.search.finder import Effort, Finder
 from . import world
 
 SMALL = Effort(200, 300, 1500, 1)
-LOOKS = ((3, 0), (2, 150), (1, 400))
+LOOKS = skills.Looks(150, ((3, 300), (2, 400)))
 POWER = {"Spray": 0.3, "Lance": 1.6, "Ember": 0.8, "Dud": 0.0}         # the others count as they are
 
 
@@ -39,7 +39,7 @@ def game():
     data.skills |= {name: Skill(name, weapons=every) for name in ("Spray", "Lance", "Ember", "Dud")}
     data.skills["Flask"] = Skill("Flask", weapons=every, granted_at=((404, ""),))               # a passive of the Seer
     data.skills["Jab"] = Skill("Jab", granted_by=("Club",), granted_slot="Weapon 1")            # every mace has it
-    data.skills["Ray"] = Skill("Ray", granted_by=("Rich Belt",), granted_slot="Belt")           # an item anybody can wear
+    data.skills["Ray"] = Skill("Ray", weapons=every, granted_by=("Rich Belt",), granted_slot="Belt")           # an item anybody can wear
     data.skills["Late"] = Skill("Late", weapons=every, level_req=90)
     data.fits |= {name: data.fits["Bolt"] for name in data.skills}
     return data
@@ -62,7 +62,7 @@ class Comparing(unittest.TestCase):
 
     def test_the_first_look_finds_the_order(self):
         """Also of the one that needs another weapon than all others."""
-        ranked = self.screen(looks=LOOKS[:1]).run()
+        ranked = self.screen(looks=skills.Looks(50, ())).run()
         order = [c.skill for c in ranked if c.skill in POWER and c.score > 0]
         self.assertEqual(order, ["Lance", "Ember", "Spray"])
         self.assertEqual(next(c for c in ranked if c.skill == "Dud").score, 0)
@@ -71,11 +71,11 @@ class Comparing(unittest.TestCase):
     def test_only_the_better_ones_get_more_work(self):
         said = []
         ranked = self.screen(log=said.append).run()
-        self.assertEqual(sorted((c.looks for c in ranked), reverse=True), [3, 3, 2, 1, 1, 1, 1])
+        self.assertEqual([c.looks for c in ranked], [5, 5, 4, 3, 3, 3, 1], "Dud stays behind at once, all others try on a whole build")
         self.assertEqual(ranked[0].skill, "Lance")
         self.assertGreater(ranked[0].measured, 3 * ranked[-1].measured)
         self.assertLess(sum(c.measured for c in ranked), self.evaluate.measured + 1)
-        self.assertEqual(sum(line.startswith("round 3 of 3, skill") for line in said), 2, said)
+        self.assertEqual(sum(line.startswith("round 5 of 5, skill") for line in said), 2, said)
 
     def test_what_comes_out_keeps_all_rules(self):
         goal = Goal(budget="medium")
@@ -84,7 +84,7 @@ class Comparing(unittest.TestCase):
                 self.assertEqual(check(self.data, one.arm.state.build, goal), [], one.skill)
 
     def test_a_skill_of_one_passive_keeps_that_passive(self):
-        flask = next(c for c in self.screen(("Hexer", "Seer"), looks=((9, 0), (9, 150), (9, 400))).run() if c.skill == "Flask")
+        flask = next(c for c in self.screen(("Hexer", "Seer"), looks=skills.Looks(150, ((9, 300), (9, 400)))).run() if c.skill == "Flask")
         self.assertEqual(flask.arm.ascendancy, "Seer")
         self.assertIn(404, flask.arm.state.build.nodes)
 
@@ -116,7 +116,7 @@ class Searching(unittest.TestCase):
         self.assertEqual({p.skill for p in ranking if p.searched}, {"Lance"}, "less than half as strong is not close")
 
     def test_stopping_keeps_the_best_so_far(self):
-        for most in (400, 2500, 5000):
+        for most in (700, 1150, 2500, 5000):
             data, result, ranking = self.search(stopped=lambda: self.calls() > most)
             with self.subTest(most):
                 self.assertFalse(result.complete)

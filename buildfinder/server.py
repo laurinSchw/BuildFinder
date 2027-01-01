@@ -103,7 +103,7 @@ def choices(backend: Backend) -> dict:
                           if s.shown and not s.buff), key=lambda s: s["name"]),
         "classes": classes,
         # how much longer it takes without a skill
-        "comparing": round(sum(skills.work(len(skills.offered(data, data.classes, 100)))) / (SPEED * workers()) / 60, 1),
+        "comparing": round(sum(skills.LOOKS.work(len(skills.offered(data, data.classes, 100)))) / (SPEED * workers()) / 60, 1),
         # minutes for 1, 2, 3 ... classes
         "minutes": {name: [round(Effort.named(name).measures(n, sum(not (p.weapons or p.single) for p in data.plans)) / (SPEED * workers()) / 60, 1)
                            for n in range(1, len(data.classes) + 1)] for name in ("quick", "normal", "deep")},

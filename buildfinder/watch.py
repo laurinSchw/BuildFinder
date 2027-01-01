@@ -50,7 +50,7 @@ def screening(lines) -> tuple[Before, list]:
     """How far the comparison of all skills is, and the lines that belong to the search after it."""
     begun = [(i, m) for i, (*_, text) in enumerate(lines) if (m := SEARCH.match(text))]
     seen = [m.groups() for *_, text in lines if (m := ROUND.match(text))]
-    plan = skills.work(int(seen[0][2]) if seen else SKILLS)
+    plan = skills.LOOKS.work(int(seen[0][2]) if seen else SKILLS)
     if begun:
         at, last = begun[-1]
         return Before(sum(plan), sum(plan), int(last[1]), int(last[2])), lines[at + 1:]

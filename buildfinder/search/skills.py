@@ -1,40 +1,61 @@
 """The best skill for a class, for a player who has none in mind.
 
-There are more than 240 skills. A search for each of them would take days, so they are screened:
+There are more than 240 skills, and a search for each of them would take days. So they are compared first:
 
-1. Every skill gets the same short look: a fitting weapon and the supports that help it most. All of them wear
-   the same clothes, made once, so what counts is what the skill itself can do.
-2. The better ones get more: passives, auras, gear of their own. After every look only the best go on, and those
-   that are left get several times as much work.
-3. The winner gets the ordinary search, exactly as if somebody had asked for it by name.
+1. Every skill gets the same short look: the best weapon for it and the supports that help it most. Only damage counts.
+   All of them wear the same clothes, made once, so what is compared is what the skill itself can do.
+2. Of the skills that use the same weapons the strongest one is a pioneer. It gets auras and passives.
+3. Every skill tries on what the pioneers have. Many skills are weak alone and strong in a finished build, like those
+   that live from poison. That is why nobody is sent home before this.
+4. The better ones get an ascendancy, gear and passives of their own, and the best of these the same moves as in
+   every other search. After each round fewer are left, and they get more work.
+5. The winner gets the ordinary search, exactly as if somebody had asked for it by name.
 
-Skills of one kind learn from each other. What was useless for ten bow skills is not measured again for the eleventh,
-and a skill may try on everything that was made for another one. That is why a look can be this short.
+Skills that use the same weapons learn from each other: what was useless for ten bow skills is not measured again for the
+eleventh, unless it deals another kind of damage.
 """
 from __future__ import annotations
 
 import random
-import re
 from dataclasses import dataclass, field, replace
 
 from ..evaluator import Evaluator
 from ..gamedata import GameData, Plan
 from ..model import SLOTS
 from . import buffs, gear, supports, tree
-from .core import Locks, Search, State, Stop, better, gain
+from .core import Search, State, Stop, better, gain
 from .finder import Arm, Effort, Finder, Result, describe
 from .home import loose
 
 FREE = Plan("free")
 HANDS = ("Weapon 1", "Weapon 2")
 ELEMENTS = frozenset({"fire", "cold", "lightning", "physical", "chaos"})
-ROW = re.compile(r" (I|II|III|IV|V)$")          # supports that come in a weaker and a stronger version
+VERSIONS = ("I", "II", "III", "IV", "V")        # of a support, the last one is the strongest
 TRIES = 3               # supports or auras that are measured for each free place, the most promising first
-DULL = 0.03             # what brought less than that for every skill of a kind is not measured for the next one
-LENDERS = 5             # so many others of its kind a skill may try on everything from
-CLOSE = 0.5             # of the winner's score: a runner-up with more than that gets a real search too, if there is effort for it
-FIRST = 250             # builds the first look takes for one skill, about
-LOOKS = ((60, 0), (20, 600), (6, 1500), (1, 3000))         # so many go on after a look, and the builds one skill gets in it
+DULL = 0.1              # what brought less than that for every similar skill is not measured for the next one
+LENDERS = 6             # so many pioneers a skill tries the passives and clothes of
+CLOSE = 0.5             # of the winner's score: a runner-up with more than that gets a search too, if there is effort for it
+FIRST, TRYING, KINDS = 200, 25, 22      # about: builds for one skill in round 1 and in round 3, and how many pioneers there are
+PLENTY = 10 ** 9
+
+
+@dataclass(frozen=True)
+class Looks:
+    """How much work the comparison is."""
+
+    pioneer: int = 800                                          # builds for each pioneer
+    later: tuple[tuple[int, int], ...] = ((24, 2000), (6, 3000))        # so many go on, and the builds each of them gets
+
+    @property
+    def rounds(self) -> int:
+        return 3 + len(self.later)
+
+    def work(self, count: int) -> list[int]:
+        """About how many builds all skills together get in each round."""
+        return [count * FIRST, min(count, KINDS) * self.pioneer, count * TRYING, *(min(count, most) * builds for most, builds in self.later)]
+
+
+LOOKS = Looks()
 
 
 @dataclass
@@ -47,19 +68,26 @@ class Kin:
 
 @dataclass
 class Candidate:
-    """One skill on its way through the looks."""
+    """One skill on its way through the rounds."""
 
     skill: str
     ascendancies: list[str]         # those that can have it
     finder: Finder
     kin: Kin
     arm: Arm | None = None          # None: it does nothing that counts
-    looks: int = 0
+    looks: int = 0                  # the last round it was in
     measured: int = 0               # builds that were spent on it
 
     @property
     def score(self) -> float:
         return self.arm.state.score if self.arm else 0.0
+
+
+class _OnlyDamage(Search):
+    """In the first round nobody has passives yet. What is missing in attributes and effective HP says nothing about the skill."""
+
+    def states(self, builds) -> list[State]:
+        return [replace(s, worth=s.verdict.dps if s.verdict.valid else 0.0) for s in super().states(builds)]
 
 
 def everyones(data: GameData, skill: str) -> bool:
@@ -82,17 +110,10 @@ def offered(data: GameData, ascendancies, level: int) -> dict[str, list[str]]:
     return found
 
 
-class _OnlyDamage(Search):
-    """In the first look nobody has passives yet. What is missing in attributes and effective HP says nothing about the skill."""
-
-    def states(self, builds) -> list[State]:
-        return [replace(s, worth=s.verdict.dps if s.verdict.valid else 0.0) for s in super().states(builds)]
-
-
 class Screening:
     def __init__(self, data: GameData, evaluate: Evaluator, level: int, ascendancies, *, effort: Effort | None = None,
-                 seed: int = 0, log=None, stopped=None, only=None, looks=None):
-        self.data, self.evaluate, self.level = data, evaluate, level
+                 seed: int = 0, log=None, stopped=None, only=None, looks: Looks | None = None):
+        self.data, self.evaluate = data, evaluate
         self.stopped, self.log, self.looks = stopped, log or (lambda text: None), looks or LOOKS
         self.rng = random.Random(seed)
         self.complete = True
@@ -108,87 +129,125 @@ class Screening:
 
     def run(self) -> list[Candidate]:
         """All skills, the strongest first. Those that got further come before those that were left behind."""
-        running = self.candidates
         try:
-            for number, (most, builds) in enumerate(self.looks, 1):
-                for place, one in enumerate(running, 1):
-                    self._look(one, number, builds)
-                    if one.arm:
-                        self.log(f"round {number} of {len(self.looks)}, skill {place} of {len(running)}  {one.skill}: {describe(one.arm.state)}")
-                running = sorted((c for c in running if c.score > 0), key=lambda c: -c.score)[:most]
+            self._round(1, self.candidates, self._first)
+            there = [c for c in self.candidates if c.arm]
+            pioneers = self._pioneers(there)
+            self._round(2, pioneers, lambda one: self._worked(one, self.looks.pioneer, self._lead))
+            self._round(3, there, lambda one: self._follow(one, pioneers))
+            for number, (most, builds) in enumerate(self.looks.later, 4):
+                there = sorted(there, key=lambda c: -c.score)[:most]
+                if number < self.looks.rounds:
+                    self._round(number, there, lambda one: self._worked(one, builds, self._own))
+                else:
+                    self._round(number, there, lambda one: one.finder.improve(one.arm, builds))
         except Stop:
             self.complete = False
         return sorted(self.candidates, key=lambda c: (-c.looks, -c.score))
 
-    def _look(self, one: Candidate, number: int, builds: int) -> None:
-        before = self.evaluate.measured
-        if number == 1:
-            self._first(one)
-        else:
-            one.arm.state = self._borrowed(one, one.finder.search.state(one.arm.state.build))
-            steps = {2: self._second, 3: self._third}.get(number)
-            if steps:
-                one.arm.state = one.finder._within(one.finder._for(one.arm, builds), one.arm.state, steps)
-            else:
-                one.finder.improve(one.arm, builds)
-        one.looks = number
-        one.measured += self.evaluate.measured - before
+    def _round(self, number: int, there: list[Candidate], look) -> None:
+        for place, one in enumerate(there, 1):
+            before = self.evaluate.measured
+            look(one)
+            one.looks = number
+            one.measured += self.evaluate.measured - before
+            if one.arm:
+                one.arm.ascendancy = one.arm.state.build.ascendancy
+                self.log(f"round {number} of {self.looks.rounds}, skill {place} of {len(there)}  {one.skill}: {describe(one.arm.state)}")
 
-    # -- the first look --------------------------------------------------------
+    @staticmethod
+    def _pioneers(there: list[Candidate]) -> list[Candidate]:
+        best: dict[int, Candidate] = {}
+        for one in there:
+            if one.score > best.get(id(one.kin), one).score or id(one.kin) not in best:
+                best[id(one.kin)] = one
+        return sorted(best.values(), key=lambda c: -c.score)
+
+    @staticmethod
+    def _worked(one: Candidate, builds: int, step) -> None:
+        search = one.finder._for(one.arm, builds)
+        one.arm.state = one.finder._within(search, one.arm.state, lambda s, state: step(one, s, state))
+
+    # -- round 1 -----------------------------------------------------------------
     def _first(self, one: Candidate) -> None:
         """A weapon and supports. Everything else is the same for all skills."""
         made = one.finder.start(one.ascendancies[0], FREE)
         if made is None:
             return
         build, locks = made
-        info = self.data.skills[one.skill]
-        memo = one.kin.memos.setdefault(" ".join(sorted(ELEMENTS & info.tags)), {})
-        arm = Arm(one.ascendancies[0], FREE, None, locks, memo)
+        kind = " ".join(sorted(ELEMENTS & self.data.skills[one.skill].tags))
+        new, memo = kind not in one.kin.memos, one.kin.memos.setdefault(kind, {})
         search = _OnlyDamage(self.data, self.evaluate, self.rng, stopped=self.stopped, locks=locks, memo=memo)
         for slot, item in self.suit:
             build = build.with_item(slot, item)
-        state = self._armed(one, search, build)
+        state = self._armed(one, search, build, new)
         if state.score <= 0:
             return
         if not self.suit:
             self.suit = self._tailored(one, state)
-            return self._first(one)
-        arm.state = self._supported(search, state)
-        one.arm = arm
+            state = search.state(self._dressed(one, state.build, self.suit))
+        one.arm = Arm(one.ascendancies[0], FREE, self._supported(search, state), locks, memo)
+
+    def _dressed(self, one: Candidate, build, items):
+        """In these clothes, but the item that brings the skill stays."""
+        giver = self.data.skills[one.skill].granted_slot
+        for slot, item in items:
+            if slot != giver:
+                build = build.with_item(slot, item)
+        return build
 
     def _tailored(self, one: Candidate, state: State) -> tuple:
         """Clothes for everybody, made to keep somebody alive and not for one skill."""
         aim = Evaluator(self.evaluate.engines, replace(self.evaluate.goal, weight=1.0))
+        giver = self.data.skills[one.skill].granted_slot
         try:
             search = Search(self.data, aim, self.rng, stopped=self.stopped)
             now = search.state(state.build)
-            for slot in self.data.slots(now.build):
-                if slot not in HANDS and slot != self.data.skills[one.skill].granted_slot:
-                    now = gear.craft(search, now, slot)
+            for _ in range(2):                  # what one item lacks another one can have
+                for slot in SLOTS:
+                    if slot not in HANDS and slot != giver:
+                        now = self._crafted(search, now, slot)
         finally:
             aim.release()
             self.evaluate.measured += aim.measured
-        return tuple((slot, item) for slot, item in now.build.items if slot not in HANDS and item != state.build.item(slot))
+        return tuple((slot, item) for slot, item in now.build.items if slot not in HANDS and slot != giver)
 
-    def _armed(self, one: Candidate, search: Search, build) -> State:
-        """With the best weapon that somebody of its kind has, or with the first one of them."""
-        info, main = self.data.skills[one.skill], build.main
-        own = info.monsters or info.granted_slot
-        if one.kin.hands and not own:
-            state = search.state(build)
-            state = search.best(state, [self._holding(search, build.with_main(replace(main, part=part)), pair)
-                                        for part in info.usable for pair in one.kin.hands])
+    @staticmethod
+    def _crafted(search: Search, state: State, slot: str) -> State:
+        """Affixes only for the base that is best without any. ``gear.craft`` tries three, which is three times the work."""
+        bases = [b for b in search.data.bases_for(slot, state.build)]
+        plain = search.states([gear.place(search, state.build, slot, search.data.plain(b.name)) for b in bases])
+        best = max(zip(plain, bases), key=lambda r: (r[0].score, r[1].name), default=None)
+        return gear.craft(search, state, slot, {best[1].name}) if best else state
+
+    def _armed(self, one: Candidate, search: Search, build, new: bool) -> State:
+        """With the best weapon that somebody of its kind has. The first one of them, and the first with another kind of
+        damage, get one of their own."""
+        info, main, kin = self.data.skills[one.skill], build.main, one.kin
+        own = bool(info.monsters or info.granted_slot)
+        if kin.hands and not own:
+            state = search.best(search.state(build), [self._holding(search, build.with_main(replace(main, part=part)), pair)
+                                                      for part in info.usable for pair in kin.hands])
             if state.score > 0:
-                weapon = state.build.item("Weapon 1")
-                return gear.craft(search, state, "Weapon 1", {weapon.base}) if weapon else state
+                if new and state.build.item("Weapon 1"):
+                    state = gear.craft(search, state, "Weapon 1", {state.build.item("Weapon 1").base})
+                    kin.hands.append(self._hands(state))
+                return state
         state = one.finder._armed(search, build)
         if state.score <= 0 or info.granted_slot in HANDS:
             return state
-        starts = [state] + [start for _, start in gear.weapon_kinds(search, state)[:2]]
-        made = [self._forged(search, start) for start in starts]
+        made = []
+        for start in [state] + [start for _, start in gear.weapon_kinds(search, state)[:2]]:
+            if start.build.item("Weapon 1"):
+                start = gear.craft(search, start, "Weapon 1", {start.build.item("Weapon 1").base})
+            made.append(self._crafted(search, start, "Weapon 2"))
         if not own:
-            one.kin.hands += [tuple(s.build.item(slot) for slot in HANDS) for s in made]
+            kin.hands += [self._hands(s) for s in made]
         return max(made, key=lambda s: s.score)
+
+    @staticmethod
+    def _hands(state: State) -> tuple:
+        return tuple(state.build.item(slot) for slot in HANDS)
 
     @staticmethod
     def _holding(search: Search, build, pair):
@@ -196,78 +255,59 @@ class Screening:
             build = gear.place(search, build, slot, item)
         return build
 
-    @staticmethod
-    def _forged(search: Search, state: State) -> State:
-        weapon = state.build.item("Weapon 1")
-        if weapon:
-            state = gear.craft(search, state, "Weapon 1", {weapon.base})
-        return gear.craft(search, state, "Weapon 2")
-
     def _supported(self, search: Search, state: State) -> State:
-        """Every support alone, then the best ones together. Much cheaper than trying all pairs, and close enough to compare skills."""
-        build = state.build
-        names = supports.offered(search, build, 0)
-        rows = {}
-        for name in names:                          # of weaker and stronger versions only the strongest
-            row = ROW.sub("", name)
-            if row not in rows or len(name) >= len(rows[row]):
-                rows[row] = name
-        return self._together(search, state, sorted(rows.values()), lambda now, name: (
-            now.build.with_main(now.build.main.with_supports((*now.build.main.supports, name)))
-            if supports.allowed(search, now.build, 0, (*now.build.main.supports, name)) else None))
+        """Every support alone, then the best ones together. That misses pairs, but it is much cheaper than looking for
+        them, and close enough to compare skills."""
+        rows: dict[str, tuple[int, str]] = {}
+        for name in supports.offered(search, state.build, 0):
+            row, _, version = name.rpartition(" ")
+            strength, row = (VERSIONS.index(version), row) if version in VERSIONS else (0, name)
+            rows[row] = max(rows.get(row, (-1, "")), (strength, name))
 
-    def _together(self, search: Search, state: State, names, add) -> State:
+        def add(build, name):
+            have = (*build.main.supports, name)
+            return build.with_main(build.main.with_supports(have)) if supports.allowed(search, build, 0, have) else None
+
+        return self._together(search, state, sorted(name for _, name in rows.values()), add)
+
+    @staticmethod
+    def _together(search: Search, state: State, names, add) -> State:
         """Add what brings most, one after the other."""
         known = search.memo.setdefault("gains", {})
-        names = [n for n in names if known.get(n, 1) > DULL]
-        ideas = [(n, b) for n in names if (b := add(state, n)) is not None]
+        ideas = [(n, b) for n in names if known.get(n, 1) > DULL and (b := add(state.build, n)) is not None]
         rated = [(gain(new, state), name) for new, (name, _) in zip(search.states([b for _, b in ideas]), ideas)]
-        for value, name in rated:
-            known[name] = max(value, known.get(name, value))
+        known.update((name, max(value, known.get(name, value))) for value, name in rated)
         left = [name for value, name in sorted(rated, key=lambda r: (-r[0], r[1])) if value > 0]
         while left:
-            ideas = []
-            for name in left:
-                build = add(state, name)
-                if build is not None:
-                    ideas.append((name, build))
-                if len(ideas) == TRIES:
-                    break
-            new = search.best(state, [b for _, b in ideas])
-            if new is state:
-                break
-            left.remove(next(name for name, b in ideas if search.data.fitting(b) == new.build))
-            state = new
+            ideas = [(n, b) for n in left if (b := add(state.build, n)) is not None][:TRIES]
+            new = max(zip(search.states([b for _, b in ideas]), ideas), key=lambda r: r[0].score, default=None)
+            if new is None or not better(new[0], state):
+                return state
+            state = new[0]
+            left.remove(new[1][0])
         return state
 
-    # -- the looks after it ----------------------------------------------------
-    def _borrowed(self, one: Candidate, state: State) -> State:
-        """What others of its kind wear, know and have on."""
-        search = one.finder._for(one.arm, 10 ** 9)
-        others = [c for c in self.candidates if c.kin is one.kin and c is not one and c.score > 0 and c.arm.ascendancy == one.arm.ascendancy]
-        others.sort(key=lambda c: (-c.looks, -c.score))
-        giver, ideas = self.data.skills[one.skill].granted_slot, []
-        for other in others[:LENDERS]:
-            theirs, mine = other.arm.state.build, state.build
-            dressed = mine
-            for slot in SLOTS:
-                if slot != giver and not (slot in HANDS and giver in HANDS):
-                    dressed = dressed.with_item(slot, theirs.item(slot))
-            trees = [mine, dressed]
-            if one.arm.locks.nodes <= theirs.nodes:
-                trees += [replace(b, nodes=theirs.nodes, attributes=theirs.attributes, options=theirs.options, jewels=theirs.jewels)
-                          for b in (mine, dressed)]
-            lent = [g for g in loose(theirs) if g.skill != one.skill]
-            ideas += [b for t in trees for b in (t, t.with_buffs(lent)) if b != mine]
-        return search.best(state, [b for b in ideas if tree.legal(search, self.data.fitting(b))])
+    # -- rounds 2 and 3 ------------------------------------------------------------
+    def _lead(self, one: Candidate, search: Search, state: State) -> State:
+        """Auras and passives for a pioneer, and the supports that go with them."""
+        state = self._taught(search, search.state(state.build))
+
+        def add(build, name):
+            return build.with_buffs((*build.buffs, buffs.group(search, name))) if len(loose(build)) < buffs.MAX_BUFFS else None
+
+        state = self._together(search, state, buffs.offered(search, state.build), add)
+        state = tree.fix_attributes(search, tree.grow(search, state))
+        return self._supported_again(search, state)
+
+    def _supported_again(self, search: Search, state: State) -> State:
+        bare = search.state(state.build.with_main(state.build.main.with_supports(())))
+        return max(state, self._supported(search, bare), key=lambda s: s.score)
 
     def _taught(self, search: Search, state: State) -> State:
         """The first passive with a free attribute gets the one that is needed, those after it follow its example."""
         build, nodes = state.build, self.data.tree.nodes
-        if build.attributes:
-            return state
         ways = [p for n, p in tree._paths(search, build, False, tree.REACH).items() if nodes[n].kind == "attribute"]
-        if not ways:
+        if build.attributes or not ways:
             return state
         way, ideas = min(ways, key=lambda p: (len(p), p)), []
         for attribute in ("Strength", "Dexterity", "Intelligence"):
@@ -278,22 +318,48 @@ class Screening:
             ideas.append(new)
         return max(search.states(ideas), key=lambda s: s.score)
 
-    def _second(self, search: Search, state: State) -> State:
-        """Auras, passives and then the supports again."""
-        state = self._taught(search, state)
-        state = self._together(search, state, buffs.offered(search, state.build), lambda now, name: (
-            now.build.with_buffs((*now.build.buffs, buffs.group(search, name)))
-            if len(loose(now.build)) < buffs.MAX_BUFFS else None))
-        state = tree.fix_attributes(search, tree.grow(search, state))
-        bare = search.state(state.build.with_main(state.build.main.with_supports(())))
-        return max(state, self._supported(search, bare), key=lambda s: s.score)
+    def _follow(self, one: Candidate, pioneers: list[Candidate]) -> None:
+        """Try on what the pioneers have: first the one with the same weapons, then the strongest others."""
+        search = one.finder._for(one.arm, PLENTY)
+        state = search.state(one.arm.state.build)           # from now on effective HP and the rest counts, too
+        lenders = sorted((p for p in pioneers if p is not one), key=lambda p: (p.kin is not one.kin, -p.score))[:LENDERS]
+        mine, ideas = state.build, []
+        for lender in lenders:
+            theirs = lender.arm.state.build
+            near = lender.kin is one.kin
+            clothes = [(slot, theirs.item(slot)) for slot in SLOTS if near or slot not in HANDS]
+            if self.data.skills[one.skill].granted_slot in HANDS:
+                clothes = [(slot, item) for slot, item in clothes if slot not in HANDS]
+            trees = [mine] if near else []
+            if one.arm.locks.nodes <= theirs.nodes and theirs.ascendancy in one.ascendancies:
+                trees.append(replace(mine, character=theirs.character, ascendancy=theirs.ascendancy, nodes=theirs.nodes,
+                                     attributes=theirs.attributes, options=theirs.options, jewels=theirs.jewels))
+            lent = [g for g in loose(theirs) if g.skill != one.skill]
+            for build in trees:
+                for dressed in {b.key: b for b in (build, self._dressed(one, build, clothes))}.values():
+                    ideas += [dressed.with_buffs(lent)] if not near else [dressed, dressed.with_buffs(lent)]
+        one.arm.state = search.best(state, [b for b in ideas if tree.legal(search, self.data.fitting(b))])
 
-    def _third(self, search: Search, state: State) -> State:
-        state = tree.ascend(search, state)
+    # -- the rounds after that ---------------------------------------------------------
+    def _own(self, one: Candidate, search: Search, state: State) -> State:
+        """An ascendancy, gear and passives that are made for this skill."""
+        state = self._supported_again(search, self._ascended(one, search, state))
         for where in gear.places(search, state.build):
-            if not isinstance(where, int) or where in state.build.nodes:
-                state = gear.fit(search, state, where)
-        return tree.grow(search, state)
+            if where in SLOTS and where != self.data.skills[one.skill].granted_slot:
+                state = gear.uniques(search, self._crafted(search, state, where), where)[0]
+        state = max(state, tree.rebuild(search, state, 0.3), key=lambda s: s.score)
+        return self._supported_again(search, tree.fix_attributes(search, state))
+
+    def _ascended(self, one: Candidate, search: Search, state: State) -> State:
+        """With the best of the ascendancies that were asked for."""
+        found = []
+        for name in one.ascendancies:
+            build = state.build
+            if name != build.ascendancy:
+                build = self.data.settled(replace(build.with_nodes(self.data.split(build)[0]), ascendancy=name, character=self.data.classes[name]))
+            found.append(tree.ascend(search, search.state(build)))
+        best = max(found, key=lambda s: s.score)
+        return tree.grow(search, best) if best.build.character != state.build.character else best
 
 
 @dataclass(frozen=True)
@@ -306,21 +372,12 @@ class Place:
     ehp: float
     score: float
     measured: int                   # builds that were spent on it
-    looks: int
+    looks: int                      # rounds
     searched: bool = False          # it got a search of its own after that
 
 
-def work(count: int, looks=None) -> list[int]:
-    """About how many builds all skills together get in each look."""
-    found = []
-    for most, builds in looks or LOOKS:
-        found.append(count * (builds or FIRST))
-        count = min(count, most)
-    return found
-
-
 def search(data: GameData, evaluate: Evaluator, level: int, *, ascendancies, effort: Effort, seed: int = 0, log=None,
-           stopped=None, keep=None, looks=None) -> tuple[Result, list[Place]]:
+           stopped=None, keep=None, looks: Looks | None = None) -> tuple[Result, list[Place]]:
     """The best build of the best skill, and how the others did. The search at the end measures with an evaluator
     that has seen nothing yet, so it ends like one for the same skill by name."""
     if not ascendancies:
@@ -352,7 +409,7 @@ def search(data: GameData, evaluate: Evaluator, level: int, *, ascendancies, eff
     return best, _places(ranked, {one.skill for one in close[:len(found)]})
 
 
-def _places(ranked, searched=()) -> list[Place]:
+def _places(ranked, searched) -> list[Place]:
     found = []
     for one in ranked:
         v = one.arm.state.verdict
