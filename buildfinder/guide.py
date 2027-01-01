@@ -354,7 +354,19 @@ def _path(data: GameData, steps) -> str:
     return ", ".join(parts)
 
 
-def _when(final: Build, way) -> list[str]:
+def _why_later(data: GameData, final: Build, way) -> str:
+    """What keeps a character from using the main skill before."""
+    main, skill = final.main, data.skills[final.main.skill]
+    if skill.level_req >= way.usable:
+        return "No gem for it drops before that."
+    if main.trigger and data.usable_from(main.trigger) >= way.usable:
+        return f"No gem for {main.trigger}, which uses it, drops before that."
+    if skill.granted_by:
+        return "The item that it comes with needs that level."
+    return "The passive that it comes with needs points of the ascendancy." if skill.granted_at else ""
+
+
+def _when(data: GameData, final: Build, way) -> list[str]:
     """What to play until when."""
     skill, turns = final.main.skill, []
     for stage in way.stages:
@@ -364,13 +376,14 @@ def _when(final: Build, way) -> list[str]:
     if not before:
         return [f"You can play {skill} from the start."]
     plan = ", then ".join(name + (f" from level {level} on" if i else "") for i, (name, level) in enumerate(before))
-    lines = [f"**{skill} can be used from level {way.usable} on.** No gem for it drops before that." if way.usable > 2 else
+    lines = [f"**{skill} can be used from level {way.usable} on.** {_why_later(data, final, way)}".strip() if way.usable > 2 else
              f"{skill} can be used early, but something else is stronger at first."]
     at = next((s for s in way.stages if s.level == way.switch), None)
     if way.switch:
         other = at and at.instead
         lines.append(f"Play {plan}. **Switch to {skill} at level {way.switch}.**"
-                     + (f" There it does {short(at.dps)} DPS and {other[0]} {short(other[1])}, with the same kind of gear." if other else ""))
+                     + (f" There it {'is better' if at.dps >= other[1] else 'is about as good'}: {short(at.dps)} DPS, and {short(other[1])} with {other[0]}, "
+                        "with the same kind of gear." if other else ""))
     else:
         last = way.stages[-1]
         first = next((s.level for s in way.stages if s.early), 0)
@@ -383,14 +396,14 @@ def _when(final: Build, way) -> list[str]:
 
 def on_the_way(data: GameData, final: Build, way, codes, early) -> list[str]:
     """One short part for every stage, with its import code."""
-    out = ["", THE_WAY, "", " ".join(_when(final, way)), "",
+    out = ["", THE_WAY, "", " ".join(_when(data, final, way)), "",
            "Every stage keeps all passives of the one before, so nothing has to be given back. The numbers are against an ordinary boss, with plain "
            "rare items that have a few average affixes. Nobody has tried this in the game, and how well a skill clears packs is not part of it.", "",
            "| Level | Skill | DPS | Effective HP |", "|---|---|---|---|"]
     out += [f"| {s.level} | {s.build.main.skill} | {short(s.dps)} | {short(s.ehp)} |" for s in way.stages]
     for stage, code, other in zip(way.stages, codes, early):
         build, held = stage.build, stage.build.item("Weapon 1")
-        beside = [g.skill for g in build.buffs]
+        beside = [(f"{g.count} x " if g.role == "minion" else "") + g.skill + (f" with {listed(g.supports)}" if g.supports else "") for g in build.buffs]
         side = build.item("Weapon 2")
         rows = [("Gem level", str(build.main.level) if data.gem_levels else ""), ("Supports", ", ".join(build.main.supports) or "none yet"),
                 ("Also use", ", ".join(beside)),

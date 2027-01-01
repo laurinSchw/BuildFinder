@@ -117,6 +117,7 @@ class Planner:
         self.ranking: dict[str, list[str]] = {}     # skill -> its supports, best first
         self.kin: dict[str, str] = {}               # slot -> the kind of ring and amulet that did best
         self.dull: dict[str, set] = {}              # skill -> affixes that did nothing for it
+        self.found: dict[tuple, dict] = {}          # see drops
         self.hopeful: list[tuple[str, int]] = []    # bridge skills that did well at the last stage
         self.looked = 0                             # up to this level every bridge skill had its chance
         self.playing: Group | None = None           # the last bridge skill
@@ -202,6 +203,14 @@ class Planner:
             there = [m for m in there if m is not every[0]]
         return there[min(1, len(there) - 1)] if there else None
 
+    def drops(self, base: str, level: int) -> dict[tuple[str, str], Mod]:
+        """All affixes that somebody finds on this base by now. Looked up once, it takes longer than a measurement."""
+        key = self.data.base_mods.get(base, ()), level, self.data.bases[base].slot
+        if key not in self.found:
+            every = {self.data.mods[i].family: self.data.mods[i] for i in key[0]}
+            self.found[key] = {family: m for family, mod in every.items() if (m := self.tier(base, mod, level))}
+        return self.found[key]
+
     def plain(self, base: str, level: int) -> Item:
         """The item with nothing on it but what the rules ask for, like movement speed on boots."""
         wanted = [group for slot, group in self.data.rules.must_have if slot == self.data.bases[base].slot]
@@ -239,48 +248,51 @@ class Planner:
             return state
         offers = {}                 # (slot, family) -> mod
         for slot, item in state.build.items:
-            if item.rarity == "UNIQUE" or data.bases[item.base].slot == "Rune":
-                continue
-            for mod in {data.mods[i].family: data.mods[i] for i in data.base_mods.get(item.base, ())}.values():
-                if found := self.tier(item.base, mod, level):
-                    offers[slot, mod.family] = found
+            if item.rarity != "UNIQUE" and data.bases[item.base].slot != "Rune":
+                offers |= {(slot, family): mod for family, mod in self.drops(item.base, level).items()}
 
-        def added(build: Build, offer) -> Build | None:
-            item = build.item(offer[0])
+        def kind(offer) -> tuple:
+            return offer[1], offer[0].startswith("Weapon")
+
+        def more(offer) -> Item | None:
+            item, side = state.build.item(offer[0]), max(1, most // 2 + most % 2)
             new = replace(item, rarity="RARE", affixes=(*item.affixes, data.affix(offers[offer])))
             prefixes = sum(data.mods[a.mod].prefix for a in new.affixes)
-            side = max(1, most // 2 + most % 2)
             fits = len(new.affixes) <= most and max(prefixes, len(new.affixes) - prefixes) <= side and data.item_allowed(new)
-            return build.with_item(offer[0], new) if fits else None
+            return new if fits else None
 
-        value: dict = {}
-        first, dull = {}, self.dull.setdefault(state.build.main.skill, set())
-        for offer in sorted(offers, key=str):
-            if (kind := (offer[1], offer[0].startswith("Weapon"))) not in dull:
-                first.setdefault(kind, offer)
-        ideas = [(kind, b) for kind, offer in first.items() if (b := added(state.build, offer))]
-        for (kind, _), new in zip(ideas, self.search.states([b for _, b in ideas])):
-            value[kind] = gain(new, state)
-            if value[kind] <= 0 and not NEEDED.search(" ".join(offers[first[kind]].lines)):
-                dull.add(kind)
+        def measured(some) -> list[State]:
+            return self.search.states([state.build.with_item(o[0], new[o]) for o in some])
+
+        new = {o: item for o in sorted(offers, key=str) if (item := more(o))}
+        value, dull = {}, self.dull.setdefault(state.build.main.skill, set())
+        first = {}
+        for offer in new:
+            if kind(offer) not in dull:
+                first.setdefault(kind(offer), offer)
+        for name, found in zip(first, measured(first.values())):
+            value[name] = gain(found, state)
+            if value[name] <= 0 and not NEEDED.search(" ".join(offers[first[name]].lines)):
+                dull.add(name)
         while True:
-            open_ = [(value.get((o[1], o[0].startswith("Weapon")), 0.0), o) for o in offers if added(state.build, o)]
-            open_ = sorted((v, o) for v, o in open_ if v > 0)[::-1]
-            kinds = list(dict.fromkeys((o[1], o[0].startswith("Weapon")) for _, o in open_))[:BATCH]
-            tried = [next(o for _, o in open_ if (o[1], o[0].startswith("Weapon")) == kind) for kind in kinds]
-            if not tried:
+            tops: dict[tuple, tuple] = {}           # the affixes that did most when they were last looked at, and where they fit
+            for offer in new:
+                if value.get(kind(offer), 0) > 0:
+                    tops.setdefault(kind(offer), offer)
+            order = sorted(tops, key=lambda k: (-value[k], str(k)))
+            if not order:
                 return state
             rated = []
-            for kind, offer, new in zip(kinds, tried, self.search.states([added(state.build, o) for o in tried])):
-                value[kind] = gain(new, state)
-                rated.append((value[kind], offer, new))
+            for name, found in zip(order[:BATCH], measured(tops[k] for k in order[:BATCH])):
+                value[name] = gain(found, state)
+                rated.append((value[name], tops[name], found))
             best = max(rated, key=lambda r: r[0])
-            others = [v for v, o in open_ if (o[1], o[0].startswith("Weapon")) not in kinds]
-            if best[0] >= max(others, default=0.0):
+            if best[0] >= max((value[k] for k in order[BATCH:]), default=0.0):
                 if not better(best[2], state):
                     return state
-                state = best[2]
-                wishes.append((best[1][0], offers[best[1]]))
+                slot, state = best[1][0], best[2]
+                wishes.append((slot, offers[best[1]]))
+                new = {o: item for o in new if (item := more(o) if o[0] == slot else new[o])}
 
     # -- gems -------------------------------------------------------------------------
     def support(self, state: State) -> State:
@@ -323,7 +335,10 @@ class Planner:
             if group.role == "source" or self.data.usable_from(group.skill) > state.build.level or self.data.usable_from(group.trigger) > state.build.level:
                 continue
             counts = sorted({group.count, max(1, group.count // 2), 1}) if group.role == "minion" else [group.count]
-            state = self.search.best(state, [state.build.with_buffs((*state.build.buffs, replace(group, supports=(), count=n))) for n in counts])
+            there = tuple(s for s in group.supports if s in self.data.supports and not self.data.supports[s].lineage
+                          and self.data.supports[s].level_req <= state.build.level)[:at(SOCKETS, state.build.level)]
+            state = self.search.best(state, [state.build.with_buffs((*state.build.buffs, replace(group, supports=s, count=n)))
+                                             for n in counts for s in {(), there}])
         return state
 
     # -- passives -----------------------------------------------------------------------
