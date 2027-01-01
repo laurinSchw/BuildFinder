@@ -38,6 +38,16 @@ python -m buildfinder measure build.txt
 
 `--classes "Titan,Lich"` sucht nur diese Klassen, `--without "Mageblood"` ohne ein bestimmtes Unique.
 
+## Den besten Skill für eine Klasse finden
+
+Auf der Seite „Any skill: find the best for this class“ ankreuzen und nur die Klasse wählen. Oder in PowerShell den Skill weglassen:
+
+```powershell
+python -m buildfinder search --classes "Titan" --effort quick
+```
+
+Erst bekommen alle Skills der Klasse einen kurzen Blick, die besseren mehr Arbeit, und der Sieger eine normale Suche. Der Guide nennt auch die nächstbesten. Die haben viel weniger Arbeit bekommen, ihre Zahlen sind deshalb zu niedrig. Skills, die nur stark sind, wenn etwas anderes sie auslöst, können durchfallen.
+
 ## Eigenen Build verbessern
 
 Auf der Seite „Improve mine“ wählen, den Import-Code aus Path of Building einfügen und „Improve my build“ drücken. Oder in PowerShell, mit einer Datei, in der der Code steht, oder einem gespeicherten Build:

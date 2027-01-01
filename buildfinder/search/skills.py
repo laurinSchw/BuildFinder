@@ -38,7 +38,7 @@ DULL = 0.1              # what brought less than that for every similar skill is
 LENDERS = 6             # so many pioneers a skill tries the passives and clothes of
 CLOSE = 0.5             # of the winner's score: a runner-up with more than that gets a search too, if there is effort for it
 HALF_DONE = 0.5         # of the effective HP that was asked for. Nobody has all of it so early, and who has less is not a worse skill
-FIRST, TRYING, KINDS = 150, 10, 21      # about: builds for one skill in round 1 and in round 3, and how many pioneers there are
+FIRST, TRYING, KINDS = 180, 14, 21      # about: builds for one skill in round 1 and in round 3, and how many pioneers there are
 WHERE = ("Weapon 1", "Weapon 2", "Amulet", "Ring 1", "Ring 2", "Gloves", "Belt", "Helmet", "Body Armour", "Boots")     # damage first
 PLENTY = 10 ** 9
 
@@ -49,8 +49,8 @@ class Looks:
 
     pioneer: int = 1200                         # builds for each pioneer
     follower: tuple[int, int] = (50, 500)       # so many go on after that, and the builds each of them gets
-    gear: tuple[int, int] = (14, 3000)
-    moves: tuple[int, int] = (4, 4000)
+    gear: tuple[int, int] = (14, 2500)
+    moves: tuple[int, int] = (3, 4000)
     rounds = 6
 
     def work(self, count: int) -> list[int]:
@@ -324,7 +324,9 @@ class Screening:
     def _helped(self, search: Search, state: State) -> State:
         """Auras and curses, chosen like supports."""
         def add(build, name):
-            return build.with_buffs((*build.buffs, buffs.group(search, name))) if len(loose(build)) < buffs.MAX_BUFFS else None
+            if len(loose(build)) >= buffs.MAX_BUFFS or name not in buffs.offered(search, build):       # only one banner can stand
+                return None
+            return build.with_buffs((*build.buffs, buffs.group(search, name)))
 
         bare = search.state(buffs.with_only(state.build, ()))
         return max(state, self._together(search, bare, buffs.offered(search, bare.build), add), key=lambda s: s.score)

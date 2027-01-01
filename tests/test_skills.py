@@ -99,6 +99,22 @@ class Comparing(unittest.TestCase):
             if one.arm and one.looks == 3 and one.skill != "Ray":
                 self.assertEqual({s for s, _ in suit} - {s for s, _ in one.arm.state.build.items}, set(), one.skill)
 
+    def test_only_one_banner_stands(self):
+        screening = self.screen(only=["Bolt"])
+        for name in ("War Banner", "Dread Banner"):
+            self.data.skills[name] = replace(self.data.skills["War Song"], name=name, spirit=10)
+        engine = self.evaluate.engines[0]
+        plain = engine.measure
+
+        def measure(build, goal):
+            facts = plain(build, goal)
+            more = 1.5 ** sum("Banner" in g.skill for g in build.buffs)
+            return replace(facts, sources=tuple(replace(s, dps=s.dps * more) for s in facts.sources))
+
+        engine.measure = measure
+        one = screening.run()[0]
+        self.assertEqual(sum("Banner" in g.skill for g in one.arm.state.build.buffs), 1)
+
     def test_what_comes_out_keeps_all_rules(self):
         goal = Goal(budget="medium")
         for one in self.screen(("Hexer", "Seer"), goal=goal).run():
