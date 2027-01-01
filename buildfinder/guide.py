@@ -188,7 +188,7 @@ def how_to_charge(build, facts) -> str:
 
 
 def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = "",
-          problems=(), rows=None, instead=()) -> str:
+          problems=(), rows=None, instead=(), modest=None) -> str:
     build, verdict = result.best.build, result.best.verdict
     facts, goal = verdict.facts, evaluate.goal
     enemy = ENEMIES[goal.enemy]
@@ -207,6 +207,8 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     out += ["| | |", "|---|---|", f"| DPS | {short(verdict.dps)} |"]
     if verdict.raw_dps > verdict.dps * 1.005:
         out.append(f"| DPS before our corrections | {short(verdict.raw_dps)} |")
+    if modest:
+        out.append(f"| Cautious DPS, with cheap items and time to dodge | {short(modest[1].dps)} |")
     out += [f"| Effective HP | {short(verdict.ehp)} |",
             f"| Life / energy shield / mana | {facts.life:.0f} / {facts.energy_shield:.0f} / {facts.mana:.0f} |",
             f"| Resistances (fire / cold / lightning / chaos) | {resistances(facts)} |",
@@ -268,6 +270,16 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
         out += [f"| {n} ({k}) | {d:+.0%} | {e:+.0%} |" for n, k, d, e in rows[:14]]
     if code:
         out += ["", "## Import code for Path of Building 2", "", "```", code, "```"]
+    if modest:
+        state, slow, simple = modest
+        out += ["", "## With cheap items", "",
+                "The numbers at the top need the right affix on every item and a player who never has to move. This is the same build "
+                f"fitted again with parts of at most {BUDGETS['cheap'].price:g} divine and one good affix on a rare item.", "",
+                "| | Best | With cheap items | And dodging for 30 % of the fight |", "|---|---|---|---|",
+                f"| DPS | {short(verdict.dps)} | {short(state.verdict.dps)} | {short(slow.dps)} |",
+                f"| Effective HP | {short(verdict.ehp)} | {short(state.verdict.ehp)} | {short(slow.ehp)} |", "",
+                "Minions, and what already burns or bleeds, go on while you dodge.", "",
+                "Import code of the cheap version:", "", "```", simple, "```"]
     if len(result.finals) > 1:
         top = result.best.score or 1
         out += ["", "## Other finished builds", "", "| Class / starting plan | DPS | EHP | Score |", "|---|---|---|---|"]

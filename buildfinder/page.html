@@ -98,7 +98,7 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
   <div id="progress" hidden><h1 id="what"></h1><p id="state" class="soft"></p><ol id="log" aria-live="polite"></ol><button id="stop">Stop the search</button></div>
   <div id="build" hidden>
     <div id="top"><div class="who"><strong id="name"></strong><div id="who" class="soft small"></div></div>
-      <div class="number"><span>DPS</span><strong id="dps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
+      <div class="number"><span>DPS</span><strong id="dps"></strong></div><div class="number" id="cautious" title="With cheap items, and 30 % of the fight spent dodging. The notes tell more."><span>Cautious DPS</span><strong id="cautiousDps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
       <button id="save" aria-pressed="false">Save</button><button id="copy">Copy import code</button></div>
     <div id="warn" class="bad" hidden></div>
     <div id="parts"><section id="steps" aria-label="What to change" tabindex="0" hidden></section><div id="view">
@@ -239,6 +239,7 @@ let tree = null, view = null;
 async function show(job) {
   $("name").textContent = title(job); $("who").textContent = `${job.ascendancy || "No ascendancy"}, level ${job.request.level}` + (improved(job) && better(job) ? ", with all changes" : "");
   $("dps").textContent = change(job.start_dps, job.dps); $("ehp").textContent = change(job.start_ehp, job.ehp);
+  $("cautious").hidden = !job.cautious; $("cautiousDps").textContent = job.cautious ? short(job.cautious.dps) : "";
   $("steps").hidden = !improved(job); $("steps").replaceChildren(); $("legend").hidden = true;
   const changes = improved(job) ? api(`/api/jobs/${job.id}/steps`) : null; if (changes) steps(job, changes);
   $("warn").hidden = !job.problems?.length; $("warn").textContent = (improved(job) && !better(job) ? "Do not trust these numbers. " : "Do not use this build. ") + (job.problems || []).join(", ") + ".";

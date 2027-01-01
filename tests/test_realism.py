@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from buildfinder.engine import minion_source
 from buildfinder.model import Goal
-from buildfinder.realism import Facts, Source, judge, misses
+from buildfinder.realism import Facts, Source, judge, misses, with_breaks
 
 BOSS, MAPS = Goal(), Goal(enemy="None")
 
@@ -121,6 +121,12 @@ class Damage(unittest.TestCase):
         few = replace(many, hits_per_second=0.4)
         self.assertAlmostEqual(dps(few), 100 * (1 + 0.19 * 9) / (1 + sure * 9))
         self.assertAlmostEqual(dps(replace(many, hits_per_second=40)), 100, msg="never more than Path of Building says")
+
+    def test_dodging_costs_time_but_not_for_minions(self):
+        hit = Source("hit", 100)
+        self.assertAlmostEqual(with_breaks(Facts((hit,), ehp=10_000), BOSS).dps, 70)
+        self.assertAlmostEqual(with_breaks(Facts((hit,), ehp=10_000, busy=0.5), BOSS).dps, 35)
+        self.assertAlmostEqual(with_breaks(Facts((hit,), ehp=10_000, minions=3), BOSS).dps, 100)
 
     def test_the_strongest_ailment_goes_on_while_the_player_is_busy(self):
         ignite = Source("ignite", 100, kind="ailment", chance=1, hits_per_second=1, duration=8, roll=(1, 0.9))

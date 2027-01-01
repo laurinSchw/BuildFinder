@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from ..evaluator import Evaluator
 from ..gamedata import MAKE_CHARGES, NEED_CHARGES, RADIUS, GameData, Plan
 from ..model import Build, Group
-from . import army, buffs, changes, gear, supports, tree
+from . import army, buffs, changes, frugal, gear, supports, tree
 from .core import MIN_GAIN, Locks, Search, State, Stop, better, gain
 from .home import loose
 
@@ -345,6 +345,18 @@ class Finder:
             if gain(state, before) < little:
                 break
         return state
+
+    def frugal(self, best: Build) -> State | None:
+        """The same build for the budget of this finder, which is a smaller one. None if nothing is left of it."""
+        search = self.search.with_budget(round(self.effort.final * frugal.SHARE))
+        start = search.state(frugal.reduced(search, best))
+
+        def both(search: Search, state: State) -> State:
+            held = Locks(slots=frugal.carriers(search, state))
+            return self.settle(search, self.settle(search.with_locks(held), state), 0.01)
+
+        state = self._within(search, start, both)
+        return state if state.score > 0 and tree.legal(search, state.build) else None
 
     def tidy(self, state: State) -> State:
         """Leave out buffs and supports that stopped doing anything on the way."""

@@ -15,7 +15,7 @@ from .check import check
 from .evaluator import Evaluator
 from .files import patient, swap_in
 from .model import Goal
-from .realism import judge, misses
+from .realism import judge, misses, with_breaks
 from .search import gear
 from .search.core import Search
 from .search.finder import Effort, Finder
@@ -163,6 +163,22 @@ def cheaper(data, evaluate: Evaluator, best) -> list:
         aim.release()
 
 
+def cautious(data, evaluate: Evaluator, best, request: "Request", stopped):
+    """The best build again with cheap items, and its damage if the player has to dodge. Nothing if that is no build."""
+    if not data.prices_from or evaluate.goal.budget not in ("medium", "high"):
+        return None
+    aim = Evaluator(evaluate.engines, replace(evaluate.goal, budget="cheap"))
+    try:
+        finder = Finder(data, aim, request.skill, request.level, ascendancies=[best.build.ascendancy],
+                        effort=Effort.named(request.effort), seed=request.seed, stopped=stopped)
+        state = finder.frugal(best.build)
+        if state is None or check(data, state.build, aim.goal):
+            return None
+        return state, with_breaks(state.verdict.facts, aim.goal)
+    finally:
+        aim.release()
+
+
 @contextmanager
 def progress(folder: Path):
     """What the page and the window show while a job runs."""
@@ -224,14 +240,18 @@ def run(folder: Path) -> str:
             rows = guide.ablation(backend.data, evaluate, best.build)
             code = backend.export(best.build, evaluate.goal)
             problems += verify(backend, evaluate, best, code)
+            say("the same build with cheap items")
+            modest = cautious(backend.data, evaluate, best, request, (folder / "stop").exists) if result.complete else None
             text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows,
-                               instead=cheaper(backend.data, evaluate, best))
+                               instead=cheaper(backend.data, evaluate, best),
+                               modest=modest and (*modest, backend.export(modest[0].build, replace(evaluate.goal, budget="cheap"))))
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
             write_json(folder / "build.json", best.build.to_json())
             draw(folder, backend, say)
         state = "done" if result.complete else "stopped"
         set_state(folder, state, dps=best.verdict.dps, ehp=best.verdict.ehp, problems=problems,
-                  ascendancy=best.build.ascendancy, measured=result.measured)
+                  ascendancy=best.build.ascendancy, measured=result.measured,
+                  **({"cautious": {"dps": modest[1].dps, "ehp": modest[1].ehp}} if modest else {}))
         return state
     finally:
         evaluate.close()

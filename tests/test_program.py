@@ -3,6 +3,7 @@ import http.client
 import json
 import multiprocessing
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,10 @@ class CommandLine(unittest.TestCase):
             text = raw.decode()
             self.assertIn("# Bolt: Seer", text)
             self.assertNotIn("Rich Belt", text)
+            self.assertIn("## With cheap items", text)
+            self.assertGreater(info["dps"], info["cautious"]["dps"])
+            self.assertGreater(info["cautious"]["dps"], 0)
+            self.assertEqual(len(re.findall(r"^```\n(\S+)\n```", text, re.M)), 2, "the best build comes first, the page takes that one")
 
     def test_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as folder:

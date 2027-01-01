@@ -288,6 +288,14 @@ def defence_factor(facts: Facts, goal: Goal, ehp: float = math.inf) -> float:
     return max(factor, 1e-60)       # never zero, so that the first steps still show a direction
 
 
+DODGING = 0.3           # of a fight nobody attacks, estimated
+
+
+def with_breaks(facts: Facts, goal: Goal) -> Verdict:
+    """The same build in a fight where the player has to dodge. Minions go on, and so does what already burns."""
+    return judge(replace(facts, busy=1 - (1 - facts.busy) * (1 - DODGING)), goal)
+
+
 def judge(facts: Facts, goal: Goal) -> Verdict:
     total, corrections = 0.0, []
     raw = sum(s.dps for s in facts.sources)
