@@ -3,7 +3,7 @@
 There are more than 240 skills, and a search for each of them would take days. So they are compared first:
 
 1. Every skill gets the same short look: the best weapon for it and the supports that help it most. Only damage counts.
-   All of them wear the same clothes, made once, so what is compared is what the skill itself can do.
+   All of them wear the same kind of clothes, made for nobody, so what is compared is what the skill itself can do.
 2. Of the skills that use the same weapons the strongest one is a pioneer. It gets auras and passives.
 3. Every skill tries on what the pioneers have. Many skills are weak alone and strong in a finished build, like those
    that live from poison. That is why nobody is sent home before this.
@@ -31,6 +31,7 @@ from .home import loose
 FREE = Plan("free")
 HANDS = ("Weapon 1", "Weapon 2")
 ELEMENTS = frozenset({"fire", "cold", "lightning", "physical", "chaos"})
+ATTRIBUTES = ("dexterity", "intelligence", "strength")      # as tags of a skill, they say what its gem needs
 VERSIONS = ("I", "II", "III", "IV", "V")        # of a support, the last one is the strongest
 TRIES = 3               # supports or auras that are measured for each free place, the most promising first
 DULL = 0.1              # what brought less than that for every similar skill is not measured for the next one
@@ -98,8 +99,8 @@ class _OnlyDefence(Search):
     """For the clothes that everybody gets. Affixes for spells would be unfair to those who swing an axe."""
 
     def states(self, builds) -> list[State]:
-        return [replace(s, worth=defence_factor(s.verdict.facts, self.evaluate.goal) * s.verdict.ehp / 0.97 ** s.verdict.facts.missing_attributes
-                        if s.verdict.valid else 0.0) for s in super().states(builds)]
+        return [replace(s, worth=defence_factor(s.verdict.facts, self.evaluate.goal) * s.verdict.ehp if s.verdict.valid else 0.0)
+                for s in super().states(builds)]
 
 
 def everyones(data: GameData, skill: str) -> bool:
@@ -129,7 +130,7 @@ class Screening:
         self.stopped, self.log, self.looks = stopped, log or (lambda text: None), looks or LOOKS
         self.rng = random.Random(seed)
         self.complete = True
-        self.suit: tuple = ()
+        self.suits: dict[str, tuple] = {}           # one for each attribute that gems can need
         kin: dict = {}
         self.candidates = []
         for name, can in offered(data, sorted(ascendancies), level).items():
@@ -191,17 +192,17 @@ class Screening:
         if made is None:
             return
         build, locks = made
-        kind = " ".join(sorted(ELEMENTS & self.data.skills[one.skill].tags))
+        tags = self.data.skills[one.skill].tags
+        kind, attribute = " ".join(sorted(ELEMENTS & tags)), next((a for a in ATTRIBUTES if a in tags), "")
         memo = one.kin.memos.setdefault(kind, {})
         search = _OnlyDamage(self.data, self.evaluate, self.rng, stopped=self.stopped, locks=locks, memo=memo)
-        for slot, item in self.suit:
-            build = build.with_item(slot, item)
         state = self._armed(one, search, build, kind)
         if state.score <= 0:
             return
-        if not self.suit:
-            self.suit = self._tailored(one, state)
-            state = search.state(self._dressed(one, state.build, self.suit))
+        if attribute not in self.suits and (attribute or not self.suits):
+            self.suits[attribute] = self._tailored(one, state)
+        worn = one.finder.search.states([self._dressed(one, state.build, suit) for suit in self.suits.values()])
+        state = search.state(max(worn, key=lambda s: s.score).build)
         one.arm = Arm(one.ascendancies[0], FREE, self._supported(search, state), locks, memo)
 
     def _dressed(self, one: Candidate, build, items):

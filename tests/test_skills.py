@@ -91,12 +91,13 @@ class Comparing(unittest.TestCase):
     def test_the_common_clothes_only_defend(self):
         screening = self.screen(looks=skills.Looks(50, (0, 0), (0, 0), (0, 0)))
         ranked = screening.run()
-        groups = {self.data.mods[a.mod].group for _, item in screening.suit for a in item.affixes}
+        (suit,) = screening.suits.values()
+        groups = {self.data.mods[a.mod].group for _, item in suit for a in item.affixes}
         self.assertLessEqual({"Life", "Fire", "Cold", "Light"}, groups)
         self.assertFalse(groups & {"Inc", "Flat", "Crit", "Mana"}, "that would help some skills more than others")
         for one in ranked:
             if one.arm and one.looks == 3 and one.skill != "Ray":
-                self.assertEqual({s for s, _ in screening.suit} - {s for s, _ in one.arm.state.build.items}, set(), one.skill)
+                self.assertEqual({s for s, _ in suit} - {s for s, _ in one.arm.state.build.items}, set(), one.skill)
 
     def test_what_comes_out_keeps_all_rules(self):
         goal = Goal(budget="medium")
