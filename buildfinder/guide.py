@@ -279,7 +279,7 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
                 f"| DPS | {short(verdict.dps)} | {short(state.verdict.dps)} | {short(slow.dps)} |",
                 f"| Effective HP | {short(verdict.ehp)} | {short(state.verdict.ehp)} | {short(slow.ehp)} |", "",
                 "Minions, and what already burns or bleeds, go on while you dodge.", "",
-                "Import code of the cheap version:", "", "```", simple, "```"]
+                "Import code of the cheap version, on the page it has a button of its own:", "", "```", simple, "```"]
     if len(result.finals) > 1:
         top = result.best.score or 1
         out += ["", "## Other finished builds", "", "| Class / starting plan | DPS | EHP | Score |", "|---|---|---|---|"]

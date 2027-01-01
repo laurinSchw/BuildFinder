@@ -253,3 +253,28 @@ What is compared now is smaller than what was planned: eight skills, each only w
 - **No build was tried in the game.** The very high numbers of Flameblast and Viper Strike come from one ignite and from poison. No mistake was found
   in them, but they are the first that should be tried.
 - One class at a time also searches better: Tornado reached 28M with one class and 10M with four, although the version is not the same.
+
+## Are the numbers realistic?
+
+*Changed after result 3 (commits `8b7a29d` and the one after it):* a staff with +4 to Fire and +4 to Cold Spell Skills turned up, which the game
+data rules out. And every search now ends with an orderly round through all slots, which was worth 33 to 96 % on four finished builds.
+The same eight skills were searched again, and each winner was also fitted with cheap items: at most one divine for a part, one good affix on a
+rare item. The last column takes off 30 % of the time for dodging, which is an estimate. Minions and damage that already burns go on.
+
+| Skill | Class | Best DPS | EHP | With cheap items | And dodging | Character |
+|---|---|---|---|---|---|---|
+| Flameblast | Gemling Legionnaire | 7.93M | 21.7k | 4.67M | 4.14M | 1.94M |
+| Comet | Infernalist | 3.34M | 21.0k | 1.56M | 1.27M | 3.16M |
+| Viper Strike | Assassin | 2.17M | 20.5k | 1.24M | 866k | 178k |
+| Summon Spectre | Infernalist | 596k | 38.5k | 485k | 485k | not comparable |
+| Summon Infernal Hound | Infernalist | 408k | 41.1k | 309k | 309k | 364k |
+| Ice Nova | Disciple of Varashta | 273k | 20.9k | 115k | 81k | 129k |
+| Tornado | Shaman | 165k | 28.1k | 96k | 67k | 185k |
+| Shattering Palm | Martial Artist | 90k | 20.3k | 53k | 37k | 420k |
+
+- **Flameblast and Viper Strike** were compared factor by factor with the characters. No mistake was found. The difference comes from gem levels,
+  critical hits, Rage, and from spending less on defence: the Assassin of the player has 55k effective HP, ours 20k.
+- **Shattering Palm** is behind because of the items. In the gear of the player our build deals 414k, the player 420k. The quarterstaff alone is a
+  mirrored item with the best tier of nearly every affix. Before the last round existed, the high budget (100 divine) brought our build from 72k to 125k.
+- **Chance still decides much.** From the same Flameblast build the last round led to 7.9M once and to 11.2M another time.
+- **No build was tried in the game.**

@@ -67,8 +67,9 @@ The page only works on your own PC, nobody else on the network can open it.
 1. Type a skill, for example `Comet`, pick it from the list, and choose a class. **Any Sorceress** compares the ascendancies of one class, **All classes** compares everybody and takes much longer.
 2. Press **Find a build**. Below the button you see about how long it takes. For a first try, open **Options** and set **How thorough** to **Quick**.
 3. When the search is done, the build opens by itself. **Tree**, **Items** and **Skills** show it like Path of Building, **Notes** explains it and lists the prices.
-4. **Save** keeps it on the left under "Saved builds".
-5. **Copy import code** copies it for Path of Building 2. There, open **Import/Export Build**, paste the code under "Build Sharing", choose **Import to a new build** and press **Import**.
+4. Next to the DPS stands a **Cautious DPS**: the same build with parts of at most 1 divine and one good affix per rare item, and with 30 % of the fight spent dodging. Expect something closer to this one. **Copy cheap version** copies that build.
+5. **Save** keeps it on the left under "Saved builds".
+6. **Copy import code** copies it for Path of Building 2. There, open **Import/Export Build**, paste the code under "Build Sharing", choose **Import to a new build** and press **Import**.
 
 Every search also gets its own folder in `guides`, with the whole guide as `guide.md`.
 
