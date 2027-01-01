@@ -394,8 +394,8 @@ def _savings(search: Search, build) -> list[tuple[object, object]]:
     """(what it is about, a way to change a build) for everything that could be had for less."""
     data, home, found = search.data, search.home, []
 
-    def put(where, new):
-        found.append((where, lambda b: place(search, b, where, new(worn(b, where)))))
+    def put(where, new):                # what was changed before can have taken the item away
+        found.append((where, lambda b: b if worn(b, where) is None else place(search, b, where, new(worn(b, where)))))
 
     for where, item in (*build.items, *build.jewels):
         if where in search.locks.slots:
@@ -433,7 +433,8 @@ def save(search: Search, state: State, limit: float | None = None) -> State:
     evaluate = search.evaluate
     limit = evaluate.goal.total if limit is None else limit
     while limit is not None and (now := evaluate.cost(state.build)) > limit:
-        ways = [(where, way, new) for where, way in _savings(search, state.build) if evaluate.cost(new := way(state.build)) < now]
+        ways = [(where, way, new) for where, way in _savings(search, state.build) if evaluate.cost(new := way(state.build)) < now
+                and (search.home is None or search.home.allows(new))]
         worth = state.score / price_factor(now, evaluate.goal)
         rated = []
         for (where, way, new), after in zip(ways, search.states([new for *_, new in ways])):

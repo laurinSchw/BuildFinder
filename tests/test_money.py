@@ -22,6 +22,7 @@ from buildfinder.model import Affix, Build, Goal, Group, Item
 from buildfinder.search import gear, improve
 from buildfinder.search.core import Locks, Search
 from buildfinder.search.finder import Effort, Finder, Moves
+from buildfinder.search.home import Home
 
 from . import player, world
 
@@ -241,6 +242,18 @@ class Limit(unittest.TestCase):
         self.assertEqual(check(data, state.build, aim.goal), [])
         modest = jobs.cautious(data, evaluate, result.best, jobs.Request("Bolt", 60, effort="quick"), lambda: False)
         self.assertLessEqual(money.total(data, modest[0].build), 2.0)
+
+    def test_saving_goes_back_to_what_the_player_has(self):
+        data, own = player.data(), player.build()
+        cost = lambda build: money.total(data, build, own)
+        search = Search(data, Evaluator([player.Engine(data)], Goal(total=1.0), cost=cost), random.Random(1), home=Home(data, Goal(total=1.0), own))
+        new = player.better(data, own)[-1][-1].with_item("Weapon 1", rare_item("Ash Wand", "Inc3", "Mana3")) \
+            .with_item("Weapon 2", rare_item("Orb", "Inc3", "Mana3")).with_item("Body Armour", rare_item("Robe", "Life3", "Mana3"))
+        self.assertGreater(cost(new), 9)
+        saved = gear.save(search, search.state(new))
+        self.assertLessEqual(cost(saved.build), 1)
+        self.assertEqual([p for p in check(data, saved.build, Goal(total=1.0), own) if "costs" in p or "held" in p], [])
+        self.assertTrue(any(saved.build.item(s) and saved.build.item(s).raw == own.item(s).raw for s in ("Weapon 1", "Body Armour", "Helmet")))
 
     def test_an_improvement_keeps_it_and_own_things_are_free(self):
         data, own = player.data(), player.build()
