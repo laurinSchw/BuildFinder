@@ -98,7 +98,7 @@ def choices(backend: Backend) -> dict:
     for ascendancy, character in sorted(data.classes.items()):
         classes.setdefault(character, []).append(ascendancy)
     return {
-        "skills": sorted(({"name": n, "tags": sorted(s.tags)} for n, s in data.skills.items()
+        "skills": sorted(({"name": n, "tags": sorted(s.tags), "level": s.level_req} for n, s in data.skills.items()
                           if s.shown and not s.buff), key=lambda s: s["name"]),
         "classes": classes,
         # minutes for 1, 2, 3 ... classes
@@ -215,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
             raw = json.loads(self.rfile.read(size) or b"{}")
             if self.path == "/api/jobs":
                 request = jobs.Request.parse(
-                    raw, {s["name"] for s in self.options["skills"]},
+                    raw, {s["name"]: s["level"] for s in self.options["skills"]},
                     {a for names in self.options["classes"].values() for a in names})
                 return self._send(201, {"id": self.queue.add(request)})
             if self.path == "/api/improve":

@@ -234,8 +234,12 @@ local function gemData()
 					for _, set in ipairs(effect.statSets) do t_insert(parts, set.label or "") end
 				end
 				local level = effect.levels[20] or effect.levels[#effect.levels]
+				-- An uncut gem has to be at least of the level of the tier to become this skill.
+				local lowest = effect.levels[m_max(gem.Tier or 0, 1)] or effect.levels[1]
+				local needs = list()
+				for i = 1, 20 do t_insert(needs, effect.levels[i] and effect.levels[i].levelRequirement or 0) end
 				t_insert(skills, { name = gem.name, id = id, tags = tags, weapons = weapons, types = types, parts = parts,
-					level = effect.levels[1].levelRequirement or 0, maxLevel = gem.naturalMaxLevel or 20,
+					level = lowest.levelRequirement or 0, tier = gem.Tier or 0, needs = needs, maxLevel = gem.naturalMaxLevel or 20,
 					spirit = level.spiritReservationFlat or 0, text = effect.description or "", kind = gem.gemType or "",
 					unmodelled = hidden, fromItem = effect.fromItem and true or false, fromTree = effect.fromTree and true or false,
 					minion = effect.minionList and true or false })		-- empty for spectres, the player picks the monster
@@ -881,7 +885,9 @@ local function apply(want, everything)
 			-- the gem that triggers the skill comes first and is a skill of its own
 			local meta = skillByName[group.trigger]
 			if not meta then error("unknown gem " .. group.trigger) end
-			t_insert(gems, 1, { gemId = meta.id, nameSpec = meta.name, level = m_min(20, meta.naturalMaxLevel or 20), quality = 20,
+			local most, needs = m_min(20, meta.naturalMaxLevel or 20), meta.grantedEffect.levels
+			while most > 1 and needs[most] and (needs[most].levelRequirement or 0) > want.level do most = most - 1 end
+			t_insert(gems, 1, { gemId = meta.id, nameSpec = meta.name, level = most, quality = want.level < 85 and group.quality or 20,
 				enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, corrupted = false, corruptLevel = 0, statSet = {}, statSetCalcs = {} })
 			made.mainActiveSkill, made.mainActiveSkillCalcs = 2, 2
 		end

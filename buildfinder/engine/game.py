@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import replace
 
 from ..gamedata import GRIPPED, Base, GameData, Mod, Plan, Skill, Support, Unique
@@ -23,6 +24,11 @@ JEWELLERY = {"Amulet", "Ring", "Belt"}
 # Rewards of the campaign that every finished character has. Same for all builds.
 CAMPAIGN = (7855, 9654, 14354, 17386, 22820, 30762, 34570, 46213, 48343, 49123, 49308, 52660, 55625,
             61559, 61963, 64768)
+# These have no tier in the data. A beast has to be tamed first, and spectres are on the same page of the gem menu.
+LIKE = {"Tamed Companion": "Tame Beast", "Summon Spectre": "Tame Beast"}
+# Uncut support gems of each level drop from areas of this level on. The game has no other limit. Those
+# without a tier are mostly lineage supports, and nobody finds one during the campaign.
+SUPPORTS_FROM = {0: 65, 1: 1, 2: 16, 3: 33, 4: 45, 5: 55}
 
 # Effects a support has in the game but not in Path of Building. With one of
 # these the calculated number would be too good, so the support stays out.
@@ -240,6 +246,7 @@ def game_data(raw: dict) -> GameData:
         more_starts={n["id"]: starts[found[1]] for n in raw["nodes"] if (found := MORE_STARTS.search("\n".join(n["stats"]))) and found[1] in starts},
         plain_only=frozenset(n["id"] for n in raw["nodes"] if PLAIN_ONLY in "\n".join(n["stats"])),
         rune_levels={r["name"]: r["level"] for r in raw["runes"]},
+        gem_levels=Counter(tuple(s["needs"]) for s in raw["skills"] if "needs" in s).most_common(1)[0][0],       # nearly all gems share one table
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
                               and not n["ascendancy"]})),
         recipes={n["name"]: tuple(n["anoint"]) for n in raw["nodes"] if n["anoint"]},
@@ -266,7 +273,7 @@ def _supports(raw) -> dict[str, Support]:
             needs.append("kill")
         if ORDER.search(s["text"]):
             needs.append("orders")
-        result[s["name"]] = Support(s["name"], s["family"], s["lineage"], tuple(needs), s["level"], s["tier"],
+        result[s["name"]] = Support(s["name"], s["family"], s["lineage"], tuple(needs), SUPPORTS_FROM.get(s["tier"], 65), s["tier"],
                                     frozenset(s["conflicts"]))
     return {n: s for n, s in result.items() if not s.needs}
 
@@ -322,7 +329,7 @@ def _skills(raw, givers, granting) -> dict[str, Skill]:
         needs = tuple(name for name, pattern in SKILL_NEEDS if pattern.search(s["text"])) if shown else ()
         result[s["name"]] = Skill(
             s["name"], frozenset(s["tags"]), frozenset(set(s["weapons"]) - NOT_RELEASED or (["Trap"] if "Trap" in s["name"].split() and shown else ())), s["spirit"], buff, curse, needs,
-            s["level"], *(givers.get(s["name"], ((), "")) if s["fromItem"] else ((), "")),
+            _usable_from(s, raw["skills"]), *(givers.get(s["name"], ((), "")) if s["fromItem"] else ((), "")),
             inside=s.get("inside", ""), granted_at=granting.get(s["name"], ()) if s["fromTree"] or s["fromItem"] else (), shown=shown, parts=tuple(s["parts"]), text=s["text"], minion=s["minion"], **_parts(s),
             helper=s["name"] in HELPERS or s["name"] in BESIDE, beside=s["name"] in BESIDE,
             monsters=tuple((m["id"], part) for m in raw["monsters"] if m.get(MONSTERS.get(s["name"], ""))
@@ -331,6 +338,13 @@ def _skills(raw, givers, granting) -> dict[str, Skill]:
             charges=s["name"] in ALSO_SOURCE or shown and not needs and not any(types.get(t) for t in NO_SOURCE)
             and s["name"] not in NEVER_SOURCE and s["name"] not in OTHER_PARTS | TOGETHER | IN_TURN)
     return result
+
+
+def _usable_from(s: dict, skills) -> int:
+    """The character level a gem needs, at least 1. 0 = it has no tier, so nobody knows where it comes from."""
+    if s["name"] in LIKE:
+        s = next((other for other in skills if other["name"] == LIKE[s["name"]]), s)
+    return max(s["level"], 1) if s.get("tier") else 0
 
 
 def _used_by(types: dict, weapons) -> tuple[str, ...]:

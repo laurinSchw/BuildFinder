@@ -194,6 +194,11 @@ def _group(data: GameData, level: int, goal, group, old, bought):
         return
     if old is None and skill.level_req > level:
         yield f"{group.skill} needs level {skill.level_req}"
+    usual = old is None or group.level > old.level
+    if usual and data.gem_levels and 1 <= group.level <= 20 and data.gem_levels[group.level - 1] > level:
+        yield f"{group.skill} of level {group.level} needs character level {data.gem_levels[group.level - 1]}"
+    if usual and group.trigger in data.skills and data.skills[group.trigger].level_req > level:
+        yield f"{group.trigger} needs level {data.skills[group.trigger].level_req}"
     if not 1 <= group.level <= max(20, old.level if old else 0) \
             or not 0 <= group.quality <= max(20, old.quality if old else 0):
         yield f"{group.skill} has an impossible gem level or quality"

@@ -57,7 +57,8 @@ class Request:
 
     @classmethod
     def parse(cls, raw: dict, skills=None, ascendancies=None) -> "Request":
-        """Checks everything that comes from outside. Raises ValueError."""
+        """Checks everything that comes from outside. Raises ValueError. ``skills`` can also say from which level
+        each of them can be used."""
         if not isinstance(raw, dict):
             raise ValueError("not a request")
 
@@ -106,6 +107,8 @@ class Request:
         )
         if skills is not None and request.skill not in skills:
             raise ValueError("please pick a skill from the list")
+        if isinstance(skills, dict) and skills[request.skill] > request.level:
+            raise ValueError(f"{request.skill} can only be used from level {skills[request.skill]} on. Please choose that level or a higher one.")
         if ascendancies is not None and set(request.ascendancies) - set(ascendancies):
             raise ValueError("unknown class")
         return request

@@ -9,7 +9,7 @@ import math
 import re
 from dataclasses import dataclass, field, replace
 
-from .model import Affix, BODY_RUNES, Build, Item, MORE_SLOTS, SLOTS
+from .model import Affix, BODY_RUNES, Build, Group, Item, MORE_SLOTS, SLOTS
 from .treegraph import TreeGraph
 
 
@@ -63,7 +63,7 @@ class Skill:
     buff: bool = False
     curse: bool = False
     needs: tuple[str, ...] = ()
-    level_req: int = 0
+    level_req: int = 0                      # from here on a character can have the gem, 0 = nobody knows
     granted_by: tuple[str, ...] = ()        # uniques or bases that grant it, () = ordinary gem
     granted_slot: str = ""                  # where such an item is worn
     granted_at: tuple[tuple[int, str], ...] = ()    # passives that grant it, with the option to choose there
@@ -243,6 +243,7 @@ class GameData:
     more_points: dict[int, int] = field(default_factory=dict)      # passives of an ascendancy that bring points for the tree
     more_starts: dict[int, int] = field(default_factory=dict)      # and those that let it begin at another class, too
     plain_only: frozenset[int] = frozenset()                       # passives that allow only a normal body armour
+    gem_levels: tuple[int, ...] = ()        # character level that a gem of level 1, 2, 3 ... needs, () = none
     prices_from: str = ""                   # league and day, empty = no prices
     worlds: dict[str, str] = field(default_factory=dict)   # ascendancy -> name its passives carry
     _opens: dict | None = field(default=None, repr=False)
@@ -252,11 +253,32 @@ class GameData:
     _good: dict = field(default_factory=dict, repr=False)
     _ordinary: dict = field(default_factory=dict, repr=False)
 
-    def plans_for(self, skill: str) -> list[Plan]:
+    def plans_for(self, skill: str, level: int = 100) -> list[Plan]:
         info = self.skills.get(skill) or Skill(skill)
         return [p for p in self.plans if (not p.weapons or p.weapons & info.weapons)
                 and not (info.minion and p.buffs)
-                and (not p.trigger or p.trigger in info.triggers)]
+                and (not p.trigger or p.trigger in info.triggers)
+                and all(self.usable_from(gem) <= level for gem in (p.trigger, *p.buffs) if gem)]
+
+    def usable_from(self, skill: str) -> int:
+        """The level from which a character can have this gem."""
+        return self.skills[skill].level_req if skill in self.skills else 0
+
+    def gem_level(self, level: int) -> int:
+        """The best gem that a character of this level can use, without corruption."""
+        return max(1, sum(need <= level for need in self.gem_levels)) if self.gem_levels else 20
+
+    def gem_quality(self, level: int) -> int:
+        """The quality somebody has by then. No rule of the game: Gemcutter's Prisms are rare during the campaign. Estimated."""
+        return min(20, max(0, level - 65)) if self.gem_levels else 20
+
+    def grown(self, group: Group, level: int) -> Group:
+        """The gem as it is at this level. A player's own stays what it is."""
+        if group.exact or group.raw:
+            return group
+        most, quality = self.gem_level(level), self.gem_quality(level)
+        return group if group.level <= most and group.quality <= quality else \
+            replace(group, level=min(group.level, most), quality=min(group.quality, quality))
 
     def weapons_for(self, build: Build) -> frozenset[str]:
         """Weapons that all used skills work with, empty = any or none."""
@@ -355,6 +377,9 @@ class GameData:
         for slot, _ in build.items:
             if slot in MORE_SLOTS and self.openers.get(slot) not in build.nodes:
                 build = build.with_item(slot, None)
+        groups = tuple(self.grown(g, build.level) for g in build.groups)
+        if groups != build.groups:
+            build = replace(build, groups=groups)
         body = build.item("Body Armour")
         if body is None:
             return build
