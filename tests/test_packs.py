@@ -12,7 +12,7 @@ from unittest import mock
 
 from buildfinder import guide, improving, jobs, packs
 from buildfinder.check import check
-from buildfinder.engine import to_facts
+from buildfinder.engine import _for, to_facts
 from buildfinder.engine.reach import reach_of
 from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import Support
@@ -217,6 +217,13 @@ class FromTheCalculator(unittest.TestCase):
         self.assertEqual((facts.monster, facts.pace, facts.movement, facts.walking), (LIFE, 2.0, 1.3, 0.3))
         self.assertEqual((facts.sources[0].reach, facts.sources[0].uses), (Reach(3), 2.0))
         self.assertAlmostEqual(judge(facts, MAPS).dps, useful(50_000, WIDE, speed=1.3, walking=0.3))
+
+    def test_a_boss_sees_nothing_of_it(self):
+        """Two builds that differ in nothing that counts have to be equal, or improving a build takes back what the player chose."""
+        slow, fast = (to_facts(_for(Goal(enemy=enemy), raw(movement=speed, pack=pack)), Build("", "", 90, (Group("Nova"),)), world.make_data())
+                      for enemy, speed, pack in (("None", 1.0, {"life": LIFE, "rate": 2.0, "walking": 0.3}), ("Pinnacle", 1.3, None)))
+        self.assertEqual(replace(slow, extra={}), replace(fast, extra={}))
+        self.assertEqual((slow.movement, slow.monster, slow.pace, slow.sources[0].reach, slow.sources[0].uses), (1.0, 0.0, 0.0, None, 0.0))
 
     def test_a_cooldown_is_a_wait_and_not_a_slow_hand(self):
         slow = self.facts(speed=0.25, cooldown=4)

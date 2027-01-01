@@ -208,7 +208,7 @@ def minion_source(s: dict, m: dict, orders: float = COMMANDS) -> Source:
         most = min(most, orders)
     share = most / all_uses if all_uses else 1.0
     name, kind = f"{m['name']}: {s['name']}", s.get("kind", "minion")
-    packs = {"reach": reach_of(s.get("reach"), m["skill"]), "uses": min(most, all_uses)}
+    packs = {"reach": reach_of(s["reach"], m["skill"]), "uses": min(most, all_uses)} if s.get("reach") else {}
     if kind == "ailment":                                       # fewer hits only make it less sure
         return Source(name, s["dps"], kind=kind, needs=needs, duration=s["duration"], chance=s["chance"],
                       hits_per_second=s["hits"] * share, **packs)
@@ -223,6 +223,16 @@ def minion_source(s: dict, m: dict, orders: float = COMMANDS) -> Source:
 def _empowered(raw: dict, s: dict) -> tuple[float, float, float, float] | None:
     e = raw.get("empower")
     return (e["more"], e["wait"], e["cast"], s["uses"]) if e and s["uses"] and s.get("kind", "hit") == "hit" else None
+
+
+def _for(goal: Goal, raw: dict) -> dict:
+    """What nobody asked for must not be in the facts. Whoever improves a build takes two that are equal for no change at all,
+    and for a boss nothing of this matters."""
+    if goal.purpose == "maps":
+        return raw
+    for s in [*raw["sources"], *(s for a in raw.get("allies") or () for s in a["sources"]), raw.get("trigger") or {}]:
+        s.pop("reach", None)
+    return {**raw, "pack": None}
 
 
 def _with_less_energy(raw: dict) -> dict:
@@ -282,7 +292,7 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         if skill and s.get("part") and (skill.name, skill.parts[s["part"] - 1]) in ON_STUN:
             most.append(raw[ON_STUN[skill.name, skill.parts[s["part"] - 1]]])
         limit = min(most) if most else None
-        uses = totems * min([raw["speed"], acts, *limits, *([ONLY_AVERAGE] if skill and s["average"] else [])])
+        uses = totems * min([raw["speed"], acts, *limits, *([ONLY_AVERAGE] if skill and s["average"] else [])]) if pack else 0.0
         if skill and skill.name in MILLISECONDS and s.get("lasting") and 0 < raw["hitSpeed"] < 0.1:
             s = {**s, "dps": 1000 * s["dps"]}
         interval, lasting = s.get("interval"), bool(s.get("lasting"))
@@ -333,8 +343,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         problems=tuple(problems), helpers=helpers,
         minions=(raw.get("minions") or {}).get("count", 0),
         allies=tuple((a["minions"]["gem"], a["minions"]["count"]) for a in allies), infused=raw.get("infused", 0.0),
-        monster=pack.get("life", 0.0), pace=totems * acts, movement=raw["movement"], walking=pack.get("walking", 0.0),
-        ready=raw["totems"]["place"] * (1 + totems) / 2 if pack and totems and raw.get("totems") else 0.0,
+        **({"monster": pack["life"], "pace": totems * acts, "movement": raw["movement"], "walking": pack["walking"],
+            "ready": raw["totems"]["place"] * (1 + totems) / 2 if totems and raw.get("totems") else 0.0} if pack else {}),
         charged=raw.get("charged", 0.0), busy=raw["busy"], charges=tuple(sorted((raw["charges"] or {}).items())), extra=raw)
 
 
@@ -346,7 +356,7 @@ class Engine:
     def measure(self, build: Build, goal: Goal, campaign=CAMPAIGN) -> Facts:
         """``campaign`` are the rewards the character has, normally all of them."""
         text = build_table(self.data, build, goal, campaign)
-        return to_facts(json.loads(self.worker.ask("measure", text)), build, self.data)
+        return to_facts(_for(goal, json.loads(self.worker.ask("measure", text))), build, self.data)
 
     def _foreign(self, command: str, text: str) -> dict:
         try:
@@ -366,7 +376,7 @@ class Engine:
         how = f"{goal.enemy}|{','.join(army)}|{blend_table(self.data, skill, goal)}|{main}"
         raw = self._foreign("xml", f"{how}\n{xml}")
         from ..model import Group
-        return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
+        return to_facts(_for(goal, raw), Build("", "", 0, (Group(skill),)), self.data)
 
     def save(self, build: Build, goal: Goal) -> str:
         return self.worker.ask("save", build_table(self.data, build, goal, CAMPAIGN))
