@@ -226,8 +226,8 @@ def _empowered(raw: dict, s: dict) -> tuple[float, float, float, float] | None:
 
 
 def _for(goal: Goal, raw: dict) -> dict:
-    """What nobody asked for must not be in the facts. Whoever improves a build takes two that are equal for no change at all,
-    and for a boss nothing of this matters."""
+    """Without what only matters for packs, like movement speed. When a build is improved, two equal measurements mean that a
+    part of it does nothing we can see, and then the player keeps it."""
     if goal.purpose == "maps":
         return raw
     for s in [*raw["sources"], *(s for a in raw.get("allies") or () for s in a["sources"]), raw.get("trigger") or {}]:
