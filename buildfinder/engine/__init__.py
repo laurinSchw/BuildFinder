@@ -369,11 +369,11 @@ def load_data(folder: Path) -> GameData:
     return game_data(json.loads(patient(lambda: cache.read_text(encoding="utf-8"))))
 
 
-def backend(count: int) -> Backend:
-    folder = pob_folder()
-    data = prices.apply(load_data(folder), prices.load(HOME / "cache" / "prices.json"))
+def backend(count: int, league: str = "") -> Backend:
+    folder, kept = pob_folder(), HOME / "cache" / "prices.json"
+    data = prices.apply(load_data(folder), prices.load(kept, league=league))
     engines = [Engine(folder, data) for _ in range(count)]
     return Backend(data, engines, lambda build, goal: pobcode.encode(engines[0].save(build, goal)),
                    reimport=lambda code, goal, skill, army=(): engines[0].measure_xml(
                        pobcode.decode(code), goal, skill, army=army),
-                   picture=lambda code: view.picture(folder, code))
+                   picture=lambda code: view.picture(folder, code), leagues=lambda: prices.leagues(kept))

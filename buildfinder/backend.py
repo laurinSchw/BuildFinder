@@ -27,6 +27,7 @@ class Backend:
     picture: Callable[[str | None], str] | None = None      # import code -> JSON for the page, None -> the tree
     # import code, goal, skill (and Build.army if there is one) -> what it gives
     reimport: Callable[..., Facts] | None = None
+    leagues: Callable[[], list[str]] = list     # names of the leagues that have prices of their own
 
 
 def workers() -> int:
@@ -36,6 +37,7 @@ def workers() -> int:
     return max(1, int(wanted)) if wanted.isdigit() else most
 
 
-def load(count: int | None = None) -> Backend:
+def load(count: int | None = None, league: str = "") -> Backend:
+    """With the prices of one league, or of the current softcore one."""
     module, _, name = (os.environ.get("BUILDFINDER_BACKEND") or "buildfinder.engine:backend").partition(":")
-    return getattr(importlib.import_module(module), name)(count or workers())
+    return getattr(importlib.import_module(module), name)(count or workers(), **({"league": league} if league else {}))

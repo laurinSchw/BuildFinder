@@ -1,7 +1,8 @@
 """What unique items, rare supports and runes cost, from poe.ninja's public API.
 
 Prices are in divine orbs. They are fetched at most once a day; without internet
-the last ones stay in use, with their date.
+the last ones stay in use, with their date. Every league has its own: the current
+softcore one in the file that is asked for, each other one in a file beside it.
 """
 from __future__ import annotations
 
@@ -25,6 +26,12 @@ FORMAT = 2                                  # of the file that keeps them
 MAX_AGE = 24 * 3600
 AGENT = "item-price-reader/1.0"
 LEGACY = "legacy of "
+LEAGUES = "leagues.json"                    # beside the prices
+NO_ANSWER = (OSError, ValueError, LookupError, TypeError, AttributeError)       # no internet (URLError is an OSError), or nonsense
+
+
+class UnknownLeague(ValueError):
+    """poe.ninja has no league of that name."""
 
 
 def plain(name: str) -> str:
@@ -89,47 +96,96 @@ def _get(path: str, **query) -> dict:
         return json.load(reply)
 
 
-def fetch(get=_get) -> dict:
-    """All prices of the current softcore league."""
-    league = get("economy/leagues")[0]["id"]        # the first one is the current challenge league
+def _in_divines(page: dict) -> float | None:
+    """What one of the currency that a page counts in is worth. Where hardly anybody trades that can be
+    exalted orbs, and if the page does not say what those are worth, its numbers mean nothing."""
+    core = page.get("core") or {}
+    return 1.0 if core.get("primary", "divine") == "divine" else core.get("rates", {}).get("divine")
+
+
+def fetch(get=_get, league: str = "") -> dict:
+    """All prices of one league, or of the current softcore league."""
+    league = league or _names(get)[0]
     uniques: dict[str, dict[str, list]] = {}
     for kind in ITEMS:
-        for line in get("economy/stash/current/item/overview", league=league, type=kind)["lines"]:
+        page = get("economy/stash/current/item/overview", league=league, type=kind)
+        worth = _in_divines(page)
+        for line in page["lines"] if worth else ():
             by_base = uniques.setdefault(plain(line["name"]), {})
-            offer = [float(line["primaryValue"]), int(line["listingCount"])]
+            offer = [float(line["primaryValue"]) * worth, int(line["listingCount"])]
             base = plain(line["baseType"])
             by_base[base] = min(offer, by_base.get(base, offer))
+    if len(uniques) < 100:
+        raise ValueError(f"poe.ninja sent hardly any prices for {league}")
     found = {}
     for target, kinds in (("supports", SUPPORTS), ("runes", RUNES), ("emotions", EMOTIONS)):
         found[target] = {}
         for kind in kinds:
             page = get("economy/exchange/current/overview", league=league, type=kind)
-            names = {item["id"]: item["name"] for item in page["items"]}
-            for line in page["lines"]:
-                found[target][plain(names[line["id"]])] = float(line["primaryValue"])
-    if len(uniques) < 100:
-        raise ValueError("poe.ninja sent hardly any prices")
+            names, worth = {item["id"]: item["name"] for item in page["items"]}, _in_divines(page)
+            for line in page["lines"] if worth else ():
+                found[target][plain(names[line["id"]])] = float(line["primaryValue"]) * worth
     # A recipe says "Despair" for Liquid Despair. The ancient ones are something else.
     found["emotions"] = {name.split("liquid ")[-1]: price for name, price in found["emotions"].items()
                          if "liquid " in name and not name.startswith("ancient ")}
     return {"league": league, "date": time.strftime("%Y-%m-%d"), "uniques": uniques, **found, "format": FORMAT}
 
 
-def load(file: Path, get=_get) -> Prices:
-    """Prices of today, or the newest ones there are."""
-    old = None
+def _names(get) -> list[str]:
+    """All leagues, the current softcore challenge league first."""
+    return [str(league["id"]) for league in get("economy/leagues")]
+
+
+def _kept(file: Path) -> tuple[dict | None, bool]:
+    """What a file says, if it is one of ours, and whether it is from today."""
     try:
         old = json.loads(patient(lambda: file.read_text(encoding="utf-8")))
-        if old.get("format") != FORMAT:
-            old = None
-        elif time.time() - file.stat().st_mtime < MAX_AGE:
-            return Prices(**old)
-    except (OSError, ValueError):
+        if old.get("format") == FORMAT:
+            return old, time.time() - file.stat().st_mtime < MAX_AGE
+    except (OSError, ValueError, AttributeError):
         pass
+    return None, False
+
+
+def _ask_for_leagues(file: Path, get) -> list[str]:
+    names = _names(get)
+    if names:
+        swap_in(file, json.dumps({"leagues": names, "format": FORMAT}))
+    return names
+
+
+def leagues(file: Path, get=_get) -> list[str]:
+    """The leagues one can choose from, the current softcore one first. ``file`` is where the prices are."""
+    file = file.with_name(LEAGUES)
+    old, fresh = _kept(file)
+    if not fresh:
+        try:
+            return _ask_for_leagues(file, get)
+        except NO_ANSWER as error:
+            print(f"no new list of leagues: {error}")
+    return old["leagues"] if old else []
+
+
+def load(file: Path, get=_get, league: str = "") -> Prices:
+    """Prices of today, or the newest ones there are. Without a league those of the current softcore one."""
+    own = file.with_name(f"prices {urllib.parse.quote(league, safe=' ')}.json") if league else file
+    there = []
+    for place in dict.fromkeys((own, file)):            # somebody may choose the current league by its name
+        old, fresh = _kept(place)
+        if old and league in ("", old.get("league")):
+            if fresh:
+                return Prices(**old)
+            there.append(old)
+    newest = Prices(**max(there, key=lambda old: old.get("date", ""))) if there else Prices()
     try:
-        new = fetch(get)
-    except (OSError, ValueError, LookupError, TypeError) as error:     # URLError is an OSError
+        names = _ask_for_leagues(file.with_name(LEAGUES), get)
+        new = fetch(get, league or names[0]) if not league or league in names else None
+    except NO_ANSWER as error:
         print(f"no new prices: {error}")
-        return Prices(**old) if old else Prices()
-    swap_in(file, json.dumps(new))
+        return newest
+    if new is None:
+        if there:                                       # a league that is over
+            return newest
+        raise UnknownLeague(f"poe.ninja knows no league called {league}. There are: {', '.join(names)}.")
+    swap_in(file if new["league"] == names[0] else own, json.dumps(new))
     return Prices(**new)
