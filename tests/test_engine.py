@@ -18,7 +18,7 @@ from buildfinder import pobcode
 from buildfinder.backend import BackendMissing
 from buildfinder.check import _hold, check
 from buildfinder.engine import CAMPAIGN, EngineError, Worker, backend, pob_folder
-from buildfinder.engine.game import game_data
+from buildfinder.engine.game import game_data, rewards_at
 from buildfinder.engine.text import build_table
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Affix, Build, Goal, Group, Item
@@ -361,7 +361,7 @@ class Repeatable(Engine):
             gems = {g.get("nameSpec") for g in root.iterfind(".//Skill/Gem")}
             self.assertLessEqual({"Comet", *build.main.supports}, gems, "saved without its gems")
             nodes = {int(n) for n in root.find(".//Tree/Spec").get("nodes").split(",")}
-            self.assertLessEqual(build.nodes | set(CAMPAIGN), nodes)
+            self.assertLessEqual(build.nodes | set(rewards_at(build.level)), nodes)
 
     def test_a_foreign_build_leaves_no_items_behind(self):
         before = self.raw(self.infernalist())

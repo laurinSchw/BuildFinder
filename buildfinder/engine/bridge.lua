@@ -262,12 +262,18 @@ end
 
 local function itemData()
 	local bases, mods, runes, uniques = list(), {}, list(), list()
+	local forged = {}		-- base that somebody makes with Verisium -> what it is made from, the first name if there are several
+	for from, crafts in pairs(d.runeforgingCrafts) do
+		for _, craft in ipairs(crafts) do
+			if not forged[craft.baseTypeId] or from < forged[craft.baseTypeId] then forged[craft.baseTypeId] = from end
+		end
+	end
 	for id, base in pairs(d.itemBases) do
 		local tags = list()
 		for tag, on in pairs(base.tags or {}) do if on then t_insert(tags, tag) end end
 		table.sort(tags)
 		t_insert(bases, { id = id, name = base.name, type = base.type, subType = base.subType or "", tags = tags,
-			level = base.req and base.req.level or 0, implicit = base.implicit or "", hidden = base.hidden and true or false,
+			level = base.req and base.req.level or 0, implicit = base.implicit or "", hidden = base.hidden and true or false, forgedFrom = forged[id] or "",
 			weapon = base.weapon and { aps = base.weapon.AttackRateBase, crit = base.weapon.CritChanceBase,
 				min = base.weapon.PhysicalMin, max = base.weapon.PhysicalMax } or nil })
 	end
@@ -583,6 +589,11 @@ local function setGoal(goal, level, melee)
 	placeholder.multiplierCurrentEnergyShield = 50
 	input.multiplierCurrentEnergyShield = 50
 	input.enemyDistance = melee and 20 or 40
+	-- Each act takes 10 % of the resistances. After the last one it is the 60 % that PoB takes by itself.
+	if level < 65 then
+		input.resistancePenalty = 0
+		for _, act in ipairs({ 16, 33, 46, 54, 61 }) do if level >= act then input.resistancePenalty = input.resistancePenalty - 10 end end
+	end
 	input.inDemonForm, input.companionInPresence, input.conditionChampionIntimidate = false, false, false
 	input.ConcPathBypassCD, input.FlickerStrikeBypassCD, input.VigilantStrikeBypassCD = false, false, false
 	input.touchedDebuffsCount, input.purpleFlameStacks, input.SecondsSinceInevitableCrit = 0, 0, 0

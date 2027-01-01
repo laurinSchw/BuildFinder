@@ -57,7 +57,8 @@ def costs(data: GameData, build: Build, start: Build | None = None) -> list[tupl
             parts += [(item.base, data.rune_prices.get(item.base))] if not item.own else []
             continue
         if item.unique and not old:
-            parts.append((item.unique, data.uniques[item.unique].price))
+            base = data.bases[item.base]
+            parts.append((item.unique + (f" ({base.called or base.name})" if base.forged_from else ""), data.price_of(item)))
         new = Counter(item.runes) - Counter(old.runes if old else ())
         parts += [(rune, data.rune_prices.get(rune)) for rune in new.elements()]
         if item.anoint and not (old and old.anoint == item.anoint):

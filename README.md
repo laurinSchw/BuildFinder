@@ -102,6 +102,7 @@ Everybody plays differently, so nothing about taste is fixed. Your browser remem
 | Prices of this league | The list has all leagues that poe.ninja has prices for | The current softcore league |
 | Use unique items | Off: only rare items | On |
 | Only uniques that are easy to buy | Off: also those that hardly anybody sells | On |
+| Also Runeforged items and rings and belts from the Genesis tree | On: also Runeforged and Runemastered bases, and affixes that only the Genesis tree gives. The guide marks each of these items as hard to get, see [below](#budget-and-gear-limits) | Off |
 | How thorough | Quick, Normal or Deep. Deeper takes longer and usually finds more | Normal |
 | What the build is for | Bosses, or [maps](#builds-for-maps): then how fast it clears packs of monsters counts | Bosses |
 | Enemy | Pinnacle boss, Uber boss or normal monsters. For maps always normal monsters | Pinnacle boss |
@@ -164,6 +165,7 @@ These limits apply on top, the first only as long as **Only uniques that are eas
 
 - **Too rare:** a unique needs at least 50 listings on poe.ninja. If it has random properties, at least 10 of those have to have exactly the wanted ones, by estimate. So a Megalomaniac with one particular passive is fine, with two particular ones it is not.
 - **Rare items:** at most five useful affixes with average rolls, never the best tier. The second and third best tiers count as good, all others are fourth best or lower. If an affix has fewer than six tiers, only the second best counts as good.
+- **Hard to get:** Runeforged and Runemastered bases and the affixes of the Genesis tree are left out, unless you allow them (`--exotic`). Then a unique with such a base needs a price of its own on poe.ninja, and a ring or belt gets either caster or minion affixes of the Genesis tree, not both. The cheap version of a build never has any of this.
 - **No price:** with a budget, anything without a price on poe.ninja is left out.
 
 Prices are those of the current softcore league, or of the league you choose. The guide lists them with their date and names a cheaper alternative for every unique above 1 divine.

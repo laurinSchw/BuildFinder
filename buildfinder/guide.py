@@ -165,6 +165,18 @@ def describe_item(data: GameData, item) -> str:
     return f"{head}. {'; '.join(lines)}" if lines else head
 
 
+def hard_to_get(data: GameData, item: Item) -> str:
+    """What somebody has to do for an item that is not simply for sale. "" for all others."""
+    if item.own:
+        return ""
+    base, born = data.bases[item.base], data.born.get(item.base, {})
+    branch = next((born[a.mod] for a in item.affixes if a.mod in born), "")
+    if branch:
+        return f"hard to get: grow it on the Genesis tree, with the passive for more {branch} modifiers"
+    how = (base.called or base.name).partition(" ")[0]
+    return f"hard to get: {how}, made from a {base.forged_from} with Verisium" if base.forged_from else ""
+
+
 def item_text(data: GameData, item) -> tuple[str, list[str]]:
     """What it is called, and its properties. Those of the player's own items the player knows."""
     lines = []
@@ -172,9 +184,10 @@ def item_text(data: GameData, item) -> tuple[str, list[str]]:
         name = own_name(item)
         head = f"**{name}** (your own{'' if item.base in name else ' ' + item.base})"
     elif item.rarity == "UNIQUE":
-        head = f"**{item.unique}** (unique {item.base})"
-        unique = data.uniques[item.unique]
-        lines += uniques.lines(unique, item.choices)
+        unique, base = data.uniques[item.unique], data.bases[item.base]
+        other = unique.on(item.base)
+        head = f"**{item.unique}** (unique {base.called or base.name})"
+        lines += uniques.lines(unique, item.choices, other.number if other else 0)
         if unique.slots > 1:
             lines.append("one more property is random and not chosen here")
     else:
@@ -187,6 +200,8 @@ def item_text(data: GameData, item) -> tuple[str, list[str]]:
     lines += [f"Rune: {r}" for r in item.runes]
     if item.anoint:
         lines.append(f"Anoint: {item.anoint}")
+    if rare := hard_to_get(data, item):
+        lines.append(rare)
     return head, lines
 
 

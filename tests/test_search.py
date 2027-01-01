@@ -72,6 +72,11 @@ class Steps(unittest.TestCase):
             self.assertLessEqual(self.data.tree.cost(owned), self.data.points(level)[0])
             self.assertGreater(self.data.tree.cost(owned), self.data.points(level)[0] * 0.8)
 
+    def test_points_from_the_quests_so_far(self):
+        """Two quests in every act give two points each. Path of Building's own table has the same sums at the end of each act."""
+        for level, quests in ((1, 0), (9, 0), (10, 2), (16, 4), (33, 8), (40, 10), (46, 12), (54, 16), (61, 20), (64, 22), (65, 24), (90, 24), (100, 24)):
+            self.assertEqual(self.data.points(level)[0], level - 1 + quests, level)
+
     def test_lazy_growth_is_as_good_as_measuring_everything(self):
         lazy = tree.grow(self.search, self.state())
         state, engine = self.state(), world.ToyEngine(self.data)
@@ -231,6 +236,11 @@ class Steps(unittest.TestCase):
         yours = self.bare.with_item("Weapon 1", Item("Ash Wand", runes=("Gold",), raw="Rarity: RARE\nOld Song\nAsh Wand\nSockets: S"))
         self.assertFalse([p for p in check(self.data, yours, Goal(), yours) if "level" in p], "the player has it already")
 
+    def test_no_rune_that_puts_the_wanted_resistance_out_of_reach(self):
+        self.data.runes["Weapon"], self.data.capping = (("Prism",), ("Iron",)), {"Prism": 10}
+        for level, wanted, offered in ((40, 75, ["Iron"]), (40, 65, ["Iron", "Prism"]), (89, 75, ["Iron"]), (90, 75, ["Iron", "Prism"])):
+            self.assertEqual(self.data.runes_for("Ash Wand", Goal(min_resist=wanted), level), offered, (level, wanted))
+
     def test_boots_of_a_low_level_player_get_an_affix_that_can_be_worn(self):
         self.data.rules = replace(self.data.rules, must_have=(("Boots", "Life"),))
         low = Build("Mage", "Seer", 40, self.bare.groups, items=self.bare.items)
@@ -291,10 +301,11 @@ class WholeSearch(unittest.TestCase):
     def test_the_same_builds_as_before_there_was_an_optimizer(self):
         """What was added to improve a player's build must not change an ordinary search. These are
         the builds of commit c1fb76a. Who changes the search on purpose puts in new ones: both
-        are new since another kind of weapon gets a fair look, and since passives of the ascendancy are
-        chosen in pairs."""
-        for budget, seed, score, digest in (("any", 2, 15_574_106, "402a1d00d53286cc"),
-                                            ("medium", 1, 12_767_658, "5a1073066e199cbf")):
+        are new since another kind of weapon gets a fair look, since passives of the ascendancy are
+        chosen in pairs, and since a character of level 60 has the 20 points from the quests up to there
+        instead of 22, a share of all 24."""
+        for budget, seed, score, digest in (("any", 2, 16_274_246, "a2112f75fca68402"),
+                                            ("medium", 1, 12_739_686, "d214fe2dd868ad32")):
             with self.subTest(budget=budget):
                 _, _, result = self.find(seed, effort=Effort(300, 300, 1500, 1), goal=Goal(budget=budget))
                 build = result.best.build
@@ -309,6 +320,27 @@ class WholeSearch(unittest.TestCase):
         scores = sorted(self.find(seed, effort=Effort(400, 600, 20_000, 2))[2].best.score for seed in range(6))
         self.assertGreater(scores[1], 0.8 * scores[-1], scores)
         self.assertGreater(scores[0], 0.4 * scores[-1], scores)
+
+    def test_a_new_character_of_any_level_can_wear_what_is_found(self):
+        """Runes need a level, and so does the affix that no boots go without. Both are in reach at level 60."""
+        for level, rune, speed in ((29, "Clay", "Life1"), (40, "Iron", "Life2"), (60, "Gold", "Life3")):
+            with self.subTest(level=level):
+                data = world.make_data()
+                data.rules = replace(data.rules, must_have=(("Boots", "Life"),))
+                kinds = {slot: (("Gold", "Iron", "Clay"),) for slot in data.runes}
+                data.runes, data.rune_levels = kinds, {"Gold": 50, "Iron": 30, "Clay": 0}
+                data.rune_prices = dict.fromkeys(data.rune_levels, 0.0)
+                engine = world.ToyEngine(data)
+                measure = engine.measure
+                # the better rune gives more, so the search wants it at every level
+                worth = {"Gold": 3, "Iron": 2, "Clay": 1}
+                engine.measure = lambda build, goal: (lambda f: replace(f, sources=tuple(
+                    replace(s, dps=s.dps * (1 + sum(worth[r] for r in build.runes()) / 10)) for s in f.sources)))(measure(build, goal))
+                goal = Goal(budget="medium")
+                best = Finder(data, Evaluator([engine], goal), "Bolt", level, effort=Effort(100, 100, 800, 1)).run().best.build
+                self.assertEqual(check(data, best, goal), [])
+                self.assertEqual(set(best.runes()), {rune})
+                self.assertEqual([a.mod for a in best.item("Boots").affixes if a.mod.startswith("Life")], [speed])
 
     def test_finds_what_only_works_together(self):
         """Song, keystone and mana gear: each part alone is weak or harmful."""

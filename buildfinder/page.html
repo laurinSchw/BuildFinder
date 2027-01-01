@@ -90,6 +90,7 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
       <label>Prices of this league<select id="league"><option value="">The current softcore league</option></select></label>
       <label class="tick"><input type="checkbox" id="uniques" checked> Use unique items</label>
       <label class="tick"><input type="checkbox" id="listed" checked> Only uniques that are easy to buy</label>
+      <label class="tick"><input type="checkbox" id="exotic"> Also Runeforged items and rings and belts from the Genesis tree</label>
       <label>How thorough<select id="effort"><option value="quick">Quick</option><option value="normal" selected>Normal</option><option value="deep">Deep</option></select></label>
       <label>What the build is for<select id="purpose"><option value="boss" selected>Bosses</option><option value="maps">Maps, clearing packs of monsters</option></select></label>
       <label id="enemyBox">Enemy<select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
@@ -187,7 +188,7 @@ function choose() {
 }
 $("way").onchange = choose; choose();
 /* -- options: kept in this browser, a search only gets what it needs -- */
-const settings = ["level", "budget", "price", "uniques", "listed", "effort", "purpose", "enemy", "focus", "min_ehp", "min_resist", "min_chaos", "good", "dodging", "banned", "total", "league"];
+const settings = ["level", "budget", "price", "uniques", "listed", "exotic", "effort", "purpose", "enemy", "focus", "min_ehp", "min_resist", "min_chaos", "good", "dodging", "banned", "total", "league"];
 const held = e => e.type === "checkbox" ? e.checked : e.value, usual = Object.fromEntries(settings.map(id => [id, held($(id))]));
 function fill(values) {
   for (const id of settings) if (id in values) $(id)[$(id).type === "checkbox" ? "checked" : "value"] = values[id];
@@ -200,7 +201,7 @@ const whole = id => $(id).value === "" ? null : Math.round(Number($(id).value));
 function options() {
   const own = $("budget").value === "own";
   return { effort: $("effort").value, purpose: $("purpose").value, enemy: $("enemy").value, budget: own ? "medium" : $("budget").value, price: own ? Number($("price").value) : null,
-    good: whole("good"), uniques: $("uniques").checked, listed: $("listed").checked, focus: $("focus").value,
+    good: whole("good"), uniques: $("uniques").checked, listed: $("listed").checked, exotic: $("exotic").checked, focus: $("focus").value,
     min_ehp: whole("min_ehp"), min_resist: whole("min_resist"), min_chaos: whole("min_chaos"),
     total: $("total").value === "" ? null : Number($("total").value), league: $("league").value };
 }

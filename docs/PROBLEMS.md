@@ -4,7 +4,7 @@
 
 - **No build was tried in the game.** All numbers come from Path of Building 2 (version 0.28.0), our corrections and our own rules.
 - **"Best" means the best that was found.** The search does not try everything. In the made-up test game one of 32 seeds got stuck at about half of the best score. In the real game the same Flameblast search ended a third lower with another seed. For a skill that matters it pays to search more than once (`--seed 1`, `--seed 2`).
-- **The new numbers cannot be compared with the old guides.** Those used rings from the Genesis tree and Runeforged weapons, which are not allowed here.
+- **The new numbers cannot be compared with the old guides.** Those used rings from the Genesis tree and Runeforged weapons, which are not allowed here without the option for them.
 - **Surprising winners have to be checked by hand.** The search also finds the mistakes of Path of Building. That is why the table below keeps growing.
 - **The comparison with real players is small.** Eight skills, one search each ([VALIDATION.md](VALIDATION.md)).
 - **Very high values are not proven.** Flameblast (7.9M DPS) comes mostly from one ignite and Viper Strike (2.8M) from poison. No mistake was found in the calculation, but nobody has tried them.
@@ -20,7 +20,9 @@
 | Affixes on an item | 5, of these 1 to 3 good ones depending on the budget, never the best tier if there are 3 or more, boots always with movement speed | Estimated. Path of Building knows no chances for affixes |
 | Price of a rare item | 0.05, 0.3, 3, 30, 150 or 500 divine for 0 to 5 affixes of a good tier, three times as much if one of them is sought after (skill levels, Spirit, attack and cast speed, critical damage, more arrows). Jewels 0.05, 0.3 or 1 for 1 to 3 affixes, Time-Lost jewels 3 more | Estimated, nobody can look it up. Chosen so that an item that a budget allows never costs more than this budget. It decides what a limit for the whole build leaves, and it does not know the base, the other affixes or how old the league is |
 | Limit for the whole build | A build above it has half the score at once, and less the dearer it is | Every winner so far was below it. The rule check adds everything up once more on its own |
-| Runeforged bases and properties from the Genesis tree | Not allowed | Whoever has such items can reach more. Will become an option |
+| Runeforged bases and properties from the Genesis tree | Not allowed, an option allows them (`--exotic`) | Whoever has such items can reach more |
+| The same with the option | Every ring or belt, whatever its base, can get caster or minion affixes of the Genesis tree, never both. The 35 affixes that single passives of that tree can give with a chance of 5 % stay out, and so do rare weapons with a Runeforged base | Path of Building puts both branches on all rings and belts. No source says whether they go together or how many of the 35 fit on one item. All but two of the Runeforged weapons belong to a unique |
+| Prices of Runeforged and Runemastered uniques | Those of poe.ninja for that base. Nobody has to sell 50 of them, only of the ordinary unique | If there is no price, a budget leaves them out. Forging one yourself can be cheaper |
 | Uniques with random properties | At least 10 matching offers, all properties equally likely | poe.ninja counts 10,000 offers at most, so for very common ones the limit is a bit strict |
 | Skills that need a Frenzy Charge (Eviscerate, Wind Serpent's Fury) | One charge every 4 seconds from parrying (Frenzied Riposte), three hits per charge for Eviscerate. Bleeding runs out between two uses | Estimated. If the weapon cannot parry, one that can goes into the second weapon set, the guide says so |
 | The strongest ignite and the strongest bleeding go on while the player curses or collects infusions | They lose no time, there are only fewer hits to choose from | Estimated. Before, the lost time counted for all damage, which was too little for Comet with ignite |
@@ -41,7 +43,11 @@
 | Skills from items and passives | Count if they are always on. Sigil of Power, Demon Form and those that passives trigger have rules of their own | All others, which somebody would have to cast, do not count |
 | Flasks and charms in an imported build | Stay in the build, their effect does not count | Path of Building shows more if they are switched on there |
 | Modifiers typed in by hand and buffs of other players in an imported build | Do not count | The guide says so |
-| Rewards of the campaign | Every character has them, even if they are missing in an imported build | For new builds the search picks where there is a choice |
+| Rewards of the campaign | Every character has those of the areas up to its level, even if they are missing in an imported build. From level 58 on that is all of them | For new builds the search picks where there is a choice. Who walks ahead of the own level has more |
+| Resistances below level 65 | Each finished act takes 10 %, by the level where the next act starts (16, 33, 46, 54, 61), 60 % from level 65 on | The same levels as in Path of Building |
+| Items below level 65 | The best tier that the level allows is not counted as a good affix if three better ones exist | Five such affixes on an item are rather lucky for a low level |
+| Level of soul cores and idols | None, that is what Path of Building says | A character of level 20 can get some of them, although they drop much later |
+| Passive points from the campaign | Two for each of twelve quests, from the level of the area where the quest is | The quests are from a guide on maxroll, the levels from Path of Building. Its own table counts the same four points per act |
 | Runic Ward as a cost of the main skill (Scouring Flame, Runic Extraction) | Only as many uses as grow back. Powered by Verisium gets what is left. This ward protects nobody | The full ward at the start of the fight does not count, which is a bit strict |
 | Number of minions | As many as the Spirit pays for, packs by the gem, summoned ones by duration and cast time | The number typed into the build only counts for minions that cost Spirit one by one |
 | Commands to minions | One per second for all together, each reaches one minion | Estimated |
@@ -147,7 +153,7 @@ What does not count although it would help in maps: explosions of heralds and of
 | Four spectres without an attack time attack 30 times per second (Firebreather, Riptide, Krell Throatgnasher, Blackbark Demolisher) | One attack every 1.5 seconds at most, estimated |
 | Explosions of dying minions count without a pause (Minion Instability, Explosive Demise) | Rule `needs` |
 | Items and gems count fully even if the character lacks the attributes for them | Costs score, and the guide says so. If an improvement causes it, the page shows it as an error |
-| An item needs at least the level of its runes, nobody checks that | When a build is improved only runes the character can use, in the search and in the rule check |
+| An item needs at least the level of its runes, nobody checks that | Only runes the character can use, in the search and in the rule check |
 | Kurgal's Leash counts as if somebody gave commands without a pause | Stays out of the search |
 | With the passive Grasping Wounds (Blood Mage) a character lives on after a deadly hit, the EHP was up to ten times too high. The Blood Mage won nearly every search | The hit is deadly again, with a test |
 | Traps fly as fast as the hand can throw, their cooldown does not count (3 to 10 times too much damage) | One throw per cooldown at most, and each costs mana |
@@ -183,6 +189,7 @@ What does not count although it would help in maps: explosions of heralds and of
 | Skills that gather stages counted with one stage (Flameblast with 1 of 10) | All stages, plus the time after letting go, with a test |
 | The import code lacked Rage, Withered, charges and infusions, so Path of Building showed much less than we did | They are settings in the code, with a test |
 | A gem that lacked attributes was thrown out at once. One build ended with a single gem and 213 idle Spirit | Attributes are moved before the gem is judged, with a test |
+| Every build below level 65 took the Rune of the Prism (more resistances, but a lower maximum) and then never reached 75 % | Not offered below level 90 if the aim is above what it allows, with a test |
 | A staff had +4 to fire and +4 to cold spells. Spell affixes of two elements exclude each other in the game | Rule in the search and in the rule check, with a test |
 | The search ended in the middle of a change, single places were not at their best. An orderly round brought 33 to 96 % more score for four finished builds | Every search ends with this round now |
 | Armour that hits break never counted for attacks, because their damage is in another place | With a test |

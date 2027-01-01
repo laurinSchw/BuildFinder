@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from . import pobcode
 from .backend import Backend
 from .engine import EngineError
-from .engine.game import ARMOUR, CAMPAIGN, JEWELLERY, OFFHANDS, TWO_HANDED, WEAPONS
+from .engine.game import ARMOUR, CAMPAIGN, JEWELLERY, OFFHANDS, TWO_HANDED, WEAPONS, rewards_at
 from .gamedata import Base, GameData, Skill, Support, Unique
 from .model import Build, Goal, Group, Item
 from .realism import judge
@@ -229,7 +229,7 @@ def _passives(data: GameData, found: dict, notes: list[str]):
         notes.append(f"Left out: {_count(other_set, 'passive')} for the other weapon set.")
     if found["unknownPassives"]:
         notes.append(f"Left out: {_count(found['unknownPassives'], 'passive')} that this version of the game does not have.")
-    missing = set(CAMPAIGN) - rewards
+    missing = set(rewards_at(int(found["level"]))) - rewards
     if missing:
         notes.append(f"The file lacks {_count(len(missing), 'reward')} of the campaign. "
                      "Every character gets them, so they count here.")

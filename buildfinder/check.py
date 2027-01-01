@@ -96,7 +96,8 @@ def _tree(data: GameData, build: Build, own: Build | None):
         return
     have, had = ({n for n in some if n in nodes} for some in (build.nodes, before))
     asc_points = sum(2 for at in (22, 38, 60, 75) if build.level >= at)
-    points = build.level - 1 + (24 if build.level >= 65 else round(24 * build.level / 65))
+    quests = (10, 12, 21, 28, 34, 44, 47, 51, 56, 59, 63, 65)          # each gives two points
+    points = build.level - 1 + sum(2 for at in quests if build.level >= at)
     says = "\n".join(line for n in have for line in nodes[n].stats)
     points += sum(int(n) for n in re.findall(r"Grants (\d+) Passive Skill Point", says))
     elsewhere = [data.starts.get(name) for name in re.findall(r"Passive Skills from the (\w+)'s starting point", says)]
@@ -299,6 +300,8 @@ def _items(data: GameData, build: Build, goal, own: Build | None):
                 yield f"{where}: {item.base} does not go there"
             if base.level_req > build.level:
                 yield f"{where}: {item.base} needs level {base.level_req}"
+            if base.forged_from and not item.raw and not (goal and goal.exotic):
+                yield f"{where}: {item.base} is too hard to get"
         if where in BODY_RUNES and not item.raw:
             kinds_there = [r for kind in data.body_runes.get(where, ()) for r in kind]
             if item.base not in kinds_there or item.runes or item.affixes:
@@ -318,7 +321,7 @@ def _items(data: GameData, build: Build, goal, own: Build | None):
         for rune in (Counter(item.runes) - Counter(old.runes if old else ())).elements():
             if not any(rune in kind for kind in data.rune_kinds(item.base)):
                 yield f"{where}: {rune} does not fit"
-            if own and data.rune_levels.get(rune, 0) > build.level:
+            if data.rune_levels.get(rune, 0) > build.level:
                 yield f"{where}: {rune} needs level {data.rune_levels[rune]}"
             if _too_expensive(data.rune_prices.get(rune), goal):
                 yield f"{where}: {rune} is too expensive"
@@ -338,7 +341,7 @@ def _made(data: GameData, where, item: Item, base, level, goal):
             yield from _affixes(data, where, item, base, level, goal)
         return
     unique = data.uniques.get(item.unique)
-    if unique is None or unique.base != item.base:
+    if unique is None or item.base not in (unique.base, *(f.base for f in unique.forged)):
         yield f"{where}: there is no {item.unique} on {item.base}"
         return
     if unique.level_req > level:
@@ -358,7 +361,8 @@ def _made(data: GameData, where, item: Item, base, level, goal):
         yield f"{where}: {unique.name} is a unique"
     if _allowed(goal) and goal.listed and _hard_to_find(unique, item):
         yield f"{where}: hardly anyone sells {unique.name} like this"
-    if _too_expensive(unique.price, goal):
+    prices = {f.base: f.price for f in unique.forged} | {unique.base: unique.price}
+    if _too_expensive(prices[item.base], goal):
         yield f"{where}: {unique.name} is too expensive"
 
 
@@ -441,8 +445,11 @@ def _weapons(data: GameData, build: Build):
 def _affixes(data: GameData, where, item, base, level, goal):
     rules, good = data.rules, 0
     known = [data.mods[a.mod] for a in item.affixes if a.mod in data.mods]
-    if len(known) < len(item.affixes) or any(m.id not in data.base_mods.get(item.base, ()) for m in known):
+    grown = data.born.get(item.base, {}) if goal and goal.exotic else {}
+    if len(known) < len(item.affixes) or any(m.id not in data.base_mods.get(item.base, ()) and m.id not in grown for m in known):
         yield f"{where}: an affix that cannot roll on {item.base}"
+    if len({grown[m.id] for m in known if m.id in grown}) > 1:
+        yield f"{where}: affixes from two branches of the Genesis tree"
     if len({m.group for m in known}) < len(known):
         yield f"{where}: the same affix twice"
     for first in known:
@@ -455,7 +462,7 @@ def _affixes(data: GameData, where, item, base, level, goal):
         yield f"{where}: too many affixes"
     for slot, group in rules.must_have:
         if base.slot == slot and group not in {m.group for m in known} \
-                and any(data.mods[i].group == group for i in data.base_mods.get(item.base, ())):
+                and any(data.mods[i].group == group and int(data.mods[i].level * 0.8) <= level for i in data.base_mods.get(item.base, ())):
             yield f"{where}: without {group}"
     for affix, mod in zip(item.affixes, known):
         if affix.roll != rules.roll:
@@ -464,7 +471,7 @@ def _affixes(data: GameData, where, item, base, level, goal):
             yield f"{where}: affix needs item level {mod.level}"
         if int(mod.level * 0.8) > level:
             yield f"{where}: affix needs level {int(mod.level * 0.8)}"
-        tiers = [data.mods[i].level for i in data.base_mods.get(item.base, ())
+        tiers = [data.mods[i].level for i in (*data.base_mods.get(item.base, ()), *grown)
                  if data.mods[i].family == mod.family]
         if len(tiers) >= rules.skip_best_tier_from and mod.level == max(tiers):
             yield f"{where}: best tier affix"
@@ -509,7 +516,9 @@ def _whole(data: GameData, build: Build, goal, own: Build | None):
         if item.anoint and not (old and old.anoint == item.anoint):
             prices.append(data.anoint_prices.get(item.anoint))
         if not item.raw:
-            prices.append(data.uniques[item.unique].price if item.unique in data.uniques else _worth(data, item))
+            unique = data.uniques.get(item.unique)
+            on_base = {f.base: f.price for f in unique.forged} if unique else {}
+            prices.append(on_base.get(item.base, unique.price) if unique else _worth(data, item))
     there = {name for g in own.groups for name in (*g.supports, g.trigger)} if own else set()
     prices += [data.supports[name].price for g in build.groups for name in (*g.supports, g.trigger)
                if name in data.supports and data.supports[name].lineage and name not in there]

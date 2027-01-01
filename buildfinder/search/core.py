@@ -97,11 +97,6 @@ class Search:
         usual = self.data.points_of(build)[ascendancy]
         return max(usual, self.home.points[ascendancy]) if self.home else usual
 
-    def item_level(self, build: Build) -> int:
-        """The level that runes and the affixes of a plain item may need. Ordinary
-        searches do not look at it there yet, see docs/ROADMAP.md."""
-        return build.level if self.home else 100
-
     def with_locks(self, locks: Locks) -> "Search":
         return Search(self.data, self.evaluate, self.rng, self.budget, self.log,
                       self.stopped, locks, self.memo, self.home)

@@ -191,14 +191,14 @@ class Finder:
                 for used in self._sourced(main) if plan.needs_source else [main]:
                     ideas.append(used)
                     if not skill.monsters and skill.granted_slot != "Weapon 1":
-                        ideas += [gear.place(search, used, "Weapon 1", self.data.plain(b.name))
-                                  for b in self.data.bases_for("Weapon 1", used)]
+                        ideas += [gear.place(search, used, "Weapon 1", self.data.plain(b.name, self.level))
+                                  for b in self.data.bases_for("Weapon 1", used, self.evaluate.goal)]
         state = search.best(state, ideas)
         if state.score > 0:
             return state
         # Some skills need a shield or a second weapon as well.
-        pairs = [gear.place(search, i, "Weapon 2", self.data.plain(b.name))
-                 for i in ideas for b in self.data.bases_for("Weapon 2", i)]
+        pairs = [gear.place(search, i, "Weapon 2", self.data.plain(b.name, self.level))
+                 for i in ideas for b in self.data.bases_for("Weapon 2", i, self.evaluate.goal)]
         return search.best(state, pairs)
 
     def _given(self, search: Search, build: Build) -> list[Build]:
@@ -206,7 +206,7 @@ class Finder:
         slot = self.data.skills[build.main.skill].granted_slot
         if not slot:
             return [build]
-        items = [self.data.plain(b.name) for b in self.data.bases_for(slot, build)]
+        items = [self.data.plain(b.name, self.level) for b in self.data.bases_for(slot, build, self.evaluate.goal)]
         return [gear.place(search, build, slot, i) for i in items + self.data.uniques_for(slot, build, self.evaluate.goal)
                 + self.data.free_uniques_for(slot, build, self.evaluate.goal)]
 
@@ -669,8 +669,8 @@ class Moves:
         ideas = [with_source(build, name, kept) for kept in ((), build.source.supports)]
         now = max(search.states(ideas), key=lambda s: s.score)
         if now.score <= 0:                      # it may need another weapon
-            plain = [gear.place(search, i, "Weapon 1", self.data.plain(b.name))
-                     for i in ideas[:1] for b in self.data.bases_for("Weapon 1", i)]
+            plain = [gear.place(search, i, "Weapon 1", self.data.plain(b.name, build.level))
+                     for i in ideas[:1] for b in self.data.bases_for("Weapon 1", i, search.evaluate.goal)]
             now = max([now, *search.states(plain)], key=lambda s: s.score)
         if now.score <= 0:
             return state

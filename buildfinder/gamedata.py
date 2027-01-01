@@ -52,8 +52,11 @@ SPENDS = {"Eviscerate": ("Frenzy", 3), "Wind Serpent's Fury": ("Frenzy", 1)}    
 NEED_CHARGES = ("Spell Totem", "Ancestral Warrior Totem")       # for these the other skill makes charges
 BANNERS = ("War Banner", "Defiance Banner", "Dread Banner")     # only one can stand at a time
 MAKE_CHARGES = ("Perfected Endurance", "Enduring Impact II", "Enduring Impact I")      # supports the other skill starts with
+CAP = 75                                    # the normal maximum of a resistance
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
+# Levels of the areas whose quests give two passive points each, two in every act and for the end of the campaign.
+QUESTS = (10, 12, 21, 28, 34, 44, 47, 51, 56, 59, 63, 65)
 
 
 @dataclass(frozen=True)
@@ -111,6 +114,7 @@ class Base:
     craftable: bool = True                  # False: exists only as a unique
     called: str = ""                        # name in the game, if several bases share it
     type_id: str = ""                       # tells bases with the same name apart
+    forged_from: str = ""                   # Runeforged and Runemastered: the base it was before. Only for Goal.exotic
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,15 @@ class Mod:
 
 
 @dataclass(frozen=True)
+class Forged:
+    """Another base that a unique can be given."""
+
+    base: str
+    number: int                             # of this base in the text of the unique
+    price: float | None = None              # of the unique with this base
+
+
+@dataclass(frozen=True)
 class Unique:
     name: str
     base: str
@@ -151,6 +164,11 @@ class Unique:
     repeats: bool = False                   # the same variant twice counts twice
     groups: tuple[tuple[str, ...], ...] = ()    # from each of these lists only one
     listings: int | None = None             # how many are for sale
+    forged: tuple[Forged, ...] = ()         # Runeforged and Runemastered bases, only for Goal.exotic
+
+    def on(self, base: str) -> Forged | None:
+        """The version on this base. None for the ordinary one, and if there is no such version."""
+        return next((f for f in self.forged if f.base == base), None)
 
     @property
     def chosen(self) -> int:
@@ -225,6 +243,8 @@ class GameData:
     rewards: dict[int, dict[str, str]] = field(default_factory=dict)   # campaign reward -> choice -> what it says
     answers: dict[str, str] = field(default_factory=dict)  # choice on a passive of an ascendancy -> its name
     monsters: dict[str, str] = field(default_factory=dict)  # id -> name in the game
+    # base -> mods that it only gets on the Genesis tree -> the branch they come from. Only for Goal.exotic
+    born: dict[str, dict[str, str]] = field(default_factory=dict)
     grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
     pairs: tuple[tuple[frozenset[int], str, str], ...] = ()     # passives, weapon and what they allow beside it
     near: dict[str, frozenset[int]] = field(default_factory=dict)      # keystone -> passives around it
@@ -237,6 +257,7 @@ class GameData:
     rune_limits: dict[str, tuple[str, int]] = field(default_factory=dict)
     rune_prices: dict[str, float] = field(default_factory=dict)
     rune_levels: dict[str, int] = field(default_factory=dict)      # an item with this rune needs that level
+    capping: dict[str, int] = field(default_factory=dict)          # rune -> what it takes from the maximum of a resistance
     body_runes: dict[str, tuple[tuple[str, ...], ...]] = field(default_factory=dict)   # slot in the body -> kinds of runes
     openers: dict[str, int] = field(default_factory=dict)          # slot that not everybody has -> passive that opens it
     wide: dict[int, frozenset[int]] = field(default_factory=dict)  # keystone -> passives in a very large radius
@@ -305,9 +326,13 @@ class GameData:
     def runes_for(self, base: str, goal, level: int = 100) -> list[str]:
         """The strongest rune of every kind that the budget and the level allow. If the whole build may
         only cost so much, weaker ones too as long as they are cheaper."""
+        # A rune that lowers the maximum looks good as long as resistances are low, and later nothing reaches the
+        # wanted value any more. From level 90 on a search has enough of them to see that by itself.
+        most = CAP - goal.min_resist if level < 90 else CAP
         found = set()
         for kind in self.rune_kinds(base):
-            there = [r for r in kind if self.affordable(self.rune_prices.get(r), goal) and self.rune_levels.get(r, 0) <= level]
+            there = [r for r in kind if self.affordable(self.rune_prices.get(r), goal) and self.rune_levels.get(r, 0) <= level
+                     and self.capping.get(r, 0) <= most]
             found.update(there[:1])
             if goal.total is not None:
                 found.update(r for i, r in enumerate(there) if all(self.rune_prices[r] < self.rune_prices[o] for o in there[:i]))
@@ -322,9 +347,9 @@ class GameData:
     # -- points ---------------------------------------------------------------
     @staticmethod
     def points(level: int) -> tuple[int, int]:
-        """Passive points (levels plus 24 from the campaign) and ascendancy points."""
+        """Passive points (levels plus up to 24 from the campaign) and ascendancy points."""
         ascendancy = 2 * sum(level >= at for at in (22, 38, 60, 75))
-        return level - 1 + (24 if level >= 65 else round(24 * level / 65)), ascendancy
+        return level - 1 + 2 * sum(level >= at for at in QUESTS), ascendancy
 
     def points_of(self, build: Build) -> tuple[int, int]:
         """What this character has to spend."""
@@ -437,7 +462,9 @@ class GameData:
             return "Jewel"
         return {"Weapon 1": "Weapon", "Weapon 2": "Offhand"}.get(slot, slot)
 
-    def bases_for(self, slot: str, build: Build, *, every: bool = False) -> list[Base]:
+    def bases_for(self, slot: str, build: Build, goal=None, *, every: bool = False) -> list[Base]:
+        """Without a goal nothing that is hard to get."""
+        exotic = goal is not None and goal.exotic
         kind = self.slot_type(slot)
         wanted, givers = self.weapons_for(build), self.givers(slot, build)
         main_hand = build.item("Weapon 1")
@@ -445,7 +472,7 @@ class GameData:
         for base in self.bases.values():
             # the other hand also takes a second weapon that works with the skill, or a sceptre
             second = kind == "Offhand" and base.slot == "Weapon" and (base.weapon in wanted or base.weapon in BY_THE_WAY)
-            if (base.slot != kind and not second) or base.level_req > build.level:
+            if (base.slot != kind and not second) or base.level_req > build.level or base.forged_from and not exotic:
                 continue
             if kind == "Weapon" and wanted and base.weapon not in wanted:
                 continue
@@ -503,13 +530,14 @@ class GameData:
             return False
         return not base.two_handed or (grip and base.weapon in GRIPPED)
 
-    def rollable(self, base: str, level: int) -> dict[str, Mod]:
-        """The strongest allowed tier of every affix on a base."""
-        key = (base, level)
+    def rollable(self, base: str, level: int, goal=None) -> dict[str, Mod]:
+        """The strongest allowed tier of every affix on a base. Without a goal nothing that is hard to get."""
+        born = self.born.get(base, {}) if goal is not None and goal.exotic else {}
+        key = (base, level, bool(born))
         if key not in self._rollable:
-            tiers: dict[tuple[str, str], list[Mod]] = {}
-            for mod_id in self.base_mods.get(base, ()):
-                tiers.setdefault(self.mods[mod_id].family, []).append(self.mods[mod_id])
+            tiers: dict[tuple, list[Mod]] = {}
+            for mod_id in (*self.base_mods.get(base, ()), *born):
+                tiers.setdefault((mod_id in born, *self.mods[mod_id].family), []).append(self.mods[mod_id])
             best = {}
             for family in tiers.values():
                 family.sort(key=lambda m: (-m.level, m.id))
@@ -524,7 +552,9 @@ class GameData:
 
     def tiers(self, base: str, mod: Mod) -> list[Mod]:
         """All tiers of an affix on a base, best first."""
-        return sorted((self.mods[i] for i in self.base_mods.get(base, ()) if self.mods[i].family == mod.family),
+        born = self.born.get(base, {})
+        there = born if mod.id in born else self.base_mods.get(base, ())
+        return sorted((self.mods[i] for i in there if self.mods[i].family == mod.family),
                       key=lambda m: (-m.level, m.id))
 
     def is_good(self, base: str, mod: Mod) -> bool:
@@ -560,12 +590,18 @@ class GameData:
             return self.rules.jewel_affixes, 2
         return self.rules.max_affixes, self.rules.per_side
 
-    def item_allowed(self, item: Item) -> bool:
-        """Affix rules, used while building and again by the independent check."""
+    def item_allowed(self, item: Item, goal=None) -> bool:
+        """Affix rules, used while building. Without a goal nothing that is hard to get."""
+        exotic = goal is not None and goal.exotic
         if item.rarity == "UNIQUE":
-            return item.unique in self.uniques and self.uniques[item.unique].base == item.base
-        mods = [self.mods.get(a.mod) for a in item.affixes]
-        if any(m is None or m.id not in self.base_mods.get(item.base, ()) for m in mods):
+            unique = self.uniques.get(item.unique)
+            return unique is not None and (unique.base == item.base or exotic and unique.on(item.base) is not None)
+        if self.bases[item.base].forged_from and not exotic:
+            return False
+        mods, born = [self.mods.get(a.mod) for a in item.affixes], self.born.get(item.base, {}) if exotic else {}
+        if any(m is None or m.id not in self.base_mods.get(item.base, ()) and m.id not in born for m in mods):
+            return False
+        if len({born[m.id] for m in mods if m.id in born}) > 1:     # nobody knows whether both branches go together
             return False
         total, side = self.affix_room(item.base)
         prefixes = sum(m.prefix for m in mods)
@@ -575,15 +611,22 @@ class GameData:
 
     def uniques_for(self, slot: str, build: Build, goal) -> list[Item]:
         """Uniques that may be worn there, once per fixed variant."""
-        return [Item(u.base, "UNIQUE", u.name, choices=choice)
-                for u in self._wearable(slot, build, goal) for choice in u.choices]
+        return [Item(base, "UNIQUE", u.name, choices=choice)
+                for u, base in self._wearable(slot, build, goal) for choice in u.choices]
 
     def free_uniques_for(self, slot: str, build: Build, goal) -> list[Item]:
         """Uniques whose properties still have to be picked."""
-        return [Item(u.base, "UNIQUE", u.name) for u in self._wearable(slot, build, goal) if u.slots]
+        return [Item(base, "UNIQUE", u.name) for u, base in self._wearable(slot, build, goal) if u.slots]
 
-    def _wearable(self, slot: str, build: Build, goal) -> list[Unique]:
-        bases, givers = {b.name for b in self.bases_for(slot, build, every=True)}, self.givers(slot, build)
+    def price_of(self, item: Item) -> float | None:
+        """Of a unique, on the base that it has."""
+        unique = self.uniques[item.unique]
+        other = unique.on(item.base)
+        return other.price if other else unique.price
+
+    def _wearable(self, slot: str, build: Build, goal) -> list[tuple[Unique, str]]:
+        """Uniques and the base they have."""
+        bases, givers = {b.name for b in self.bases_for(slot, build, goal, every=True)}, self.givers(slot, build)
         worn: dict[str, int] = {}
         for where, item in build.all_items():
             if item.unique and where != slot:
@@ -592,15 +635,15 @@ class GameData:
             return []
         result = []
         for unique in self.uniques.values():
-            if unique.base not in bases or unique.level_req > build.level or givers and unique.name not in givers:
+            if unique.level_req > build.level or givers and unique.name not in givers:
                 continue
             if unique.name in goal.banned or worn.get(unique.name, 0) >= unique.limit:
                 continue
             if for_sale(goal) and (unique.listings or 0) < LISTINGS:
                 continue
-            if not self.affordable(unique.price, goal):
-                continue
-            result.append(unique)
+            # A player can have the unique forged, so only the ordinary one has to be easy to buy.
+            result += [(unique, base) for base, price in ((unique.base, unique.price), *((f.base, f.price) for f in unique.forged))
+                       if base in bases and self.affordable(price, goal)]
         return result
 
     def plain(self, base: str, level: int = 100) -> Item:

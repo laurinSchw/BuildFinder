@@ -24,7 +24,8 @@ def item_text(data: GameData, item: Item) -> str:
     if item.own:
         return item.raw
     if item.rarity == "UNIQUE":
-        return resolved(data.uniques[item.unique], item.choices)
+        other = data.uniques[item.unique].on(item.base)
+        return resolved(data.uniques[item.unique], item.choices, other.number if other else 0)
     base = data.bases[item.base]
     if base.slot == "Rune":
         return base.name

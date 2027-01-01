@@ -29,7 +29,7 @@ STATES = ("waiting", "running", "done", "stopped", "failed", "interrupted")
 FOCUS = {"damage": 0.25, "balanced": 0.5, "survival": 1.0}        # how much effective HP counts beside damage
 PURPOSES = ("boss", "maps")
 # What a search asks for beside skill, level and class. The same for a new build and for improving one.
-SHARED = ("effort", "enemy", "budget", "seed", "price", "good", "uniques", "listed", "min_resist", "min_chaos", "min_ehp", "focus", "purpose", "total", "league")
+SHARED = ("effort", "enemy", "budget", "seed", "price", "good", "uniques", "listed", "exotic", "min_resist", "min_chaos", "min_ehp", "focus", "purpose", "total", "league")
 
 
 def usual_ehp(level: int) -> int:
@@ -52,6 +52,7 @@ class Request:
     good: int | None = None             # good affixes on a rare item, the same
     uniques: bool = True
     listed: bool = True                 # only uniques that enough people sell
+    exotic: bool = False                # Runeforged and Runemastered bases, affixes from the Genesis tree
     min_resist: int = 75                # fire, cold and lightning. 75 is the most a character has without special gear
     min_chaos: int = 0
     min_ehp: int | None = None          # None: what fits the level
@@ -85,8 +86,8 @@ class Request:
                 raise ValueError(f"{key} has to be one of {', '.join(options)}")
             return value
 
-        def switch(key):
-            value = raw.get(key, True)
+        def switch(key, default=True):
+            value = raw.get(key, default)
             if not isinstance(value, bool):
                 raise ValueError(f"{key} has to be true or false")
             return value
@@ -112,7 +113,7 @@ class Request:
             budget=one_of("budget", ("cheap", "medium", "high", "any", "none"), "medium"),
             banned=names("banned"), seed=number("seed", 0, 10 ** 6, 0),
             price=number("price", 0, 1_000_000, None, float), good=number("good", 0, 5, None),
-            uniques=switch("uniques"), listed=switch("listed"),
+            uniques=switch("uniques"), listed=switch("listed"), exotic=switch("exotic", False),
             min_resist=number("min_resist", 0, 75, 75), min_chaos=number("min_chaos", -60, 75, 0),
             min_ehp=number("min_ehp", 0, 200_000, None), focus=one_of("focus", tuple(FOCUS), "balanced"),
             dodging=number("dodging", 0, 90, 30), total=number("total", 0, 1_000_000, None, float), league=name("league"),
@@ -127,7 +128,7 @@ class Request:
 
     def goal(self) -> Goal:
         return Goal(enemy="None" if self.purpose == "maps" else self.enemy, purpose=self.purpose, budget=self.budget, banned=frozenset(self.banned), price=self.price, good=self.good,
-                    uniques=self.uniques, listed=self.listed, min_resist=self.min_resist, must_resist=self.min_resist,
+                    uniques=self.uniques, listed=self.listed, exotic=self.exotic, min_resist=self.min_resist, must_resist=self.min_resist,
                     min_chaos_resist=self.min_chaos, weight=FOCUS[self.focus], total=self.total,
                     min_ehp=usual_ehp(self.level) if self.min_ehp is None else self.min_ehp)
 
@@ -220,7 +221,7 @@ def frugal_goal(data, goal: Goal) -> Goal | None:
     most = limits(replace(goal, total=None))
     if not data.prices_from or most and most.price <= CHEAP:
         return None
-    return replace(goal, budget="cheap", price=None, good=None, uniques=goal.uniques and goal.budget != "none")
+    return replace(goal, budget="cheap", price=None, good=None, exotic=False, uniques=goal.uniques and goal.budget != "none")
 
 
 def cautious(data, evaluate: Evaluator, best, request: "Request", stopped):

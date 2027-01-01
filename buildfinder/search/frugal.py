@@ -13,17 +13,26 @@ SHARE = 0.2              # of the effort for the best build
 CARRIES = 0.15           # of the damage: a slot that loses so much when it is empty is fitted last
 
 
+def _ordinary(data, item: Item) -> Item:
+    """The same item on an ordinary base, without affixes from the Genesis tree."""
+    born = data.born.get(item.base, {})
+    base = data.uniques[item.unique].base if item.unique else data.bases[item.base].forged_from or item.base
+    return replace(item, base=base, affixes=tuple(a for a in item.affixes if a.mod not in born))
+
+
 def _plainer(search: Search, item: Item, level: int) -> Item | None:
     """What is left of an item for that money."""
     data, goal = search.data, search.evaluate.goal
     if data.bases[item.base].slot == "Rune":
         return item if data.affordable(data.rune_prices.get(item.base), goal) else None
+    if not goal.exotic:                     # it would not be cheap, whatever it costs
+        item = _ordinary(data, item)
     item = replace(item, runes=tuple(r for r in item.runes if data.affordable(data.rune_prices.get(r), goal)),
                    anoint=item.anoint if data.affordable(data.anoint_prices.get(item.anoint), goal) else "")
     if item.unique:
-        if data.affordable(data.uniques[item.unique].price, goal):
+        if data.affordable(data.price_of(item), goal):
             return item
-        return data.plain(item.base) if data.bases[item.base].craftable else None
+        return data.plain(item.base, level) if data.bases[item.base].craftable else None
     affixes = [data.ordinary(item.base, mod, level) if data.is_good(item.base, mod) else mod
                for mod in (data.mods[a.mod] for a in item.affixes)]
     return replace(item, affixes=tuple(data.affix(m) for m in affixes))
