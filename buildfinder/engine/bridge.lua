@@ -2718,6 +2718,65 @@ function BF_TRIGGERS(result)
 	return found
 end
 
+-- Mirage Deadeye: every ten seconds a mirage comes for five and uses the attack with projectiles that is in its gem. The best that
+-- can be there is the main skill once more, with four of its supports. Of a lineage support nobody has two.
+function BF_MIRAGE(result)
+	local groups, main = build.skillsTab.socketGroupList, lastEnv.player.mainSkill
+	local own = leadingGem(groups[1])
+	if playerEnv or #result.problems > 0 or main.minion or main.activeEffect.statSet.skillFlags.totem or not own.gemData then return end
+	for index, group in ipairs(groups) do
+		local meta = group.enabled and group.source and group.gemList[1]
+		if meta and meta.skillId == "MetaMirageDeadeyePlayer" then
+			local old, active, gems, names = group.gemList, group.mainActiveSkill, { meta, copyTable(own, true) }, {}
+			if old[2] then return end		-- a player's own choice stays
+			for _, gem in ipairs(groups[1].gemList) do
+				local effect = gem.enabled and gem.gemData and gem.gemData.grantedEffect
+				if effect and effect.support and not effect.isLineage and #names < 4 then
+					t_insert(gems, copyTable(gem, true))
+					t_insert(names, gem.gemData.name)
+				end
+			end
+			charges, states = result.charges or {}, copyTable(result.states or {})
+			states.ascended = {}
+			local alone = tonumber(calculate(nil, true).player.output.TotalDPS) or 0
+			group.gemList, build.mainSocketGroup = gems, index
+			local dps, mana, share = 0, 0, 0
+			for place = 3, 5 do		-- the gem has two effects of its own
+				group.mainActiveSkill = place
+				local ok, env = pcall(calculate, nil, true)
+				local skill = ok and env.player.mainSkill
+				local helped = false		-- the gem does not take every attack
+				for _, effect in ipairs(skill and skill.effectList or {}) do helped = helped or effect.grantedEffect.id == "SupportMirageDeadeyePlayer" end
+				if helped and skill.activeEffect.grantedEffect == main.activeEffect.grantedEffect and not skill.activeEffect.statSet.skillFlags.disable then
+					local o = env.player.output
+					dps, mana = tonumber(o.TotalDPS) or 0, (tonumber(o.ManaCost) or 0) * (o.Speed or 0)
+					for _, other in ipairs(env.player.activeSkillList) do
+						local effect = other.activeEffect.grantedEffect
+						if effect.id == "MirageDeadeyeSpawnPlayer" then
+							local wait = effect.levels[other.activeEffect.level].cooldown / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery")
+							share = m_min(1, calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB) / wait)
+						end
+					end
+					break
+				end
+			end
+			group.gemList, group.mainActiveSkill, build.mainSocketGroup, charges, states = old, active, 1, {}, {}
+			-- It spends no charges, so what those bring is not in here.
+			local more = alone > 0 and share * dps / alone * (1 - (result.charged or 0)) or 0
+			if more < 0.005 then return end
+			local chosen = own.statSet and own.statSet[own.gemData.grantedEffectId] or 1
+			for _, source in ipairs(result.sources) do
+				if source.name:find("hit$") and not source.minion and (source.part or chosen) == chosen then source.dps = source.dps * (1 + more) end
+			end
+			result.manaCost = result.manaCost + share * mana
+			result.ascended = result.ascended or list()
+			t_insert(result.ascended, { from = "Mirage Deadeye", says = string.format("%d%% more damage of hits. Put %s into its gem too%s",
+				100 * more + 0.5, own.gemData.name, names[1] and ", with " .. table.concat(names, ", ") or "") })
+			return
+		end
+	end
+end
+
 local function fillSpirit(want)
 	if not want.groups[1] or want.groups[1].count ~= 0 then return end
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
@@ -2752,6 +2811,7 @@ function bf_measure(text)
 	local result = totemFacts(want.blend)
 	if not handsFit() then t_insert(result.problems, "nobody can hold both of these weapons") end
 	result.triggers = BF_TRIGGERS(result)
+	BF_MIRAGE(result)
 	if #allies > 0 then result.allies = allyFacts(result.helpers) end
 	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
 	return toJson(result)
@@ -2952,6 +3012,7 @@ function bf_measure_xml(text, how)
 		if main then useAsMain(groups, main, enemy, "," .. army .. ",") else setGoal({ enemy = enemy }, build.characterLevel, false) end
 		local result = totemFacts(blend)
 		result.triggers = BF_TRIGGERS(result)
+		BF_MIRAGE(result)
 		if #allies > 0 then result.allies = allyFacts(result.helpers) end
 		return toJson(result)
 	end)

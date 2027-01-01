@@ -13,7 +13,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 
 | | ok | rule | fits some | no |
 |---|---|---|---|---|
-| Passives | 86 | 54 | 36 | 83 |
+| Passives | 86 | 55 | 36 | 82 |
 
 ## Acolyte of Chayula
 
@@ -93,7 +93,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Called Shots | rule | A critical hit uses the mark up and brings 10 critical weakness for 8 seconds, the mark is back after 5. Needs Bullseye |
 | Endless Munitions | fits some | One projectile more. Helps skills that hit one target with several |
 | Gathering Winds | rule | One stack for each use, ten at most, all gone when something hits, which is every 5 seconds |
-| Mirage Deadeye | no | Open: the mirage needs a second projectile attack in its gem |
+| Mirage Deadeye | rule | The main skill once more in its gem, with four of its supports: half of the damage for five of ten seconds, 17 to 23 % more on finished builds. It costs mana. The guide names the supports |
 | Projectile Proximity Specialisation | ok |  |
 | Thrilling Chase | fits some | With skills that spend Frenzy Charges. Eviscerate gets half as many strikes more, that had not counted |
 

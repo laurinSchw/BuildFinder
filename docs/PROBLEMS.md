@@ -73,6 +73,7 @@ The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIE
 | Elemental Surge | One surge of each element for an attack, and one of its projectiles hits the boss | The text does not say how many surges one attack takes. Probably too strict for many projectiles |
 | Dart Traps | One dart of four hits the boss | They fly in a cross from a hazard that is next to the boss |
 | Time Snap | Used right after the last use of the skill | Otherwise a part of the waiting time is lost |
+| Mirage Deadeye | The mirage pays the mana for its attacks, which is half as much again | No text says so or denies it. Players write that it needs a second gem of the same skill, and that this works |
 | Valour | 40 at most | So says the game's text, Path of Building has 50 |
 
 ## Mistakes of Path of Building and what stops them

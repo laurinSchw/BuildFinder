@@ -101,6 +101,7 @@ BF_OF_PASSIVES = {
 		local time = 4 * other.activeEffect.grantedEffect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed") + 0.083
 		return time + 12 / uses, nil, time
 	end,
+	MetaMirageDeadeyePlayer = function() end,		-- comes by itself, see BF_MIRAGE
 	-- Only for a skill that is used whenever it is ready and does not stay until the next time.
 	TimeSnapPlayer = function(env, other)
 		local o = env.player.output

@@ -124,6 +124,23 @@ class Rules(Ascendancies):
         for build in (free, lasts):
             self.assertAlmostEqual(self.gain(build, "Unbound Encore")[0], 1, 3)
 
+    def test_a_mirage_shoots_half_of_the_time_with_half_of_the_damage(self):
+        plain = self.user("Lightning Arrow", ascendancy="Deadeye", supports=("Deliberation", "Elemental Armament II", "Heavy Projectiles II", "Rapid Attacks II"))
+        old, new = (self.engine.measure(b, self.goal) for b in (plain, self.having(plain, "Mirage Deadeye")))
+        hits = [next(s.dps for s in f.sources if s.name.endswith("hit")) for f in (old, new)]
+        self.assertAlmostEqual(hits[1] / hits[0], 1.25, 2)
+        self.assertAlmostEqual(new.mana_cost / old.mana_cost, 1.5, 1)
+        kept = Evaluator([self.engine], self.goal)(self.having(plain, "Mirage Deadeye")).facts.extra
+        self.assertIn("Put Lightning Arrow into its gem too, with Deliberation", kept["ascended"][0][1])
+        for skill in ("Comet", "Boneshatter"):
+            with self.subTest(skill):
+                self.assertAlmostEqual(self.gain(self.user(skill, ascendancy="Deadeye"), "Mirage Deadeye")[0], 1, 3)
+        # one support less than the main skill has, and the build itself stays what it is
+        full = plain.with_group(0, plain.main.with_supports((*plain.main.supports, "Charged Shots II")))
+        before = self.engine.measure(full, self.goal).extra["sources"]
+        self.assertLess(self.gain(full, "Mirage Deadeye")[0], 1.25)
+        self.assertEqual(self.engine.measure(full, self.goal).extra["sources"], before)
+
     def test_charges_that_count_twice_bring_more_strikes(self):
         build = self.user("Eviscerate", "Engage", ascendancy="Deadeye")
         self.assertGreater(self.gain(build, "Thrilling Chase")[0], 1.3)
