@@ -607,7 +607,7 @@ local grantedCache = {}
 local RENEWED = { SigilOfPowerPlayer = true, DemonFormPlayer = true }		-- not always on, but there is a rule for them in PARTIAL
 local function isPersistent(skillId)
 	local effect = d.skills[skillId]
-	if RENEWED[skillId] or BF_TRIGGERED[skillId] then return true end
+	if RENEWED[skillId] or BF_TRIGGERED[skillId] or BF_OF_PASSIVES[skillId] then return true end
 	local types = effect and effect.skillTypes
 	return types and (types[SkillType.Persistent] or types[SkillType.HasReservation]) and not effect.minionList
 		and not types[SkillType.Triggered] and not types[SkillType.Meta] and not types[SkillType.Herald]
@@ -1334,13 +1334,14 @@ local function facts(env)
 		end
 		local byHand = other ~= skill and other.socketGroup and other.socketGroup.enabled and other.socketGroup ~= playerGroup
 		local again, lasts
-		if byHand and not makes then again, lasts = usedEvery(env, other, freezes, electrocutes) end
+		local takes
+		if byHand and not makes then again, lasts, takes = usedEvery(env, other, freezes, electrocutes) end
 		if again and lasts and not BF_OF_PASSIVES[effect.id] then placed = m_min(1, lasts / again) end
 		if byHand and (makes or again) then
 			local level = effect.levels[other.activeEffect.level] or {}
 			local base = effect.castTime
 			if effect.skillTypes[SkillType.Attack] then base = 1 / m_max(env.player.weaponData1.AttackRate or 1, 0.1) end
-			local cast = base / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
+			local cast = takes or base / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
 			local every = again
 			if again then
 				every = m_max(again, cast)
@@ -1379,8 +1380,9 @@ local function facts(env)
 	if brokenArmour then breaks, armour = nil, nil
 	elseif breaking > 0 and armour > 0 then breaks = 1 / (armour / breaking + BROKEN) end
 	-- Remnants are only fetched if something is missing.
-	local manaCost = (n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) / (data.averageBurstHits or 1) + manaLost
-	local lifeSpent = lifeLost + n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life")
+	local often = states.ascended and states.ascended.uses or 1		-- a passive can give back a skill that has to wait
+	local manaCost = often * ((n("ManaPerSecondCost") + n("ManaPercentPerSecondCost") / 100 * n("Mana")) / (data.averageBurstHits or 1) + manaLost)
+	local lifeSpent = often * (lifeLost + n("LifePerSecondCost") + n("LifePercentPerSecondCost") / 100 * n("Life"))
 	local manaGain, lifeGain = n("ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaOnHitRate"),
 		m_max(n("LifeRegenRecovery"), 0) + n("LifeLeechGainRate") + n("LifeOnHitRate")
 	local fetched
@@ -1689,7 +1691,8 @@ local function chargeWays(line, found)
 	if glory then t_insert(found, { event = "bannerGlory", chance = tonumber(glory) / 100 }) end
 	glory = line:match("^banners gain (%d+) glory per second$")
 	if glory then t_insert(found, { event = "gloryEverySecond", chance = tonumber(glory) }) end
-	if line == "skills which require glory generate 3 glory every 2 seconds" then t_insert(found, { event = "gloryEverySecond", chance = 1.5 }) end
+	glory = line:match("^skills which require glory generate (%d+) glory every 2 seconds$")
+	if glory then t_insert(found, { event = "gloryEverySecond", chance = tonumber(glory) / 2 }) end
 	local rage = line:match("^gain (%d+) rage on melee hit$") or line:match("^gain (%d+) rage on hit$")
 	if rage then t_insert(found, { event = "rageOnHit", chance = tonumber(rage) }) end
 	if line == "gain 1 rage when your hit ignites a target" then t_insert(found, { event = "rageOnIgnite", chance = 1 }) end
@@ -2131,6 +2134,14 @@ local likely = false		-- did the last build need a second calculation? Only save
 local function withCharges()
 	charges, staff, states, demon = certain or {}, nil, {}, nil
 	local result
+	local function tell(more)		-- for the guide and the import code
+		if more.ascended then
+			result.ascended = list()
+			for _, rule in ipairs(more.ascended) do t_insert(result.ascended, { from = rule.from, says = rule.says, text = rule.text }) end
+			more.ascended = nil
+		end
+		result.states = more
+	end
 	if likely then
 		lastEnv = calculate(nil, true)
 		plainFacts = facts(lastEnv)
@@ -2138,9 +2149,11 @@ local function withCharges()
 		result = cautiousFacts()
 	end
 	if certain then
-		states = statesOf(lastEnv) or {}
+		local more = statesOf(lastEnv) or {}
+		states = more
 		if next(states) or not result then result = cautiousFacts() end
 		charges, states, result.charges, result.chargeRates, result.demonShare, demon = {}, {}, certain, {}, demon and demon.share, nil
+		tell(more)
 		return result
 	end
 	local hopeful = tonumber(lastEnv.player.output.TotalDPS) or 0
@@ -2159,12 +2172,8 @@ local function withCharges()
 			states["Multiplier:RageStack"] = 10
 		end
 		charges, staff, states, result.chargeRates, result.staff = {}, nil, {}, rates, share
-		if more and more.ascended then
-			result.ascended = list()
-			for _, rule in ipairs(more.ascended) do t_insert(result.ascended, { from = rule.from, says = rule.says, text = rule.text }) end
-			more.ascended = nil
-		end
-		result.states, result.demonShare, demon = more, demon and demon.share, nil
+		if more then tell(more) end
+		result.demonShare, demon = demon and demon.share, nil
 		result.hopefulHit = hopeful		-- what PoB shows by itself, before Rage and the like
 	else
 		result = result or cautiousFacts()
@@ -2474,6 +2483,7 @@ local function chargedFacts(blend)
 		end
 		rate = m_max(first.earned, rate - m_max(each - most, 0) / PARRY.every)
 		local kept = perCharge(build.skillsTab.socketGroupList[1])
+			* (1 + env.modDB:Sum("BASE", nil, "Multiplier:Consumed" .. kind .. "ChargeEffect") / 100)		-- Thrilling Chase: some charges count twice
 		mostHits = PER_CHARGE * rate * kept
 		local function with(count)
 			certain = {}

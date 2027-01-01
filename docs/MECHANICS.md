@@ -61,8 +61,9 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss and twice a second at most. Only one at a time |
 | Trinity | 100 points for every element that is the strongest one in at least 3 of 16 hits |
 | Wind Dancer | Two of three stages, because hits take them away |
-| Passives of ascendancies | 48 big ones have a rule of their own, because Path of Building gives them no number. Passives are chosen in pairs, since many pay off only together. All 259 are listed in [ASCENDANCIES.md](ASCENDANCIES.md) |
-| Skills that passives trigger | Hollow Focus, Hollow Resonance, Elemental Expression, Elemental Storm and Blades of the Blackguard hit beside the main skill, as often as it sets them off |
+| Passives of ascendancies | 54 big ones have a rule of their own, because Path of Building gives them no number. Passives are chosen in pairs, since many pay off only together. All 259 are listed in [ASCENDANCIES.md](ASCENDANCIES.md) |
+| Skills that passives trigger | Hollow Focus, Hollow Resonance, Elemental Expression, Elemental Storm, Blades of the Blackguard, Sand of the Dunes, Waves of Justice, Elemental Surge, Dart Traps, Apocalypse and the explosions of Temper Weapon hit beside the main skill, as often as it sets them off |
+| Skills of passives that take time | Apocalypse, Temper Weapon and Time Snap cost the time and mana for using them, like curses |
 | Third ring, runes in the body, normal body armour | The Ritualist, the Martial Artist and the Smith of Kitava have them. The search fills the slots, the rule check knows who may |
 | Passives that another one opens | 192 for the Oracle and a few others, and attribute passives of the Pathfinder that give damage |
 | Broken armour | From skills with a fixed number like Armour Breaker, and as a part of the damage from passives, 15 seconds each time. Armour Breaker also works beside another mace skill |

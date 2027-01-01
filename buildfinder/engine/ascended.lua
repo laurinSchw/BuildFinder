@@ -17,6 +17,16 @@ local function ailing(c, name)
 	return c.hits * m_min(chance / 100, 1)
 end
 local function held(c) return (c.f.stuns or 0) + (c.f.freezes or 0) + (c.f.electrocutes or 0) end
+-- Valour comes at 2 a second from a boss nearby, and 4 for every 10 Glory that a banner takes. With 40 somebody is
+-- Honourbound until strikes have used it up, 5 each, and gains none. Rage and Valour take each other away.
+-- -> how long both parts take, and strikes in the second one
+local function honourbound(c)
+	local valour, glory, most = 2, 0, 40 + c.env.modDB:Sum("BASE", nil, "MaximumValour") - 50		-- PoB still says 50
+	if ((c.found or c.f.states or {})["Multiplier:RageStack"] or 0) > 0 then return end
+	for _, one in ipairs(c.f.beside or {}) do if one.name:find("Banner$") then glory = glory + 100 / one.every end end
+	local strikes = c.types[SkillType.Strike] and m_min(c.uses, 4) or 0
+	return most / (valour + 0.4 * glory), strikes > 0 and most / 5 / strikes or 20, strikes, most
+end
 -- Skills of passives that hit by themselves, beside what the player uses: parts of the skill by their number -> how
 -- often per second. Their own cooldown is a limit on top.
 BF_TRIGGERED = {
@@ -46,6 +56,25 @@ BF_TRIGGERED = {
 		return { ["ApocalypseFirePlayer/1"] = each, ["ApocalypseColdPlayer/1"] = 9 * each,
 			["ApocalypseLightningPlayer/1"] = 3 * each, ["ApocalypseLightningPlayer/2"] = each }
 	end,
+	HonourboundBladeEmpowermentPlayer = function(c)
+		local gains, spends, strikes = honourbound(c)
+		return gains and { ["HonourboundBladeShockwavePlayer/1"] = strikes * spends / (gains + spends) } or {}
+	end,
+	-- While the player is not at the anvil, every melee attack is a stronger one.
+	TemperWeaponPlayer = function(c)
+		return c.beside("Temper Weapon") and { ["TemperWeaponCombustionPlayer/1"] = m_min(c.uses, c.hits) } or {}
+	end,
+	-- A disk that hits every 0.15 seconds as long as it is there.
+	SandDiskPlayer = function(c) return { [1] = c.f.stuns or 0 } end,
+	-- Four darts fly in a cross, one of them finds the boss.
+	ReleaseDartsPlayer = function(c) return { [1] = c.types[SkillType.Hazard] and c.hits or 0 } end,
+	-- Each charge brings one surge of every element, and each attack with projectiles uses up one of every element.
+	AmazonTriggerElementalSurgePlayer = function(c)
+		local t = c.types
+		if not t[SkillType.Attack] or not (t[SkillType.Projectile] or t[SkillType.GroundTargetedProjectile]) or t[SkillType.Melee] then return {} end
+		local each = c.n("Speed") * m_min(1, (c.f.charged or 0) * c.count("when you consume a charge, trigger elemental surge to gain 1 fire surge"))
+		return { [1] = each, [2] = each, [3] = each }
+	end,
 }
 -- Parts of them that fall anywhere in an area, so not all of it touches the boss.
 BF_RAINS = { ApocalypseColdPlayer = true }
@@ -64,15 +93,38 @@ BF_OF_PASSIVES = {
 		local cast = other.activeEffect.grantedEffect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed")
 		return cast + lasts + 100 / glory, lasts
 	end,
+	-- Four blows on the anvil, each makes three melee attacks stronger.
+	TemperWeaponPlayer = function(env, other)
+		local o, main = env.player.output, env.player.mainSkill
+		local uses = o.HitSpeed or o.Speed or 0
+		if not main.skillTypes[SkillType.Melee] or not main.skillTypes[SkillType.Attack] or uses <= 0 or main.activeEffect.statSet.skillFlags.totem then return end
+		local time = 4 * other.activeEffect.grantedEffect.castTime / calcLib.mod(other.skillModList, other.skillCfg, "Speed") + 0.083
+		return time + 12 / uses, nil, time
+	end,
+	-- Only for a skill that is used whenever it is ready and does not stay until the next time.
+	TimeSnapPlayer = function(env, other)
+		local o = env.player.output
+		local wait = tonumber(o.Cooldown) or 0
+		if wait <= 0 or (o.Speed or 0) * wait < 0.95 or (o.Duration or 0) >= wait then return end
+		local level = other.activeEffect.grantedEffect.levels[other.activeEffect.level] or {}
+		return (level.cooldown or 40) / calcLib.mod(other.skillModList, other.skillCfg, "CooldownRecovery")
+	end,
 }
 -- What the rules look at: how often the main skill is used, hits and is critical.
 function BF_CONTEXT(env, f, hits)
 	local o, main = env.player.output, env.player.mainSkill
 	local hand = o.MainHand or o
-	local c = { o = o, f = f, types = main.skillTypes, hits = hits, uses = o.HitSpeed or o.Speed or 0,
+	local c = { o = o, f = f, env = env, types = main.skillTypes, hits = hits, uses = o.HitSpeed or o.Speed or 0,
 		n = function(name) return tonumber(o[name] or hand[name]) or 0 end }
 	c.crits = hits * c.n("CritChance") / 100
 	c.sum = function(name) return main.skillModList:Sum("BASE", main.skillCfg, name) end
+	c.count = function(text)		-- how many passives say this
+		local count = 0
+		for _, node in pairs(env.allocNodes) do
+			for _, line in ipairs(node.ascendancyName and node.sd or {}) do if line:lower() == text then count = count + 1; break end end
+		end
+		return count
+	end
 	c.beside = function(name)		-- seconds between two uses of something beside the main skill, and how long it lasts
 		for _, one in ipairs(f.beside or {}) do if one.name == name then return one.every, one.lasts end end
 	end
@@ -194,6 +246,22 @@ local ASCENDED = {
 		if not c.types[SkillType.Spell] or lost <= 0 then return end
 		return more(30 * m_min(1, (c.n("EnergyShieldRecharge") / 2 + m_max(c.n("EnergyShieldRegenRecovery"), 0)) / lost), "Spell Damage")
 	end,
+	-- Knight. Each Valour is worth 1 %, and while Honourbound it counts as full.
+	["gain 4 valour every 2 seconds while a rare or unique monster is in your presence"] = function(c)
+		local gains, spends, _, most = honourbound(c)
+		if not gains then return end
+		local valour = most * (gains / 2 + spends) / (gains + spends)
+		return more(valour, "Armour"), more(valour, "Evasion Rating")
+	end,
+	-- Chronomancer. All uses of a skill that has to wait are back at once. They cost what the others cost.
+	["grants skill: time snap"] = function(c)
+		local every, o = c.beside("Time Snap"), c.o
+		if not every then return end
+		local more = (tonumber(o.StoredUses) or 1) * o.Cooldown / every
+		if o.HitSpeed and o.Duration then more = m_min(more, o.Cooldown / o.Duration - 1) end		-- a storm that is always there
+		c.moreUses(1 + more)
+		c.raw("DPS", "MORE", math.floor(100 * more))
+	end,
 	-- Disciple of Varashta. Ruzhan strikes every four seconds, and the exposure lasts as long.
 	["grants skill: ruzhan, the blazing sword"] = function(c)
 		if c.hits <= 0 then return end
@@ -233,6 +301,7 @@ function bf_ascended(env, f, found, hits)
 		rules.hits = (rules.hits or 1) * factor
 		t_insert(rules, { from = from, says = string.format("%d%% more damage of hits", 100 * factor - 99.5), mods = {} })
 	end
+	c.moreUses = function(factor) rules.uses = (rules.uses or 1) * factor end		-- what they cost, the damage is not in here
 	c.raw = function(name, type, value)
 		t_insert(rules, { from = from, says = string.format("%d%% more damage", value), mods = { modLib.createMod(name, type, value, from) } })
 	end

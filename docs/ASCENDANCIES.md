@@ -13,7 +13,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 
 | | ok | rule | fits some | no |
 |---|---|---|---|---|
-| Passives | 86 | 48 | 36 | 89 |
+| Passives | 86 | 54 | 36 | 83 |
 
 ## Acolyte of Chayula
 
@@ -36,13 +36,13 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 |---|---|---|
 | Azmeri Brew | no | Flasks for the other resource |
 | Critical Strike | ok |  |
-| Elemental Surge | no | Open: surges for projectiles from consumed charges |
+| Elemental Surge | rule | One blast of each element for every charge that an attack with projectiles spends. Needs such a skill and something that makes the charges |
 | In for the Kill | rule | 40 % skill speed for the time the weakness is open |
 | Mystic Harvest | no | Life leech is not counted |
 | Penetrate | ok |  |
 | Predatory Instinct | rule | 45 % of the life lies in an open weakness, where the boss takes 20 % and 25 % more: 18 % on average |
 | Stalking Panther | ok |  |
-| Surging Avatar | no | Open, like Elemental Surge |
+| Surging Avatar | rule | A second blast of each element for every charge, in the next attack |
 
 ## Assassin
 
@@ -82,7 +82,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Phased Form | ok |  |
 | Quicksand Hourglass | rule | Sands of Time: 30 % skill speed and 30 % area on average |
 | Ultimate Command | no | Three seconds without an enemy that moves, every 55 seconds |
-| Unbound Encore | no | Open: a second use of skills with a long cooldown |
+| Unbound Encore | rule | All uses of a skill that has to wait come back every 32 seconds. Nothing for skills that stay until the next time anyway |
 
 ## Deadeye
 
@@ -95,7 +95,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Gathering Winds | rule | One stack for each use, ten at most, all gone when something hits, which is every 5 seconds |
 | Mirage Deadeye | no | Open: the mirage needs a second projectile attack in its gem |
 | Projectile Proximity Specialisation | ok |  |
-| Thrilling Chase | fits some | Open: a stronger use of Frenzy Charges |
+| Thrilling Chase | fits some | With skills that spend Frenzy Charges. Eviscerate gets half as many strikes more, that had not counted |
 
 ## Disciple of Varashta
 
@@ -158,7 +158,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Stolen Sight | rule | When the build blinds often enough |
 | Target: Cadigan's Forge | ok |  |
 | Target: Maligaro's Workshop | no | Open: impales that stay, neurotoxin |
-| Target: The Lord's Labyrinth | no | Open: darts with every hazard |
+| Target: The Lord's Labyrinth | rule | One dart of four hits the boss for every hazard that goes off. Only for hazards as the main skill |
 | The Grand Heist | no | Random runic modifiers, or a totem for hazards |
 
 ## Invoker
@@ -182,7 +182,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Bannerlord | no | Open: the effects of placed banners |
 | Esteemed Mentor | no | Open: the Squire needs equipment of its own |
 | Glorious Entrance | no | Open: a charge that takes Glory |
-| Honourbound | no | Open: waves from strikes, Path of Building has no number for them |
+| Honourbound | rule | Collects Valour from the boss and from the Glory of banners, then eight strikes send a wave. Not together with Rage, they take each other away. Valour also gives armour and evasion |
 | Lead the Crusade | ok |  |
 | Oathsworn | no | Random shrines |
 | Righteous Bastion | no | Guard from blocking is not counted |
@@ -222,7 +222,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 | Deadly Current | no | Behind Lessons in War |
 | Defensive Styles | ok |  |
 | Forged in Pain | no | Behind Lessons in War |
-| Formative Years | rule | Blades of the Blackguard with every slam. The other two choices are open |
+| Formative Years | rule | Blades of the Blackguard with every slam, or a disk of sand with every heavy stun. Blood of the Arena only brings life leech, which is not counted |
 | From the Ashes | no | Behind Lessons in War |
 | Heat Mirage | no | Behind Lessons in War |
 | Lessons in War | no | Open: thrown weapons, and the twelve passives behind them |
@@ -303,7 +303,7 @@ now has rules of its own, in `buildfinder/engine/ascended.lua`. A test makes sur
 
 | Passive | | How |
 |---|---|---|
-| Against the Anvil | no | Open: the time at the anvil against twelve stronger attacks |
+| Against the Anvil | rule | Four blows on the anvil take 4.5 seconds, then twelve melee attacks set off an explosion each. Pays off for weak and slow hits only |
 | Coal Stoker | ok |  |
 | Dedication to Kitava | ok |  |
 | Flowing Metal | ok |  |

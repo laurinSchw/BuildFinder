@@ -114,6 +114,28 @@ class Rules(Ascendancies):
         self.assertGreater(self.gain(spell, "Now and Again")[0], 1.05)
         self.assertAlmostEqual(self.gain(attack, "Now and Again")[0], 1, 3)
 
+    def test_time_snap_gives_back_a_skill_that_waits(self):
+        waits, free, lasts = (self.user(s, ascendancy="Chronomancer", supports=x) for s, x in
+                              (("Cluster Grenade", ()), ("Comet", ()), ("Tornado", ("Hourglass",))))
+        old, new = (self.engine.measure(b, self.goal) for b in (waits, self.having(waits, "Unbound Encore")))
+        more = old.extra["cooldown"] / 32.4         # one use more every time
+        self.assertAlmostEqual(self.gain(waits, "Unbound Encore")[0], (1 + more) * (1 - new.busy), 1)
+        self.assertAlmostEqual(new.mana_cost / old.mana_cost, 1 + more, 1)
+        for build in (free, lasts):
+            self.assertAlmostEqual(self.gain(build, "Unbound Encore")[0], 1, 3)
+
+    def test_charges_that_count_twice_bring_more_strikes(self):
+        build = self.user("Eviscerate", "Engage", ascendancy="Deadeye")
+        self.assertGreater(self.gain(build, "Thrilling Chase")[0], 1.3)
+        self.assertAlmostEqual(self.gain(self.user("Boneshatter", ascendancy="Deadeye"), "Thrilling Chase")[0], 1, 3)
+
+    def test_skills_that_take_charges_tell_what_counted(self):
+        """Their last calculation forgot it, so the guide and the import code did not have it."""
+        build = self.having(self.user("Eviscerate", "Engage", "War Banner", ascendancy="Witchhunter"), "Pitiless Killer")
+        raw = self.engine.measure(build, self.goal).extra
+        self.assertEqual([one["says"] for one in raw["ascended"]], ["5% more Damage"])
+        self.assertIn("Condition:BannerPlanted", raw["states"])
+
     def test_attacks_break_armour_too(self):
         """The damage of a hit is in another place for attacks, so for them nothing was broken."""
         build = self.user("Falling Thunder", ascendancy="Warbringer")
@@ -184,6 +206,48 @@ class Triggered(Ascendancies):
         share = {c.target: c.factor for c in verdict.corrections if c.rule == "rain"}
         self.assertEqual(list(share), ["Apocalypse: Hailstorm"])
         self.assertTrue(0.5 < share["Apocalypse: Hailstorm"] < 1)
+
+    def sources(self, build):
+        return {s.name for s in self.engine.measure(build, self.goal).sources}
+
+    def test_waves_of_justice_take_strikes_and_no_rage(self):
+        for skill, supports, there in (("Boneshatter", (), True), ("Earthquake", (), False), ("Boneshatter", ("Rage I",), False)):
+            with self.subTest(skill, supports=supports):
+                build = self.having(self.user(skill, ascendancy="Knight", supports=supports), "Honourbound")
+                self.assertEqual("Honourbound: Wave of Justice" in self.sources(build), there)
+                said = [one["says"] for one in self.engine.measure(build, self.goal).extra.get("ascended") or ()]
+                self.assertEqual(any("more Armour" in s for s in said), not supports)
+
+    def test_more_glory_makes_more_waves(self):
+        rate = [next(s.dps for s in self.engine.measure(self.having(self.user("Boneshatter", *banner, ascendancy="Knight"), "Honourbound"), self.goal).sources
+                     if s.name.startswith("Honourbound")) for banner in ((), ("Defiance Banner",))]
+        self.assertGreater(rate[1], 1.2 * rate[0])
+
+    def test_the_anvil_takes_time_from_melee_attacks(self):
+        for skill, there in (("Boneshatter", True), ("Comet", False), ("Lightning Arrow", False)):
+            with self.subTest(skill):
+                plain = self.user(skill, ascendancy="Smith of Kitava")
+                old, new = (self.engine.measure(b, self.goal) for b in (plain, self.having(plain, "Against the Anvil")))
+                self.assertEqual("Temper Weapon: Combust" in {s.name for s in new.sources}, there)
+                self.assertEqual(new.busy > old.busy + 0.1, there)
+
+    def test_surges_come_from_charges_that_are_spent(self):
+        # a charge for each time the boss is frozen, which is hardly ever for this character
+        spender, alone, other = (self.user(*names, ascendancy="Amazon") for names in (("Glacial Lance", "Combat Frenzy"), ("Glacial Lance",), ("Ice Strike", "Combat Frenzy")))
+        self.assertIn("Elemental Surge", self.sources(self.having(spender, "Elemental Surge")))
+        for build in (alone, other):
+            self.assertNotIn("Elemental Surge", self.sources(self.having(build, "Elemental Surge")))
+        one, two = (next(s.dps for s in self.engine.measure(self.having(spender, *names), self.goal).sources if s.name == "Elemental Surge")
+                    for names in (("Elemental Surge",), ("Elemental Surge", "Surging Avatar")))
+        self.assertAlmostEqual(two / one, 2, 2)
+
+    def test_hazards_shoot_darts_and_stuns_make_sand_disks(self):
+        for name, passive, option, yes, no, world in (("Dart Traps", "Target: The Lord's Labyrinth", 0, "Spearfield", "Boneshatter", "Infiltrator"),
+                                                      ("Sand of the Dunes", "Formative Years", 2, "Boneshatter", "Comet", "Master at Arms")):
+            for skill, there in ((yes, True), (no, False)):
+                with self.subTest(name, skill=skill):
+                    build = self.having(self.user(skill, ascendancy=world), passive, option=option)
+                    self.assertEqual(name in self.sources(build), there)
 
     def test_the_main_skill_stays_what_it_is(self):
         plain = self.user("Shattering Palm", ascendancy="Martial Artist")

@@ -69,6 +69,11 @@ The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIE
 | Skills that passives trigger | One trigger for each critical hit, no supports, with their mana | Elemental Expression was worth four times the main skill for one real character, by the game's data |
 | Eldritch Empowerment | The energy shield recharges half of the time | Estimated |
 | Apocalypse | Meteor, hail and lightning come equally often, and the boss stays where they fall | The text only says "one of three". Ailments from them do not count |
+| Temper Weapon | 4.5 seconds at the anvil for twelve attacks, and nobody has to move meanwhile | The time is that of Path of Building. A boss that attacks makes it longer |
+| Elemental Surge | One surge of each element for an attack, and one of its projectiles hits the boss | The text does not say how many surges one attack takes. Probably too strict for many projectiles |
+| Dart Traps | One dart of four hits the boss | They fly in a cross from a hazard that is next to the boss |
+| Time Snap | Used right after the last use of the skill | Otherwise a part of the waiting time is lost |
+| Valour | 40 at most | So says the game's text, Path of Building has 50 |
 
 ## Mistakes of Path of Building and what stops them
 
@@ -139,3 +144,4 @@ The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIE
 | Armour that hits break never counted for attacks, because their damage is in another place | With a test |
 | The search put affixes on the normal armour of the Smith of Kitava | The rule check refused the build, now the search does not do it any more, with a test |
 | The guide did not name the effects of the ascendancy although they counted | A test follows them from the measurement to the guide |
+| For skills that spend charges the import code lacked Rage and everything else we found out, and the guide the effects of the ascendancy | With a test |
