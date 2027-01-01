@@ -21,6 +21,7 @@ from . import world
 SMALL = Effort(200, 300, 1500, 1)
 LOOKS = skills.Looks(150, (4, 100), (3, 300), (2, 400))
 POWER = {"Spray": 0.3, "Lance": 1.6, "Ember": 0.8, "Dud": 0.0}         # the others count as they are
+GROWS: dict[str, float] = {}                                           # so much stronger with a whole tree
 
 
 class Engine(world.ToyEngine):
@@ -29,6 +30,8 @@ class Engine(world.ToyEngine):
         power = POWER.get(build.main.skill, 1.0)
         if build.main.skill == "Lance" and build.item("Weapon 1") and build.item("Weapon 1").base != "Club":
             power = 0.01                        # worth nothing with the weapon that is best for everybody else
+        if len(build.nodes) > 25:
+            power *= GROWS.get(build.main.skill, 1.0)
         return replace(facts, sources=tuple(replace(s, dps=s.dps * power) for s in facts.sources))
 
 
@@ -76,6 +79,24 @@ class Comparing(unittest.TestCase):
         self.assertGreater(ranked[0].measured, 3 * ranked[-1].measured)
         self.assertLess(sum(c.measured for c in ranked), self.evaluate.measured + 1)
         self.assertEqual(sum(line.startswith("round 6 of 6, skill") for line in said), 2, said)
+
+    def test_nobody_is_sent_home_before_trying_a_whole_build(self):
+        """Like poison, which is worth little without passives for it."""
+        with mock.patch.dict(GROWS, Spray=12.0):
+            first = self.screen(looks=skills.Looks(50, (0, 0), (0, 0), (0, 0)))
+            first._round(1, first.candidates, first._first)
+            self.assertEqual(min((c for c in first.candidates if c.score), key=lambda c: c.score).skill, "Spray")
+            self.assertEqual(self.screen().run()[0].skill, "Spray")
+
+    def test_the_common_clothes_only_defend(self):
+        screening = self.screen(looks=skills.Looks(50, (0, 0), (0, 0), (0, 0)))
+        ranked = screening.run()
+        groups = {self.data.mods[a.mod].group for _, item in screening.suit for a in item.affixes}
+        self.assertLessEqual({"Life", "Fire", "Cold", "Light"}, groups)
+        self.assertFalse(groups & {"Inc", "Flat", "Crit", "Mana"}, "that would help some skills more than others")
+        for one in ranked:
+            if one.arm and one.looks == 3 and one.skill != "Ray":
+                self.assertEqual({s for s, _ in screening.suit} - {s for s, _ in one.arm.state.build.items}, set(), one.skill)
 
     def test_what_comes_out_keeps_all_rules(self):
         goal = Goal(budget="medium")
