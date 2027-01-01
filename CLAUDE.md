@@ -102,7 +102,7 @@ jetzt gilt. `docs/PROBLEME.md` und `docs/TODO.md` sind deutsch, `MECHANICS.md` u
 
 ## Weiterarbeiten
 
-- Offene Punkte: `docs/TODO.md`, fehlende Mechaniken nach Reihenfolge: `docs/MECHANICS.md`, „Still missing“.
+- Reihenfolge der nächsten Schritte: `docs/ROADMAP.md`. Offene Punkte: `docs/TODO.md`, fehlende Mechaniken nach Reihenfolge: `docs/MECHANICS.md`, „Still missing“.
 - Vor Änderungen an Zahlen `docs/PROBLEME.md` lesen: geschätzte Werte und bekannte PoB-Fehler stehen dort mit Begründung.
 - `docs/VALIDATION.md` vergleicht mit echten Charakteren. Kein Build ist im Spiel getestet.
 - `docs/guides/` sind Beispiele der jetzigen Version. `reference/` stammt von der alten und ist nicht direkt vergleichbar.

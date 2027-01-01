@@ -22,6 +22,8 @@ Ein Punkt gilt erst als fertig, wenn ein eigener Test besteht und die alten weit
 
 ## Als Nächstes
 
+Reihenfolge und Begründung stehen in [ROADMAP.md](ROADMAP.md).
+
 - [ ] Gewöhnliche Suche unter Level 65: Runen brauchen ein Level (Perfect 50, andere bis 65), und unter 52 bekommen Stiefel ein Lauftempo, das die Regelprüfung ablehnt. Beim Verbessern gilt das Level schon (`Search.item_level`)
 - [ ] callyourname: nur Klasse und Skill geben, Ziel mindestens 90 % seiner Wertung. Sein Schaden kommt aus einem Support (Doedre's Undoing), solche Skills kann die Suche noch nicht wählen. Außerdem fehlt sein vollständiger Build.
 - [ ] Bester Skill für eine Klasse
