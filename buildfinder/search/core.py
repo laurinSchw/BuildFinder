@@ -62,7 +62,7 @@ class Search:
         return self.states([build])[0]
 
     def states(self, builds) -> list[State]:
-        builds = list(builds)
+        builds = [self.data.fitting(b) for b in builds]
         if self.evaluate.measured >= self.budget or (self.stopped and self.stopped()):
             raise Stop
         worth = self.home.worth if self.home else lambda build, verdict: None
@@ -94,7 +94,7 @@ class Search:
 
     def points(self, build: Build, ascendancy: bool) -> int:
         """What there is to spend. Never less than what the player has spent already."""
-        usual = self.data.points(build.level)[ascendancy]
+        usual = self.data.points_of(build)[ascendancy]
         return max(usual, self.home.points[ascendancy]) if self.home else usual
 
     def item_level(self, build: Build) -> int:

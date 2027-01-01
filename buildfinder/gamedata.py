@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from .model import Affix, Build, Item, SLOTS
+from .model import Affix, BODY_RUNES, Build, Item, MORE_SLOTS, SLOTS
 from .treegraph import TreeGraph
 
 
@@ -198,6 +198,7 @@ class Plan:
     mods: tuple[str, ...] = ()              # mod groups every fitting item starts with
     weapons: frozenset[str] = frozenset()   # only for skills that work with one of these, empty = all
     trigger: str = ""                       # gem that uses the skill, see needs_source
+    single: bool = False                    # with passives that only one ascendancy has
 
     @property
     def needs_source(self) -> bool:
@@ -233,8 +234,18 @@ class GameData:
     rune_limits: dict[str, tuple[str, int]] = field(default_factory=dict)
     rune_prices: dict[str, float] = field(default_factory=dict)
     rune_levels: dict[str, int] = field(default_factory=dict)      # an item with this rune needs that level
+    body_runes: dict[str, tuple[tuple[str, ...], ...]] = field(default_factory=dict)   # slot in the body -> kinds of runes
+    openers: dict[str, int] = field(default_factory=dict)          # slot that not everybody has -> passive that opens it
+    wide: dict[int, frozenset[int]] = field(default_factory=dict)  # keystone -> passives in a very large radius
+    leaping: frozenset[int] = frozenset()                          # passives that let those be taken without a path
+    attribute_openers: dict[str, int] = field(default_factory=dict)        # more choices for attribute passives -> what allows them
+    more_points: dict[int, int] = field(default_factory=dict)      # passives of an ascendancy that bring points for the tree
+    more_starts: dict[int, int] = field(default_factory=dict)      # and those that let it begin at another class, too
+    plain_only: frozenset[int] = frozenset()                       # passives that allow only a normal body armour
     prices_from: str = ""                   # league and day, empty = no prices
     worlds: dict[str, str] = field(default_factory=dict)   # ascendancy -> name its passives carry
+    _opens: dict | None = field(default=None, repr=False)
+    _locked: dict = field(default_factory=dict, repr=False)
     texts: dict = field(default_factory=dict, repr=False)      # items the engine has written out
     _rollable: dict = field(default_factory=dict, repr=False)
     _good: dict = field(default_factory=dict, repr=False)
@@ -259,12 +270,12 @@ class GameData:
         if rune not in self.rune_limits:
             return True
         together, limit = self.rune_limits[rune]
-        used = [r for _, i in build.all_items() for r in i.runes if r in self.rune_limits]
+        used = [r for r in build.runes() if r in self.rune_limits]
         return sum(self.rune_limits[r][0] == together for r in used) < limit
 
     def rune_kinds(self, base: str) -> tuple[tuple[str, ...], ...]:
-        """Runes with an effect on this base, listed per base or per item type."""
-        return self.runes.get(base) or self.runes.get(self.bases[base].slot, ())
+        """Runes with an effect on this base, listed per base or per item type. Also for a slot in the body."""
+        return self.body_runes.get(base) or self.runes.get(base) or self.runes.get(self.bases[base].slot, ())
 
     def runes_for(self, base: str, goal, level: int = 100) -> list[str]:
         """The strongest rune of every kind that the budget and the level allow."""
@@ -286,20 +297,75 @@ class GameData:
         ascendancy = 2 * sum(level >= at for at in (22, 38, 60, 75))
         return level - 1 + (24 if level >= 65 else round(24 * level / 65)), ascendancy
 
-    def start_of(self, build: Build, ascendancy: bool = False) -> int:
-        return self.starts[build.ascendancy if ascendancy else build.character]
+    def points_of(self, build: Build) -> tuple[int, int]:
+        """What this character has to spend."""
+        passive, ascendancy = self.points(build.level)
+        return passive + sum(self.more_points[n] for n in build.nodes & self.more_points.keys()), ascendancy
+
+    def start_of(self, build: Build, ascendancy: bool = False) -> int | frozenset[int]:
+        """Where the tree begins, for a few characters in two places."""
+        start = self.starts[build.ascendancy if ascendancy else build.character]
+        more = build.nodes & self.more_starts.keys() if not ascendancy else ()
+        return frozenset((start, *(self.more_starts[n] for n in more))) if more else start
 
     def split(self, build: Build) -> tuple[frozenset[int], frozenset[int]]:
         asc = frozenset(n for n in build.nodes if self.tree.nodes[n].ascendancy)
         return build.nodes - asc, asc
 
     def freed(self, build: Build) -> frozenset[int]:
-        """Passives that need no path, because of a jewel."""
+        """Passives that need no path, because of a jewel or of a passive that allows it."""
         found = frozenset()
+        if not self.leaping.isdisjoint(build.nodes):
+            found = found.union(*(self.wide[n] for n in build.nodes if n in self.wide))
         for node, item in build.jewels:
             for choice in item.choices if item.unique in FREEING else ():
                 found |= self.near.get(choice, frozenset()) if item.unique == FREEING[0] else self.rings.get((node, choice), frozenset())
         return found
+
+    def locked(self, nodes: frozenset[int]) -> frozenset[int]:
+        """Passives that nobody with these can take, because another one has to open them."""
+        if self._opens is None:
+            opens: dict[int, set[int]] = {}
+            for node in self.tree.nodes.values():
+                for other in node.needs:
+                    opens.setdefault(other, set()).add(node.id)
+            self._opens = {n: frozenset(found) for n, found in opens.items()}
+        key = frozenset(nodes & self._opens.keys())
+        if key not in self._locked:
+            self._locked[key] = frozenset().union(*(found for n, found in self._opens.items() if n not in key))
+        return self._locked[key]
+
+    def slots(self, build: Build) -> tuple[str, ...]:
+        """The places for items and runes that this character has."""
+        more = tuple(s for s in MORE_SLOTS if self.openers.get(s) in build.nodes)
+        return SLOTS + more if more else SLOTS
+
+    def fitting(self, build: Build) -> Build:
+        """The build with only what its passives allow: no others that stay closed, no choice that is not there,
+        nothing in a slot that is not there, and a normal body armour if it has to be one."""
+        while lost := build.nodes & self.locked(build.nodes):
+            build = self.settled(build.with_nodes(build.nodes - lost))
+            asc = self.split(build)[1]
+            build = build.with_nodes(build.nodes - asc | self.tree.connected(asc, self.start_of(build, True)))
+        if self.attribute_openers:
+            for node, choice in build.attributes:
+                if self.attribute_openers.get(choice, node) not in build.nodes:
+                    build = build.with_choice("attributes", node, "Strength")
+        for slot, _ in build.items:
+            if slot in MORE_SLOTS and self.openers.get(slot) not in build.nodes:
+                build = build.with_item(slot, None)
+        body = build.item("Body Armour")
+        if body is None:
+            return build
+        plain = not self.plain_only.isdisjoint(build.nodes)
+        if plain and body.rarity != "NORMAL":
+            base = self.bases[body.base]
+            if not base.craftable:
+                base = max(self.bases_for("Body Armour", build), key=lambda b: (b.level_req, b.name), default=None)
+            return build.with_item("Body Armour", base and Item(base.name, "NORMAL", runes=body.runes[:base.sockets]))
+        if not plain and body.rarity == "NORMAL" and not body.own:
+            return build.with_item("Body Armour", replace(body, rarity="RARE"))
+        return build
 
     def settled(self, build: Build) -> Build:
         """The build without passives that hang on nothing, after a jewel that allowed them is gone."""

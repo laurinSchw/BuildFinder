@@ -16,6 +16,8 @@ CARRIES = 0.15           # of the damage: a slot that loses so much when it is e
 def _plainer(search: Search, item: Item, level: int) -> Item | None:
     """What is left of an item for that money."""
     data, goal = search.data, search.evaluate.goal
+    if data.bases[item.base].slot == "Rune":
+        return item if data.affordable(data.rune_prices.get(item.base), goal) else None
     item = replace(item, runes=tuple(r for r in item.runes if data.affordable(data.rune_prices.get(r), goal)),
                    anoint=item.anoint if data.affordable(data.anoint_prices.get(item.anoint), goal) else "")
     if item.unique:

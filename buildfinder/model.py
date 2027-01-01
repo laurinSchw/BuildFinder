@@ -14,6 +14,10 @@ SLOTS = (
     "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots",
     "Amulet", "Ring 1", "Ring 2", "Belt",
 )
+# Places that only some have, because a passive opens them. The last ones take a rune and nothing else.
+BODY_RUNES = ("Helmet Rune #1", "Body Armour Rune #1", "Body Armour Rune #2", "Gloves Rune #1", "Boots Rune #1")
+MORE_SLOTS = ("Ring 3", *BODY_RUNES)
+ALL_SLOTS = SLOTS + MORE_SLOTS
 MAX_SUPPORTS = 5
 
 
@@ -121,6 +125,13 @@ class Build:
         yield from self.items
         for node, item in self.jewels:
             yield f"Jewel {node}", item
+
+    def runes(self):
+        """All runes, those in the body of the character too."""
+        for where, item in self.all_items():
+            yield from item.runes
+            if where in BODY_RUNES:
+                yield item.base
 
     def supports(self):
         for group in self.groups:

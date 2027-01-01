@@ -78,6 +78,16 @@ function bf_view(xml)
 		elseif #stats > 0 and stats[#stats].label ~= "" then t_insert(stats, { label = "", value = "" }) end
 	end
 	local items = list()
+	for _, name in ipairs(build.itemsTab.runeSlotOrder) do
+		local slot = build.itemsTab.runeSlots[name]
+		local rune = slot:GetSelValue()
+		if rune and rune.name ~= "None" and slot:IsShown() then
+			local lines = list()
+			t_insert(lines, rune.name); t_insert(lines, "")
+			for _, line in ipairs(rune.lines) do t_insert(lines, line) end
+			t_insert(items, { slot = name, name = rune.name, title = "", base = rune.name, rarity = "NORMAL", lines = lines })
+		end
+	end
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do
 		local item = build.itemsTab.items[slot.selItemId]
 		if item and slot:IsShown() then

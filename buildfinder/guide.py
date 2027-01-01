@@ -11,7 +11,7 @@ from . import uniques
 from .engine.text import RARE
 from .evaluator import Evaluator
 from .gamedata import BUDGETS, NEED_CHARGES, SPENDS, GameData, limits
-from .model import Build, Goal, Item
+from .model import BODY_RUNES, Build, Goal, Item
 from .realism import misses
 from .search.finder import Result
 from .search.improve import Improvement
@@ -70,8 +70,11 @@ def costs(data: GameData, build: Build, start: Build | None = None) -> list[tupl
     """Everything in a build that has a price of its own and that the player does not have yet.
     ``start`` is what the player has, for a build that was improved."""
     parts, had = [], {bare(i): i for _, i in start.all_items()} if start else {}
-    for _, item in build.all_items():
+    for where, item in build.all_items():
         old = had.get(bare(item), item) if item.own else None
+        if where in BODY_RUNES:
+            parts += [(item.base, data.rune_prices.get(item.base))] if not item.own else []
+            continue
         if item.unique and not old:
             parts.append((item.unique, data.uniques[item.unique].price))
         new = Counter(item.runes) - Counter(old.runes if old else ())
@@ -162,7 +165,7 @@ def item_text(data: GameData, item) -> tuple[str, list[str]]:
             lines.append("one more property is random and not chosen here")
     else:
         base = data.bases[item.base]
-        head = base.called or base.name
+        head = ("Normal " if item.rarity == "NORMAL" and base.slot != "Rune" else "") + (base.called or base.name)
         if base.type_id:                        # the implicit tells which one of several
             lines += base.implicit.split("\n")
         for affix in item.affixes:
@@ -246,7 +249,13 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     ascended = [n.name + (f" ({options[n.id]})" if n.id in options else "")
                 for n in nodes if n.ascendancy and n.kind == "notable"]
     out += ["", "## Passives", "", f"- **Ascendancy:** {', '.join(ascended) or 'none'}"]
-    left = [total - data.tree.cost(part) for total, part in zip(data.points(build.level), data.split(build))]
+    if won := facts.extra.get("ascended"):
+        out += ["", "  Path of Building has no number for these effects, because they depend on the fight. We count them like this on average:", "",
+                *(f"  - {one['from']}: {one['says']}" for one in won), ""]
+    if hits := facts.extra.get("triggers"):
+        out += ["", "  These hit by themselves, as often as you set them off:", "",
+                *(f"  - {one['name']}: {short(one['dps'])} DPS" for one in hits), ""]
+    left = [total - data.tree.cost(part) for total, part in zip(data.points_of(build), data.split(build))]
     for count, name in zip(left, ("passive", "ascendancy")):
         if count > 0:
             out.append(f"- {count} {name} points are free. Path of Building sees no gain in the rest, "

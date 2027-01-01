@@ -438,13 +438,12 @@ class Trees(Import):
         base = self.near(replace(self.comet(), character=character, ascendancy="Oracle"), unseen)
         raw = json.loads(next((ROOT / "cache").glob("game-*.json")).read_text(encoding="utf-8"))["nodes"]
         whole = TreeGraph({n["id"]: Node(n["id"], n["name"], n["kind"], tuple(n["links"]), n["ascendancy"]) for n in raw})
-        closed = {n["id"] for n in raw if n["closed"] and not n["ascendancy"]}
+        closed = {n["id"] for n in raw if unseen in n["needs"]}
         paths = whole.reach(frozenset(), self.data.starts[character])
         way = min((paths[n["id"]] for n in raw if n["id"] in closed and n["id"] in paths
                    and any(re.fullmatch(r"\d+% increased (Spell |Elemental )?Damage", line) for line in n["stats"])), key=len)
         done = self.same(self.file(base).nodes(*way))
         self.assertLessEqual(set(way), done.build.nodes)
-        self.assertTrue(any("condition" in note for note in done.notes), done.notes)
         world = frozenset(n for n in done.build.nodes if not self.data.tree.nodes[n].ascendancy)
         self.assertTrue(self.data.tree.is_connected(world, self.data.starts[character]))
         self.assertGreater(self.raw(done.build)["combined"], self.raw(done.build.with_nodes(done.build.nodes - closed))["combined"])

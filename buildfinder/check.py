@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import replace
 
 from .gamedata import GameData
-from .model import Build, Item, SLOTS
+from .model import BODY_RUNES, Build, Item, MORE_SLOTS, SLOTS
 
 
 def check(data: GameData, build: Build, goal=None, own: Build | None = None) -> list[str]:
@@ -46,7 +46,7 @@ def _player(build: Build, own: Build | None):
         kept -= had
         worn -= Counter(_bare(i) for _, i in own.all_items() if i.raw)
         for slot, item in own.items:
-            if slot not in SLOTS and build.item(slot) != item:
+            if slot not in SLOTS + MORE_SLOTS and build.item(slot) != item:
                 yield f"the player's {slot} is gone or changed"
     for group in kept:
         yield f"{group.skill or 'a group of gems'} is not the player's own"
@@ -78,6 +78,8 @@ def _without_path(data: GameData, build: Build) -> set[int]:
             found |= data.near[item.choices[0]]
         elif item.unique == "Controlled Metamorphosis":
             found |= data.rings[socket, item.choices[0]]
+    if any("Radius of allocated Keystone" in line for n in build.nodes if n in data.tree.nodes for line in data.tree.nodes[n].stats):
+        found |= {k for n in build.nodes for k in data.wide.get(n, ())}
     return found
 
 
@@ -95,6 +97,9 @@ def _tree(data: GameData, build: Build, own: Build | None):
     have, had = ({n for n in some if n in nodes} for some in (build.nodes, before))
     asc_points = sum(2 for at in (22, 38, 60, 75) if build.level >= at)
     points = build.level - 1 + (24 if build.level >= 65 else round(24 * build.level / 65))
+    says = "\n".join(line for n in have for line in nodes[n].stats)
+    points += sum(int(n) for n in re.findall(r"Grants (\d+) Passive Skill Point", says))
+    elsewhere = [data.starts.get(name) for name in re.findall(r"Passive Skills from the (\w+)'s starting point", says)]
     # Some jewels let their owner take passives that hang on nothing.
     jewel_gone = own is not None and any(i.unique and dict(build.jewels).get(n) != i for n, i in own.jewels)
     for name, world, limit, start in (
@@ -114,9 +119,14 @@ def _tree(data: GameData, build: Build, own: Build | None):
         parents, others = (Counter(nodes[n].parent for n in some if nodes[n].parent) for some in (owned, earlier))
         if any(count > max(1, others[parent]) for parent, count in parents.items()):
             yield "two answers to the same choice"
+        for other in elsewhere if not world else ():
+            owned = owned - _flood(data.tree.links, owned, other)
         loose = _loose(data.tree.links, owned, start) - (_without_path(data, build) if not world else set())
         if loose - _loose(data.tree.links, earlier, start) or (loose and jewel_gone):
             yield f"{name} tree is not connected"
+    for node in have - had:
+        if any(other not in have for other in nodes[node].needs):
+            yield f"{nodes[node].name} stays closed without {' and '.join(nodes[n].name for n in nodes[node].needs if n in nodes)}"
     options, attributes = (set(own.options), set(own.attributes)) if own else (set(), set())
     for node, choice in build.options:
         if node not in before and (node, choice) in options:
@@ -131,7 +141,8 @@ def _tree(data: GameData, build: Build, own: Build | None):
             yield f"no choice made on {nodes[node].name}"
     for node, choice in build.attributes:
         if node not in build.nodes or ((node, choice) not in attributes and (
-                nodes[node].kind != "attribute" or choice not in ("Strength", "Dexterity", "Intelligence"))):
+                nodes[node].kind != "attribute" or choice not in ("Strength", "Dexterity", "Intelligence")
+                and data.attribute_openers.get(choice) not in build.nodes)):
             yield "attribute chosen on a passive that offers none"
 
 
@@ -257,7 +268,12 @@ def _sockets(base, item: Item, old: Item | None) -> int:
 
 def _items(data: GameData, build: Build, goal, own: Build | None):
     kinds = {"Weapon 1": ("Weapon",), "Weapon 2": ("Offhand", "Weapon"), "Ring 1": ("Ring",),
-             "Ring 2": ("Ring",)}
+             "Ring 2": ("Ring",), "Ring 3": ("Ring",), **{slot: ("Rune",) for slot in BODY_RUNES}}
+    says = "\n".join(line for n in build.nodes if n in data.tree.nodes for line in data.tree.nodes[n].stats)
+    there = {*SLOTS, *(("Ring 3",) if "+1 Ring Slot" in says else ()), *(BODY_RUNES if "tattoo Runes onto your body" in says else ())}
+    body = build.item("Body Armour")
+    if "Can only use a Normal Body Armour" in says and body and body.rarity != "NORMAL" and (own is None or body != own.item("Body Armour")):
+        yield f"Body Armour: only a normal one can be worn, not {body.title}"
     had = dict(own.all_items()) if own else {}
     for where, item in build.all_items():
         # What the player had of it: the same item, preferably from the same place.
@@ -271,12 +287,21 @@ def _items(data: GameData, build: Build, goal, own: Build | None):
             continue
         if moved:
             jewel = where.startswith("Jewel")
-            if not jewel and where not in SLOTS:
+            if not jewel and where not in there:
                 yield f"there is no slot {where}"
             if base.slot not in (("Jewel",) if jewel else kinds.get(where, (where,))):
                 yield f"{where}: {item.base} does not go there"
             if base.level_req > build.level:
                 yield f"{where}: {item.base} needs level {base.level_req}"
+        if where in BODY_RUNES and not item.raw:
+            kinds_there = [r for kind in data.body_runes.get(where, ()) for r in kind]
+            if item.base not in kinds_there or item.runes or item.affixes:
+                yield f"{where}: {item.base} cannot be tattooed there"
+            if _too_expensive(data.rune_prices.get(item.base), goal):
+                yield f"{where}: {item.base} is too expensive"
+            continue
+        if item.rarity == "NORMAL" and item.affixes:
+            yield f"{where}: affixes on a normal item"
         if item.anoint and (old is None or item.anoint != old.anoint):
             if base.slot != "Amulet" or item.anoint not in data.anoints:
                 yield f"{where}: impossible anoint {item.anoint}"
@@ -333,8 +358,8 @@ def _made(data: GameData, where, item: Item, base, level, goal):
 
 def _limited_runes(data: GameData, build: Build | None) -> dict[str, list[str]]:
     together: dict[str, list[str]] = {}
-    for _, item in build.all_items() if build else ():
-        for rune in item.runes:
+    for where, item in build.all_items() if build else ():
+        for rune in item.runes + ((item.base,) if where in BODY_RUNES else ()):
             if rune in data.rune_limits:
                 together.setdefault(data.rune_limits[rune][0], []).append(rune)
     return together

@@ -333,7 +333,7 @@ function stats(job) {
     line.append(coloured(make("span"), s.label), coloured(make("span"), s.value)); return line;
   }));
 }
-const order = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
+const order = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt"];
 function items() {
   const place = i => { const n = order.indexOf(i.slot); return n < 0 ? 99 : n; };
   $("items").replaceChildren(...[...view.items].sort((a, b) => place(a) - place(b)).map(item => {

@@ -15,6 +15,7 @@ from itertools import combinations
 from ..model import Build
 from .core import BATCH, FULL_LOOK, Locks, Search, State, better, gain
 
+BEAM = 8             # ascendancies in the making that grow on, after every pair was looked at
 REACH = 9                    # longest path that is considered in one step
 SILENT = 0.002
 PAIR_POOL = 24               # 276 pairs
@@ -52,7 +53,8 @@ def _paths(search: Search, build: Build, ascendancy: bool, limit: int):
     data = search.data
     owned, _ = _rooted(search, build, ascendancy)
     return data.tree.reach(owned, data.start_of(build, ascendancy),
-                           ascendancy=data.world(build.ascendancy) if ascendancy else "", limit=limit)
+                           ascendancy=data.world(build.ascendancy) if ascendancy else "", limit=limit,
+                           blocked=data.locked(build.nodes))
 
 
 def _ideas(search: Search, build: Build, ascendancy: bool, limit: int):
@@ -85,7 +87,65 @@ def with_path(search: Search, build: Build, path) -> list[Build]:
                 jewels = [*jewels, search.memo["jewel"]]
             filled = [v.with_jewel(node, j) for v in versions for j in jewels]
             versions = [v for v in filled if not search.home or search.home.allows(v)] or versions
+        if node in search.data.attribute_openers.values():          # worth nothing before attributes are given up for it
+            versions += [_given_up(v, share) for v in versions for share in (0.4, 0.7, 1)]
+        for slot, item in search.memo.get("extras", {}).get(node, ()):         # a slot that it opens is empty
+            versions = [v if v.item(slot) or not _fits(search, v, item) else v.with_item(slot, item) for v in versions]
     return versions
+
+
+def _given_up(build: Build, share: float) -> Build:
+    """Damage instead of attributes, on a part of each."""
+    for name in ("Strength", "Dexterity", "Intelligence"):
+        nodes = [n for n, a in build.attributes if a == name]
+        for node in nodes[:round(share * len(nodes))]:
+            build = build.with_choice("attributes", node, "Damage")
+    return build
+
+
+def extras(search: Search, state: State) -> None:
+    from . import gear
+    search.memo["extras"] = gear.sample_extras(search, state)
+
+
+def ascend(search: Search, state: State) -> State:
+    """All big passives of the ascendancy chosen anew. Many pay off only in pairs, so every pair is measured,
+    and the best ones grow on."""
+    data, build = search.data, state.build
+    owned, other = _rooted(search, build, True)
+    keep = owned & search.locks.nodes
+    base = build.with_nodes(other)
+    if keep:
+        base = force(search, base, sorted(keep))
+        if base is None:
+            return grow(search, state, ascendancy=True)
+        for node, option in build.options:
+            if node in base.nodes:
+                base = base.with_choice("options", node, option)
+    extras(search, state)
+    best, beam, wide = state, [search.state(base)], True
+    while True:
+        ideas = {}
+        for now in beam:
+            free = free_points(search, now.build, True)
+            # the answers to a choice cost nothing, so one step more than there are points
+            for node, path in _paths(search, now.build, True, free + 1).items() if free >= 0 else ():
+                if (data.tree.nodes[node].kind in TARGETS or data.tree.nodes[node].parent) and data.tree.cost(path) <= free:
+                    ideas |= {b.key: b for b in with_path(search, now.build, path)}
+        if not ideas:
+            break
+        ranked = sorted(search.states(ideas.values()), key=lambda s: (-s.score, s.build.key))
+        top = ranked[0]
+        if better(top, best) and not legal(search, top.build):
+            top = search.state(_settled(search, top.build))
+        if better(top, best) and legal(search, top.build):
+            best = top
+        beam, wide = ranked if wide else ranked[:BEAM], False
+    return grow(search, best, ascendancy=True)
+
+
+def _fits(search: Search, build: Build, item) -> bool:
+    return search.data.bases[item.base].slot != "Rune" or search.data.rune_free(item.base, build)
 
 
 def _attribute(search: Search, build: Build, node: int) -> str:
@@ -93,6 +153,8 @@ def _attribute(search: Search, build: Build, node: int) -> str:
     if search.home and node in search.home.choices:
         return search.home.choices[node]
     chosen = [a for _, a in build.attributes]
+    if search.data.attribute_openers.get("Damage") in build.nodes:
+        return "Damage"
     return max(("Strength", "Dexterity", "Intelligence"), key=chosen.count) if chosen else "Intelligence"
 
 
@@ -109,6 +171,8 @@ def grow(search: Search, state: State, *, ascendancy: bool = False) -> State:
     if not ascendancy and "jewel" not in search.memo:
         from . import gear                  # an empty socket is worth nothing
         search.memo["jewel"] = gear.sample_jewel(search, state)
+    if ascendancy:
+        extras(search, state)
     while True:
         free = free_points(search, state.build, ascendancy)
         if free <= 0:
@@ -181,7 +245,18 @@ def _cuts(search: Search, build: Build, ascendancy: bool):
 
 
 def _settled(search: Search, build: Build) -> Build:
-    return build if search.home else search.data.settled(build)
+    """Without what hangs on nothing, and with no more passives than points: one that brought some can be gone."""
+    if search.home:
+        return build
+    data = search.data
+    build = data.settled(build)
+    while free_points(search, build, False) < 0:
+        owned = data.split(build)[0]
+        ends = [n for n in sorted(owned - search.locks.nodes) if sum(o in owned for o in data.tree.links[n]) <= 1]
+        if not ends:
+            break
+        build = data.settled(build.with_nodes(build.nodes - {min(ends, key=lambda n: (data.tree.nodes[n].kind in TARGETS, n))}))
+    return build
 
 
 def _words(text: str) -> set[str]:
@@ -213,6 +288,8 @@ def rebuild(search: Search, state: State, share: float, *, ascendancy: bool = Fa
             hint: str = "") -> State:
     """Tear out the weakest and some random parts, then grow again."""
     build = state.build
+    if ascendancy:
+        extras(search, state)
     cuts = _cuts(search, build, ascendancy)
     if not cuts:
         return grow(search, state, ascendancy=ascendancy)
@@ -259,7 +336,7 @@ def force(search: Search, build: Build, targets) -> Build | None:
         for target in wanted:
             if target in owned:
                 continue
-            path = data.tree.reach(owned, start, ascendancy=world).get(target)
+            path = data.tree.reach(owned, start, ascendancy=world, blocked=data.locked(build.nodes)).get(target)
             if path is None:
                 return None
             for version in with_path(search, build, path)[:1]:
@@ -281,7 +358,7 @@ def force(search: Search, build: Build, targets) -> Build | None:
 
 def fix_attributes(search: Search, state: State) -> State:
     """Move the free attribute choices to where gems and items need them."""
-    names = ("Strength", "Dexterity", "Intelligence")
+    names = ("Strength", "Dexterity", "Intelligence", *(n for n, by in search.data.attribute_openers.items() if by in state.build.nodes))
     size = max(1, len(state.build.attributes) // 2)
     while size:
         ideas = []

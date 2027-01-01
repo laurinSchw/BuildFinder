@@ -16,6 +16,12 @@ class Node:
     options: tuple[str, ...] = ()  # versions of a node, exactly one is chosen
     parent: int = 0              # of the nodes behind one parent only one may be taken
     free: bool = False           # costs no point
+    needs: tuple[int, ...] = ()  # passives somewhere else that have to be there first
+
+
+def _all(start) -> frozenset[int]:
+    """A few characters may begin in two places, then ``start`` is a set."""
+    return start if isinstance(start, frozenset) else frozenset((start,))
 
 
 class TreeGraph:
@@ -44,7 +50,8 @@ class TreeGraph:
         """
         rivals = {r for n in owned if n in self.rivals for r in self.rivals[n]}
         blocked = blocked | rivals if rivals else blocked
-        sources = [n for n in sorted(owned | {start}) if self._inside(n, start, ascendancy)]
+        starts = _all(start)
+        sources = [n for n in sorted(owned | starts) if self._inside(n, starts, ascendancy)]
         paths = {n: () for n in sources}
         queue = deque(sources)
         while queue:                       # free nodes are rare, plain BFS is enough
@@ -55,27 +62,28 @@ class TreeGraph:
             for other in self.links[here]:
                 if other in paths or other in blocked:
                     continue
-                if not self._inside(other, start, ascendancy):
+                if not self._inside(other, starts, ascendancy):
                     continue
                 paths[other] = path + (other,)
                 queue.append(other)
         return {n: p for n, p in paths.items() if p}
 
-    def _inside(self, node: int, start: int, ascendancy: str) -> bool:
+    def _inside(self, node: int, starts: frozenset[int], ascendancy: str) -> bool:
         n = self.nodes[node]
         if n.ascendancy != ascendancy:
             return False
-        return n.kind != "start" or node == start
+        return n.kind != "start" or node in starts
 
     def connected(self, owned: frozenset[int], start: int) -> frozenset[int]:
         """The part of ``owned`` that hangs together with ``start``."""
-        seen, queue = {start}, deque([start])
+        starts = _all(start)
+        seen, queue = set(starts), deque(sorted(starts))
         while queue:
             for other in self.links[queue.popleft()]:
                 if other in owned and other not in seen:
                     seen.add(other)
                     queue.append(other)
-        return frozenset(seen & (owned | {start})) - ({start} - owned)
+        return frozenset(seen & (owned | starts)) - (starts - owned)
 
     def is_connected(self, owned: frozenset[int], start: int) -> bool:
         return self.connected(owned, start) == owned
@@ -93,15 +101,15 @@ class TreeGraph:
     def trim(self, owned: frozenset[int], start: int, keep=frozenset(),
              begin=None) -> frozenset[int]:
         """Drop dead ends that are plain path nodes, everywhere or from ``begin`` on."""
-        rest = set(owned)
+        rest, starts = set(owned), _all(start)
         queue = deque(sorted(rest) if begin is None else begin)
         while queue:
             node = queue.popleft()
-            if node not in rest or node == start or node in keep:
+            if node not in rest or node in starts or node in keep:
                 continue
             if self.nodes[node].kind not in ("normal", "attribute"):
                 continue
-            around = [o for o in self.links[node] if o in rest or o == start]
+            around = [o for o in self.links[node] if o in rest or o in starts]
             if len(around) <= 1:
                 rest.discard(node)
                 queue.extend(around)

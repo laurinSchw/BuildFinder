@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import asdict, is_dataclass, replace
 
 from ..gamedata import GameData
-from ..model import Build, Goal, Item, SLOTS
+from ..model import ALL_SLOTS, Build, Goal, Item
 from ..realism import Verdict, defence_factor, defence_value
 from .core import Locks
 
@@ -100,7 +100,7 @@ class Home:
         """How much a player has to do to get from the own build to this one."""
         items = dict(build.items)
         count = 0.0
-        for slot in SLOTS:
+        for slot in ALL_SLOTS:
             old, new = self.items.get(slot), items.get(slot)
             if old is new or old == new:
                 continue
@@ -151,7 +151,7 @@ class Home:
         if not data.hands_fit(build.item("Weapon 1"), build.item("Weapon 2")):
             found.add("hands")
         items = [i for _, i in build.all_items()]
-        limited = [data.rune_limits[r] for i in items for r in i.runes if r in data.rune_limits]
+        limited = [data.rune_limits[r] for r in build.runes() if r in data.rune_limits]
         limits = {
             "unique": ((i.unique, data.uniques[i.unique].limit) for i in items if i.unique in data.uniques),
             "runes": limited,
@@ -200,14 +200,14 @@ class Home:
                 without[node, info.name] = build.with_nodes(build.nodes - {node})
         for where, item in (*build.items, *build.jewels):
             jewel = where in self.jewels
-            if item.own and item.unique and where not in self.locks.slots and (jewel or where in SLOTS):
+            if item.own and item.unique and where not in self.locks.slots and (jewel or where in ALL_SLOTS):
                 take_off = build.with_jewel if jewel else build.with_item
                 without[where, item.unique] = take_off(where, None)
         now, *others = evaluate.many([build, *without.values()])
         unseen = [what for what, verdict in zip(without, others) if _same(now.facts, verdict.facts)]
         places = {where for where, _ in unseen}
         self.locks = replace(self.locks, nodes=self.locks.nodes | {p for p in places if isinstance(p, int)},
-                             slots=self.locks.slots | {p for p in places if p in SLOTS or p in self.jewels})
+                             slots=self.locks.slots | {p for p in places if p in ALL_SLOTS or p in self.jewels})
         return [name for _, name in unseen]
 
     def stray(self, build: Build) -> frozenset[int]:

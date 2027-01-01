@@ -25,11 +25,13 @@ def item_text(data: GameData, item: Item) -> str:
     if item.rarity == "UNIQUE":
         return resolved(data.uniques[item.unique], item.choices)
     base = data.bases[item.base]
+    if base.slot == "Rune":
+        return base.name
     implicits = [f"{{range:0.5}}{line}" for line in base.implicit.split("\n") if line]
     lines = [f"{{range:{a.roll:g}}}{line}" for a in item.affixes for line in data.mods[a.mod].lines]
     if item.anoint:
         implicits.insert(0, f"{{enchant}}Allocates {item.anoint}")
-    head = ["Rarity: RARE", RARE, base.called or base.name, f"Item Level: {data.rules.item_level}"]
+    head = [*(["Rarity: NORMAL"] if item.rarity == "NORMAL" else ["Rarity: RARE", RARE]), base.called or base.name, f"Item Level: {data.rules.item_level}"]
     if base.type_id:
         head.append(f"Base Type Id: {base.type_id}")
     if RADIUS in base.tags:

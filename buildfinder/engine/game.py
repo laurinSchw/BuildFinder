@@ -5,6 +5,7 @@ import re
 from dataclasses import replace
 
 from ..gamedata import GRIPPED, Base, GameData, Mod, Plan, Skill, Support, Unique
+from ..model import BODY_RUNES
 from ..treegraph import Node, TreeGraph
 
 WEAPONS = {"Bow", "Claw", "Crossbow", "Dagger", "Flail", "One Hand Axe", "One Hand Mace", "One Hand Sword",
@@ -167,11 +168,22 @@ PLANS = (
     Plan("two big weapons", ("Giant's Blood",), weapons=GRIPPED),
     Plan("bow and wand", ("Arcane Archery",), weapons=frozenset({"Bow"})),
     Plan("staff and focus", ("Instruments of Power",), weapons=frozenset({"Staff"})),
+    Plan("normal armour", ("Smith's Masterwork", "Tantalum Alloy", "Coal Stoker"), single=True),
+    Plan("three rings", ("Unfurled Finger",), single=True),
+    Plan("path of the sorceress", ("Path of the Sorceress",), single=True),
+    Plan("path of the warrior", ("Path of the Warrior",), single=True),
+    Plan("unseen path", ("The Unseen Path",), single=True),
+    Plan("traveller's wisdom", ("Traveller's Wisdom",), single=True),
     Plan("talisman and sceptre", ("Lord of the Wilds",), weapons=frozenset({"Talisman"})),
     *(Plan(f"triggered by {gem}", trigger=gem) for gem in TRIGGERS),
     *(Plan(f"used by {gem}", trigger=gem) for gem in BY_TOTEM),
 )
 GRIP = re.compile(r"wield Two-Handed Axes, Maces and Swords in one hand", re.I)
+OPENS = {"+1 Ring Slot": ("Ring 3",), "Can tattoo Runes onto your body": BODY_RUNES}     # what a passive says -> slots
+LEAP = "in Very Large Radius of allocated Keystone Passive Skills can be allocated"
+MORE_POINTS = re.compile(r"Grants (\d+) Passive Skill Point")
+MORE_STARTS = re.compile(r"Can Allocate Passive Skills from the (\w+)'s starting point")
+PLAIN_ONLY = "Can only use a Normal Body Armour"
 PAIR = re.compile(r"You can equip a (?:non-Unique )?(\w+) while wielding a (\w+)")
 
 
@@ -191,7 +203,7 @@ def game_data(raw: dict) -> GameData:
         if n["closed"]:
             continue
         nodes[n["id"]] = Node(n["id"], n["name"], n["kind"], tuple(n["links"]), n["ascendancy"],
-                              tuple(n["stats"]), tuple(n["options"]), n["parent"], n["free"])
+                              tuple(n["stats"]), tuple(n["options"]), n["parent"], n["free"], tuple(n["needs"]))
     classes = {c["ascendancy"]: c["class"] for c in raw["classes"]}
     starts = {c["class"]: c["start"] for c in raw["classes"]}
     starts |= {c["ascendancy"]: c["ascendStart"] for c in raw["classes"]}
@@ -208,7 +220,7 @@ def game_data(raw: dict) -> GameData:
     mods, base_mods = _mods(raw, bases)
     return GameData(
         tree=TreeGraph(nodes), skills=skills, supports=supports, fits=fits,
-        bases={n: b for n, (b, _) in bases.items()}, mods=mods, base_mods=base_mods,
+        bases={n: b for n, (b, _) in bases.items()} | {r["name"]: Base(r["name"], "Rune", level_req=r["level"]) for r in raw["runes"] if r["body"]}, mods=mods, base_mods=base_mods,
         uniques=uniques, runes=_runes(raw, bases), classes=classes, starts=starts,
         worlds=worlds, plans=PLANS,
         near={n["name"]: frozenset(n["near"]) & usable for n in raw["nodes"] if n["near"]},
@@ -218,6 +230,14 @@ def game_data(raw: dict) -> GameData:
         grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))),
         pairs=tuple((frozenset({n["id"]}), found[2], found[1]) for n in raw["nodes"]
                     for found in PAIR.finditer("\n".join(n["stats"]))), rune_limits={r["name"]: (r["limitId"], r["limit"]) for r in raw["runes"] if r["limit"]},
+        body_runes=_body_runes(raw), openers={slot: n["id"] for n in raw["nodes"] if not n["closed"] for says, slots in OPENS.items()
+                                              if says in "\n".join(n["stats"]) for slot in slots},
+        wide={n["id"]: frozenset(k for k in n["wide"] if k in usable and nodes[k].kind != "keystone") for n in raw["nodes"] if n["wide"] and n["id"] in nodes},
+        leaping=frozenset(n["id"] for n in raw["nodes"] if LEAP in "\n".join(n["stats"])),
+        attribute_openers={o["name"]: o["by"] for n in raw["nodes"] for o in n["opens"]},
+        more_points={n["id"]: int(found[1]) for n in raw["nodes"] if (found := MORE_POINTS.search("\n".join(n["stats"])))},
+        more_starts={n["id"]: starts[found[1]] for n in raw["nodes"] if (found := MORE_STARTS.search("\n".join(n["stats"]))) and found[1] in starts},
+        plain_only=frozenset(n["id"] for n in raw["nodes"] if PLAIN_ONLY in "\n".join(n["stats"])),
         rune_levels={r["name"]: r["level"] for r in raw["runes"]},
         anoints=tuple(sorted({n["name"] for n in raw["nodes"] if n["anoint"] and n["kind"] == "notable"
                               and not n["ascendancy"]})),
@@ -416,8 +436,25 @@ def _barred(mod) -> frozenset[str]:
     return frozenset(keys)
 
 
+def _kinds(runes) -> tuple[tuple[str, ...], ...]:
+    """Runes that differ in numbers alone are one kind, strongest first."""
+    kinds: dict[tuple, list] = {}
+    for rune in runes:
+        if rune["lines"]:
+            shape = tuple(re.sub(r"[\d.]+", "#", line) for line in rune["lines"])
+            size = sum(float(x) for line in rune["lines"] for x in re.findall(r"\d+\.?\d*", line))
+            kinds.setdefault(shape, []).append((-size, rune["name"]))
+    return tuple(sorted(tuple(dict.fromkeys(n for _, n in sorted(k))) for k in kinds.values()))
+
+
+def _body_runes(raw) -> dict[str, tuple[tuple[str, ...], ...]]:
+    """What can be tattooed there."""
+    return {slot: _kinds(r for r in raw["runes"] if r["body"] and r["slot"] in (slot.partition(" Rune")[0].lower(), "armour"))
+            for slot in BODY_RUNES}
+
+
 def _runes(raw, bases) -> dict[str, tuple[tuple[str, ...], ...]]:
-    """Runes per base. Those that differ in numbers alone are one kind, strongest first."""
+    """Runes per base."""
     by_slot: dict[str, dict[str, dict]] = {}
     for rune in raw["runes"]:
         by_slot.setdefault(rune["slot"], {})[rune["name"]] = rune
@@ -430,15 +467,7 @@ def _runes(raw, bases) -> dict[str, tuple[tuple[str, ...], ...]]:
             else "caster" if base.weapon in ("Wand", "Staff", "Focus", "Sceptre") else "weapon"
         slots = (kind, wide)
         if slots not in known:
-            kinds: dict[tuple, list] = {}
-            for slot in slots:
-                for rune in by_slot.get(slot, {}).values():
-                    if not rune["lines"]:
-                        continue
-                    shape = tuple(re.sub(r"[\d.]+", "#", line) for line in rune["lines"])
-                    size = sum(float(x) for line in rune["lines"] for x in re.findall(r"\d+\.?\d*", line))
-                    kinds.setdefault(shape, []).append((-size, rune["name"]))
-            known[slots] = tuple(sorted(tuple(dict.fromkeys(n for _, n in sorted(k))) for k in kinds.values()))
+            known[slots] = _kinds(rune for slot in slots for rune in by_slot.get(slot, {}).values())
         result[name] = known[slots]
     return result
 

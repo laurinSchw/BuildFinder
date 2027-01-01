@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from ..model import Build, SLOTS
+from ..model import ALL_SLOTS, Build
 from .core import State
 from .home import Home, loose, minions, same_item
 
@@ -51,7 +51,7 @@ def back(search, state: State) -> State:
 
 
 def _items(home: Home, now: Build, aim: Build):
-    for slot in SLOTS:
+    for slot in ALL_SLOTS:
         old, new = now.item(slot), aim.item(slot)
         if old == new:
             continue
@@ -124,7 +124,7 @@ def _tree(home: Home, measure, now: Build, aim: Build, ascendancy: bool) -> list
                 build = build.with_jewel(node, jewels[node])
         return _choose(build, aim, nodes - have)
 
-    limit = max(data.points(now.level)[ascendancy], home.points[ascendancy])
+    limit = max(data.points_of(now)[ascendancy], home.points[ascendancy])
     stray = frozenset().union(*(part - tree.connected(part, start) for part in (have, want)))
 
     def without(owned, node):

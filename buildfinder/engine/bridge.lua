@@ -129,8 +129,17 @@ local function nodeFacts(id, node)
 			if other.isMultipleChoice then parent = other.id end
 		end
 	end
-	local links = list()
+	-- Of the weapon masteries each set of weapons gets one. There is one set here.
+	local mastery = node.isOnlyWeaponSet and node.ascendancyName and node.isFreeAllocate and #node.linkedId == 1
+	if mastery then parent = node.linkedId[1] end
+	local links, needs, opens = list(), list(), list()
 	for _, other in ipairs(node.linkedId) do t_insert(links, other) end
+	for _, other in ipairs(node.unlockConstraint and node.unlockConstraint.nodes or {}) do t_insert(needs, other) end
+	if node.isAttribute then
+		for _, option in ipairs(node.options) do
+			for _, by in ipairs(option.unlockedBy or {}) do t_insert(opens, { name = option.dn, by = by }) end
+		end
+	end
 	local stats = list()
 	for _, line in ipairs(node.sd or {}) do t_insert(stats, line) end
 	-- What lies around it, for jewels that need no path to the passives there: small circles around
@@ -141,17 +150,18 @@ local function nodeFacts(id, node)
 		table.sort(found)
 		return found
 	end
-	local near, rings = list(), list()
-	if kind == "keystone" and not node.ascendancyName then near = around(build.spec.tree.keystoneMap[node.dn], 1)
+	local near, rings, wide = list(), list(), list()
+	if kind == "keystone" and not node.ascendancyName then
+		near, wide = around(build.spec.tree.keystoneMap[node.dn], 1), around(build.spec.tree.keystoneMap[node.dn], 4)
 	elseif kind == "socket" then for ring = 5, 12 do t_insert(rings, around(build.spec.nodes[id], ring)) end end
 	return {
-		near = near, rings = rings,
+		near = near, rings = rings, wide = wide, needs = needs, opens = opens,
 		id = id, name = node.dn or node.name or "", kind = kind, links = links, stats = stats,
 		ascendancy = node.ascendancyName or "", options = options, labels = labels, parent = parent,
 		free = (node.isFreeAllocate or node.isMultipleChoiceOption) and true or false,
 		anoint = recipe(node),
 		-- passives that only open under conditions the search does not know
-		closed = (node.unlockConstraint or node.variantRequirement or node.isOnlyWeaponSet
+		closed = (node.variantRequirement or node.isOnlyWeaponSet and not mastery
 			or node.isQuestReward or node.isQuestFlagNode or node.isGrantedPassive or node.sinister
 			or node.type == "Mastery" or node.type == "OnlyImage") and true or false,
 	}
@@ -274,7 +284,7 @@ local function itemData()
 			local lines = list()
 			for _, line in ipairs(mod) do t_insert(lines, line) end
 			t_insert(runes, { name = name, slot = slot, level = mod.levelReq or 0, limit = mod.limit or 0,
-				limitId = mod.limitId or name, kind = mod.type or "", lines = lines })
+				limitId = mod.limitId or name, body = mod.canSocketInChakraSlots and not mod.isSocketBound or false, kind = mod.type or "", lines = lines })
 		end
 	end
 	for _, item in pairs(main.uniqueDB.list) do
@@ -597,7 +607,7 @@ local grantedCache = {}
 local RENEWED = { SigilOfPowerPlayer = true, DemonFormPlayer = true }		-- not always on, but there is a rule for them in PARTIAL
 local function isPersistent(skillId)
 	local effect = d.skills[skillId]
-	if RENEWED[skillId] then return true end
+	if RENEWED[skillId] or BF_TRIGGERED[skillId] then return true end
 	local types = effect and effect.skillTypes
 	return types and (types[SkillType.Persistent] or types[SkillType.HasReservation]) and not effect.minionList
 		and not types[SkillType.Triggered] and not types[SkillType.Meta] and not types[SkillType.Herald]
@@ -1061,6 +1071,7 @@ local function usedEvery(env, other, freezes, electrocutes)
 		local more = calcLib.mod(other.skillModList, other.skillCfg, "GloryGeneration")
 		for _, way in ipairs(allChargeWays(env)) do if way.event == "bannerGlory" then more = more + way.chance end end
 		local glory = attacks * GLORY_PER_HIT * more
+		for _, way in ipairs(allChargeWays(env)) do if way.event == "gloryEverySecond" then glory = glory + way.chance end end
 		local lasts = calcSkillDuration(other.skillModList, other.skillCfg, other.skillData, env, env.enemyDB)
 		return glory > 0 and m_max(GLORY_FOR_BANNER / glory, lasts) or nil, lasts
 	elseif types[SkillType.AppliesCurse] and not types[SkillType.Aura] and not types[SkillType.Triggered]
@@ -1126,6 +1137,8 @@ local function releaseTime(skill)
 	return 0
 end
 
+local states = {}			-- what PoB wants to be told: modifier -> how much, or true. See statesOf
+
 local function facts(env)
 	local o, skill = env.player.output, env.player.mainSkill
 	local effect = skill.activeEffect.grantedEffect
@@ -1156,7 +1169,8 @@ local function facts(env)
 		local perHit = n("HitChance") / 100 * (o.HitSpeed or o.Speed or 0) * (o.DpsMultiplier or 1) * count
 		local interval = (o.Speed or 0) > 0 and 1 / o.Speed or nil
 		local lasting = o.HitSpeed and o.Duration and o.Speed and not data.triggered
-		add("hit", n("TotalDPS") * count, { duration = lasting and o.Duration or nil, interval = lasting and interval or nil,
+		-- What an ascendancy adds to hits but not to their ailments, see ascended.lua.
+		add("hit", n("TotalDPS") * count * (states.ascended and not (more and more.minion) and states.ascended.hits or 1), { duration = lasting and o.Duration or nil, interval = lasting and interval or nil,
 			lasting = lasting and true or false, count = count })
 		-- Of the rest an enemy only suffers from the strongest one, however many cause it.
 		add("damage over time", n("TotalDot"), { kind = "dot", duration = o.Duration, interval = interval, lasting = o.Duration and true or false })
@@ -1253,7 +1267,7 @@ local function facts(env)
 	do
 		local part = 0
 		for _, way in ipairs(allChargeWays(env)) do if way.event == "breakArmour" then part = part + way.chance end end
-		breaking = hitsPerSecond(o) * (n("ArmourBreakPerHit") + part * n("AverageHit") * calcLib.mod(skill.skillModList, skill.skillCfg, "ArmourBreakPerHit"))
+		breaking = hitsPerSecond(o) * (n("ArmourBreakPerHit") + part * (tonumber(o.AverageHit or (o.MainHand or {}).AverageHit) or 0) * calcLib.mod(skill.skillModList, skill.skillCfg, "ArmourBreakPerHit"))
 	end
 	local placed = 0		-- share of the time that a banner stands
 	local freezes, electrocutes = eventRate(o, "Freeze", hitsPerSecond(o)), eventRate(o, "Electrocute", hitsPerSecond(o))
@@ -1437,7 +1451,6 @@ local charges = {}		-- kind -> how many the character has on average
 local infusing = 0			-- infusions that the main skill consumes per second, if it has just taken one, see infusedFacts
 local infusedFlag			-- the setting for a skill that has just taken one
 local forgedShare			-- how many uses find enough Rage for Rageforged, nil: all of them
-local states = {}			-- what PoB wants to be told: modifier -> how much, or true. See statesOf
 local damageOnly = false	-- leave out effective HP and the largest hits, that is almost half of the work. The caller has it from another run
 local RECENTLY = 4			-- seconds
 local function costsWard(skill)		-- does every use of it take Runic Ward?
@@ -1454,10 +1467,13 @@ local function calculate(conditions, onlyDamage)
 		env.modDB:NewMod("Condition:Use" .. kind .. "Charges", "FLAG", true, "Finder")
 		env.modDB:NewMod(kind .. "Charges", "OVERRIDE", count, "Finder")
 	end
+	for _, rule in ipairs(states.ascended or {}) do
+		for _, mod in ipairs(rule.mods) do env.modDB:AddMod(mod) end
+	end
 	for name, value in pairs(states) do
-		local enemy = name:match("^enemy (.+)")
+		local enemy = name ~= "ascended" and name:match("^enemy (.+)")
 		local db = enemy and env.enemyDB or env.modDB
-		db:NewMod(enemy or name, value == true and "FLAG" or "BASE", value, "Finder")
+		if name ~= "ascended" then db:NewMod(enemy or name, value == true and "FLAG" or "BASE", value, "Finder") end
 	end
 	if infusing > 0 then env.modDB:NewMod("Condition:InfusionConsumedRecently", "FLAG", true, "Finder") end
 	if brokenArmour then
@@ -1669,6 +1685,9 @@ local function chargeWays(line, found)
 	if gained then t_insert(found, { event = "manaFlask", chance = tonumber(gained) }) end
 	local glory = line:match("^(%d+)%% increased glory generation for banner skills$")
 	if glory then t_insert(found, { event = "bannerGlory", chance = tonumber(glory) / 100 }) end
+	glory = line:match("^banners gain (%d+) glory per second$")
+	if glory then t_insert(found, { event = "gloryEverySecond", chance = tonumber(glory) }) end
+	if line == "skills which require glory generate 3 glory every 2 seconds" then t_insert(found, { event = "gloryEverySecond", chance = 1.5 }) end
 	local rage = line:match("^gain (%d+) rage on melee hit$") or line:match("^gain (%d+) rage on hit$")
 	if rage then t_insert(found, { event = "rageOnHit", chance = tonumber(rage) }) end
 	if line == "gain 1 rage when your hit ignites a target" then t_insert(found, { event = "rageOnIgnite", chance = 1 }) end
@@ -1928,9 +1947,12 @@ local function demonForm(env)
 	local o, skill = env.player.output, env.player.mainSkill
 	local life, regenerates = tonumber(o.Life) or 0, tonumber(o.LifeRegenRecovery) or 0
 	if life < 100 or not skill.skillTypes[SkillType.Spell] or skill.minion then return end
-	local lost, flames, seconds = 0, 0, 0
+	local lost, flames, seconds, most = 0, 0, 0, 10
+	for _, node in pairs(env.allocNodes) do
+		if node.ascendancyName and node.sd and node.sd[1] == "Demonflame has no maximum" then most = math.huge end
+	end
 	while seconds < 60 do
-		local now = m_min(seconds + 1, 10)
+		local now = m_min(seconds + 1, most)
 		lost = m_max(lost + now * DEMONFLAME - regenerates, 0)
 		if lost > life / 2 then break end
 		seconds, flames = seconds + 1, flames + now
@@ -2085,6 +2107,7 @@ local function statesOf(env)
 			found["Condition:BannerPlanted"], found["Condition:UsedGlorySkillInPast20Sec"], any = true, true, true
 		end
 	end
+	any = bf_ascended(env, plainFacts, found, hitsPerSecond(env.player.output)) or any		-- see ascended.lua
 	return any and found or nil
 end
 
@@ -2134,6 +2157,11 @@ local function withCharges()
 			states["Multiplier:RageStack"] = 10
 		end
 		charges, staff, states, result.chargeRates, result.staff = {}, nil, {}, rates, share
+		if more and more.ascended then
+			result.ascended = list()
+			for _, rule in ipairs(more.ascended) do t_insert(result.ascended, { from = rule.from, says = rule.says, text = rule.text }) end
+			more.ascended = nil
+		end
 		result.states, result.demonShare, demon = more, demon and demon.share, nil
 		result.hopefulHit = hopeful		-- what PoB shows by itself, before Rage and the like
 	else
@@ -2627,6 +2655,37 @@ local function allyFacts(helpers)
 	return found
 end
 
+-- Skills that passives trigger and that deal damage on their own, see ascended.lua.
+function BF_TRIGGERS(result)
+	local groups, found, c = build.skillsTab.socketGroupList, list(), nil
+	if playerEnv or lastEnv.player.mainSkill.skillTypes[SkillType.SummonsTotem] or lastEnv.player.mainSkill.minion then return found end
+	for index, group in ipairs(groups) do
+		local gem = group.enabled and group.source and group.gemList[1]
+		local rule = gem and BF_TRIGGERED[gem.skillId]
+		if rule then
+			c = c or BF_CONTEXT(lastEnv, result, hitsPerSecond(lastEnv.player.output))
+			local set, dps = gem.statSet, 0
+			charges, states = result.charges or {}, copyTable(result.states or {})
+			states.ascended = {}
+			for _, one in ipairs(result.ascended or {}) do if one.text then t_insert(states.ascended, { mods = BF_SPOKEN(one.text) }) end end
+			build.mainSocketGroup = index
+			for part, rate in pairs(rule(c)) do
+				gem.statSet = { [gem.skillId] = part }
+				local ok, env = pcall(calculate, nil, true)
+				if ok and rate > 0 then
+					local o = env.player.output
+					if (tonumber(o.Cooldown) or 0) > 0 then rate = m_min(rate, 1 / o.Cooldown) end
+					-- a storm stays and hits again and again
+					dps = dps + rate * (tonumber(o.AverageDamage or (o.MainHand or {}).AverageDamage) or 0) * (o.HitSpeed and o.Duration and o.HitSpeed * o.Duration or 1)
+				end
+			end
+			gem.statSet, build.mainSocketGroup, charges, states = set, 1, {}, {}
+			if dps > 0 then t_insert(found, { name = d.skills[gem.skillId].name, dps = dps }) end
+		end
+	end
+	return found
+end
+
 local function fillSpirit(want)
 	if not want.groups[1] or want.groups[1].count ~= 0 then return end
 	local gem = leadingGem(build.skillsTab.socketGroupList[1])
@@ -2660,6 +2719,7 @@ function bf_measure(text)
 	playerEnv = nil
 	local result = totemFacts(want.blend)
 	if not handsFit() then t_insert(result.problems, "nobody can hold both of these weapons") end
+	result.triggers = BF_TRIGGERS(result)
 	if #allies > 0 then result.allies = allyFacts(result.helpers) end
 	if lost then t_insert(result.problems, lost .. " is not granted by any item or passive") end
 	return toJson(result)
@@ -2681,6 +2741,8 @@ local SETTINGS = {
 	["Multiplier:SacrificialFlame"] = "multiplierSacrificialFlame", ["Multiplier:ResonanceCount"] = "configResonanceCount",
 	["Multiplier:SigilOfPowerStage"] = "sigilOfPowerStages", ["Multiplier:PurpleFlamesCount"] = "purpleFlameStacks",
 	["Multiplier:ScavengedPlatingStacks"] = "scavengedPlatingStacks", ["Multiplier:JaggedEdgeShards"] = "jaggedEdgeShards",
+	["Multiplier:Tailwind"] = "multiplierTailwind", ["enemy SelfCritChance"] = "enemyCriticalWeaknessStacks",
+	["enemy Multiplier:ShockStacks"] = "ShockStacks",
 }
 local function explain(result)
 	local tab = build.configTab
@@ -2689,6 +2751,12 @@ local function explain(result)
 		local setting = SETTINGS[name]
 		if name:find("Exposure$") then value = value >= 15 or nil end		-- PoB only knows all of it or nothing
 		if setting then input[setting] = value end
+	end
+	if input.enemyCriticalWeaknessStacks and input.enemyCriticalWeaknessStacks > 0 then input.conditionEnemyCriticalWeakness = true end
+	local said = {}
+	for _, rule in ipairs(result.ascended or {}) do t_insert(said, rule.text) end
+	if said[1] then
+		tab.configSets[tab.activeConfigSetId].customModsList = { { title = BF_OURS, enabled = true, text = table.concat(said, "\n") } }
 	end
 	for _, helper in ipairs(result.helpers or {}) do
 		if helper.name == "Sigil of Power" and input.sigilOfPowerStages then input.sigilOfPowerStages = math.floor(4 * (helper.share or 1) + 0.5) end
@@ -2729,6 +2797,7 @@ function bf_save(text)
 	items.items = all
 	for id in pairs(want.choices) do spec.hashOverrides[id] = nil end
 	currentGoal = nil		-- the next build starts without these settings
+	build.configTab.configSets[build.configTab.activeConfigSetId].customModsList = {}
 	return xml
 end
 
@@ -2821,7 +2890,7 @@ local function loadForeign(text)
 	-- are not running all the time.
 	local config, party, ignored = build.configTab, build.partyTab, list()
 	for _, block in ipairs(config.configSets[config.activeConfigSetId].customModsList or {}) do
-		if block.enabled ~= false and (block.text or ""):match("%S") then ignored[1] = "modifiers typed in by hand" end
+		if block.enabled ~= false and block.title ~= BF_OURS and (block.text or ""):match("%S") then ignored[1] = "modifiers typed in by hand" end
 	end
 	config.configSets[config.activeConfigSetId].customModsList = {}
 	if #party.enemyModList > 0 or next(party.actor.Aura) or next(party.actor.Curse) or next(party.actor.Warcry) or next(party.actor.Link)
@@ -2850,6 +2919,7 @@ function bf_measure_xml(text, how)
 		playerEnv = nil
 		if main then useAsMain(groups, main, enemy, "," .. army .. ",") else setGoal({ enemy = enemy }, build.characterLevel, false) end
 		local result = totemFacts(blend)
+		result.triggers = BF_TRIGGERS(result)
 		if #allies > 0 then result.allies = allyFacts(result.helpers) end
 		return toJson(result)
 	end)

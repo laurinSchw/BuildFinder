@@ -10,7 +10,7 @@ import re
 from dataclasses import replace
 
 from ..gamedata import CHEAP, FREEING, OFFERS, RADIUS, for_sale, limits
-from ..model import Item, SLOTS
+from ..model import BODY_RUNES, Item
 from .core import Search, State, better, gain
 from .home import corrupted, mirrored
 
@@ -39,13 +39,14 @@ def worn(build, where) -> Item | None:
 
 def places(search: Search, build) -> list:
     sockets = [n for n in sorted(build.nodes) if search.data.tree.nodes[n].kind == "socket"]
-    return [s for s in SLOTS if search.data.bases_for(s, build) or search.data.givers(s, build)] + sockets
+    return [s for s in search.data.slots(build)
+            if s in BODY_RUNES or search.data.bases_for(s, build) or search.data.givers(s, build)] + sockets
 
 
 def fit(search: Search, state: State, where) -> State:
     """Best self-made or unique item for one place, or what the player has for it."""
     item = worn(state.build, where)
-    if item is not None and item.own:
+    if item is not None and item.own and where not in BODY_RUNES:
         state = runes(search, state, where)
     if where in search.locks.slots:
         return state
@@ -88,8 +89,35 @@ def stripped(search: Search, build, where):
     return place(search, build, where, replace(new, anoint=_anoint_of(search, old)))
 
 
+def body_rune(search: Search, state: State, where) -> State:
+    """The best rune for one place in the body."""
+    data = search.data
+    choices = data.runes_for(where, search.evaluate.goal, search.item_level(state.build))
+    bare = state.build.with_item(where, None)
+    return search.best(state, [bare.with_item(where, Item(r, "NORMAL")) for r in choices if data.rune_free(r, bare)])
+
+
+def sample_extras(search: Search, state: State) -> dict[int, tuple[tuple[str, Item], ...]]:
+    """Passive that opens slots -> something good for them. Without it such a passive looks worthless."""
+    data, found = search.data, dict(search.memo.get("extras", {}))
+    world = data.world(state.build.ascendancy)
+    for node in sorted(set(data.openers.values())):
+        slots = [s for s, opener in data.openers.items() if opener == node]
+        if node in state.build.nodes:
+            found[node] = tuple((s, state.build.item(s)) for s in slots if state.build.item(s))
+        if node in found or data.tree.nodes[node].ascendancy != world:
+            continue
+        new = search.state(state.build.with_nodes(state.build.nodes | {node}))
+        for slot in slots:
+            new = craft(search, new, slot)
+        found[node] = tuple((s, new.build.item(s)) for s in slots if new.build.item(s))
+    return found
+
+
 def craft(search: Search, state: State, where, only=None) -> State:
     data = search.data
+    if where in BODY_RUNES:
+        return body_rune(search, state, where)
     bases = [b for b in data.bases_for(slot_name(where), state.build) if not only or b.name in only]
     if not only:                # jewels with a radius have a move of their own, but one that is there gets its chance
         now = worn(state.build, where)
@@ -281,7 +309,7 @@ def sample_jewel(search: Search, state: State) -> Item | None:
     """A good ordinary jewel for this build, to know what a socket is worth."""
     tree = search.data.tree
     owned, _ = search.data.split(state.build)
-    paths = tree.reach(owned, search.data.start_of(state.build))
+    paths = tree.reach(owned, search.data.start_of(state.build), blocked=search.data.locked(state.build.nodes))
     sockets = [(len(p), n) for n, p in paths.items() if tree.nodes[n].kind == "socket"]
     if not sockets:
         return None

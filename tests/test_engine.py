@@ -402,7 +402,9 @@ class OldBuilds(Engine):
                 hit = new.extra["hopefulHit"]
                 rage = 1 + (new.extra.get("rage") or 0) / 100       # the old program did not count it, and no shock
                 rage *= 1 + (new.extra.get("states") or {}).get("enemy ShockVal", 0) / 100
-                self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), rage * hit + 1)
+                for rule in new.extra.get("ascended") or ():        # nor what its ascendancy brings in a fight
+                    rage *= 1 + int(rule["says"].split("%")[0]) / 100
+                self.assertLessEqual(sum(s.dps for s in new.sources if s.name == "hit"), 1.002 * rage * hit)
                 if stem in same_hit:
                     self.assertAlmostEqual(hit / old["TotalDPS"], 1, places=4)
                 else:
@@ -417,7 +419,7 @@ class OldBuilds(Engine):
             code.write_text(pobcode.encode(xml), encoding="utf-8")
             done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
                                   capture_output=True, text=True)
-            self.assertIn("Lightning Arrow: 484k DPS, 13.8k EHP", done.stdout, done.stderr)
+            self.assertIn("Lightning Arrow: 572k DPS, 13.8k EHP", done.stdout, done.stderr)
             code.write_text("nonsense", encoding="utf-8")
             done = subprocess.run([sys.executable, "-m", "buildfinder", "measure", str(code)], cwd=ROOT,
                                   capture_output=True, text=True)

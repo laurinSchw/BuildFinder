@@ -229,8 +229,8 @@ class Finder:
         state = self.search.state(self.dress(build, plan))
         arm = Arm(ascendancy, plan, state, locks)
         search = self._for(arm, self.effort.first)
-        for ascending in (True, False):
-            state = self._within(search, state, lambda s, st: tree.grow(s, st, ascendancy=ascending))
+        for step in (tree.ascend, tree.grow):
+            state = self._within(search, state, step)
         arm.state = state
         return arm if state.score > 0 else None
 
@@ -338,9 +338,10 @@ class Finder:
             state = army.optimise(search, supports.for_minions(search, state))
             state = supports.for_buffs(search, buffs.optimise(search, state))
             search.memo.pop("jewel", None)
+            search.memo.pop("extras", None)
             state = tree.rebuild(search, state, 0.3) if better(state, before) else state
             state = max(before, state, key=lambda s: s.score)
-            state = tree.grow(search, state, ascendancy=True)
+            state = tree.ascend(search, state)
             state = tree.choose_rewards(search, gear.anoint(search, state))
             if gain(state, before) < little:
                 break
@@ -452,6 +453,7 @@ class Moves:
             "tree": lambda s, st: tree.rebuild(s, tree.prune(s, st), 0.12),
             "tree, big part": lambda s, st: self.repair(s, tree.rebuild(s, st, 0.35)),
             "ascendancy": self.ascend,
+            "force ascendancy": self.force_passive,
             "buffs": lambda s, st: buffs.optimise(s, st),
             "attributes": tree.fix_attributes,
             "force unique": self.force_unique,
@@ -532,7 +534,7 @@ class Moves:
         return self.repair(self._with(search, slots=locks), best)
 
     def ascend(self, search: Search, state: State) -> State:
-        rebuilt = tree.rebuild(search, state, self.rng.choice((0.5, 1.0)), ascendancy=True)
+        rebuilt = tree.ascend(search, state) if self.rng.random() < 0.5 else tree.rebuild(search, state, 0.5, ascendancy=True)
         return rebuilt if better(rebuilt, state) else self.repair(search, rebuilt)
 
     def repair(self, search: Search, state: State, hint: str = "") -> State:
@@ -591,6 +593,26 @@ class Moves:
             return state
         return self._forced(search, build, state, " ".join(search.data.tree.nodes[node].stats),
                             nodes=frozenset({node}))
+
+    def force_passive(self, search: Search, state: State) -> State:
+        """A passive of the ascendancy that the rest of the build is not made for: one that costs resistances,
+        or one that allows only a normal body armour."""
+        data, world = search.data, search.data.world(state.build.ascendancy)
+        names = [n.id for n in data.tree.nodes.values() if (n.kind == "notable" or n.parent) and n.ascendancy and n.ascendancy == world
+                 and n.id not in state.build.nodes]
+        node = self._next("passive", self.rng.sample(names, len(names)))
+        tree.extras(search, state)
+        build = tree.force(search, state.build, [node]) if node is not None else None
+        forced = search.state(build) if build else state
+        if forced is state or forced.score <= 0:
+            return state
+        kept = self._with(search, nodes=frozenset({node}))
+        if node in data.more_points or node in data.leaping or node in data.attribute_openers.values() or data.locked(frozenset()) - data.locked(frozenset({node})):
+            forced = tree.rebuild(kept, forced, 0.35)       # it changes what the rest of the tree can be
+        forced = max(forced, tree.ascend(kept, forced), key=lambda s: s.score)
+        if better(forced, state):
+            return forced
+        return self.repair(kept, self.gear_together(kept, forced))
 
     def force_buff(self, search: Search, state: State) -> State:
         names = buffs.offered(search, state.build)

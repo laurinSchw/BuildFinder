@@ -61,7 +61,11 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | War Banner, Defiance Banner, Dread Banner | Stand as long as the Glory from attacks pays for the next one, 10 per hit on a boss. Only one at a time |
 | Trinity | 100 points for every element that is the strongest one in at least 3 of 16 hits |
 | Wind Dancer | Two of three stages, because hits take them away |
-| Broken armour | From skills with a fixed number like Armour Breaker, 15 seconds each time. Armour Breaker also works beside another mace skill |
+| Passives of ascendancies | 47 big ones have a rule of their own, because Path of Building gives them no number. Passives are chosen in pairs, since many pay off only together. All 259 are listed in [ASCENDANCIES.md](ASCENDANCIES.md) |
+| Skills that passives trigger | Hollow Focus, Hollow Resonance, Elemental Expression, Elemental Storm and Blades of the Blackguard hit beside the main skill, as often as it sets them off |
+| Third ring, runes in the body, normal body armour | The Ritualist, the Martial Artist and the Smith of Kitava have them. The search fills the slots, the rule check knows who may |
+| Passives that another one opens | 192 for the Oracle and a few others, and attribute passives of the Pathfinder that give damage |
+| Broken armour | From skills with a fixed number like Armour Breaker, and as a part of the damage from passives, 15 seconds each time. Armour Breaker also works beside another mace skill |
 | Scavenged Plating, Jagged Edge | As often as armour breaks and impales are pulled out |
 | Sigil of Power from a staff | Stages for the mana that is spent in it |
 | Demon Form | Until half of the life is burnt, then 16 seconds without. Only if that is worth it |
