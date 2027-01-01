@@ -169,6 +169,10 @@ class Searching(unittest.TestCase):
                 self.assertGreater(result.best.verdict.score, 0)
                 self.assertEqual(result.best.score, result.best.verdict.score)
                 self.assertEqual(check(data, result.best.build, Goal()), [])
+                self.assertEqual(ranking[0].skill, result.best.build.main.skill)
+                text = "\n".join(guide._ranking(ranking[0].skill, ranking))
+                self.assertIn(f"| **{ranking[0].skill}** | Brute | {guide.short(ranking[0].dps)} | {guide.short(ranking[0].ehp)} | 100% |", text)
+                self.assertEqual("stopped before the winner" in text, not any(p.searched for p in ranking))
 
     def calls(self):
         return self.evaluate.engines[0].calls

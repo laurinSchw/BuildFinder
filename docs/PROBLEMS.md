@@ -53,7 +53,7 @@
 | Number of minions in a file from the game | Always one of each kind, that is what the file says | Whoever has more still sees the filling up as a change. The guide says so |
 | More reserved Spirit than the character has | All auras in the file count, also those that are switched off in the game | The damage before is too high then. No change makes it worse |
 | More curses in the file than can work at a time | Allowed, but not more than before | The file does not say which ones are used |
-| The best skill for a class: who goes on | All skills for three rounds, then 50, 14 and 3 of them | Estimated from a try with 22 skills. Comet came 13th of them for a Gemling Legionnaire, so it would fall out there. Nobody knows whether that is right |
+| The best skill for a class: who goes on | All skills for three rounds, then 60, 12 and 3 of them | Estimated from a try with 22 skills. Comet came 13th of them for a Gemling Legionnaire, so it would fall out there. Nobody knows whether that is right |
 | The same: effective HP in the comparison | Half of what was asked for is enough | Nobody has all of it after so little work. The search for the winner aims for all of it |
 | The same: how a skill is used | By the player, never by a trigger | A skill that is only strong when it is triggered can fall out |
 | Rigwald's Ferocity in the second weapon set | Counts like in the first | The damage differs from the file, the guide says so |

@@ -308,11 +308,13 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
 def _ranking(skill: str, ranking) -> list[str]:
     """How the other skills did, if nobody asked for one by name."""
     top, searched = ranking[0].score or 1, [p.skill for p in ranking if p.searched]
+    after = (f"Then {listed(searched)} got a search like one by name, and the build above is the result. The others got far less work, so their "
+             "numbers are too low, those with the fewest builds most of all. All numbers here are from before that search, "
+             "so they can be compared with each other, but not with the build above." if searched else
+             "It was stopped before the winner got a search of its own, so all numbers are too low, also those of the build above.")
     out = ["", "## The next best skills", "",
            f"You left the skill open, so {len(ranking)} of them were compared. All got the same short look first, and only the best went on. "
-           f"Then {listed(searched) or 'nobody'} got a search like one by name, and the build above is the result. The others got far less work, so their "
-           "numbers are too low, those with the fewest builds most of all. All numbers here are from before that search, "
-           f"so they can be compared with each other, but not with the build above. Search for a skill by name to see what it can really do.", "",
+           f"{after} Search for a skill by name to see what it can really do.", "",
            "| Skill | Class | DPS | Effective HP | Score | Builds tried |", "|---|---|---|---|---|---|"]
     rows = ranking[:OTHERS + 1]
     rows = [*rows, *(p for p in ranking if p.skill == skill and p not in rows)]

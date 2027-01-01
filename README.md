@@ -197,7 +197,7 @@ py -3 -m buildfinder measure build.txt
 3. For these, it tears out a part or forces something in (a unique, a keystone, a buff, another weapon) and fits the rest around it again. The best build so far is always kept.
 4. At the end it goes through every slot, support, aura and passive of the best build in order, until nothing gets better.
 
-Without a skill, all skills are compared first. Each of them gets a weapon and supports. The best ones of every kind of weapon and damage also get auras and passives, and all others try those on. The best 50 get auras and passives of their own, the best 14 of these an ascendancy and gear, and the best 3 the moves of step 3. The winner gets the whole search above. Those numbers are in `Looks` in `search/skills.py`.
+Without a skill, all skills are compared first. Each of them gets a weapon and supports. The best ones of every kind of weapon and damage also get auras and passives, and all others try those on. The best 60 get auras and passives of their own, the best 12 of these an ascendancy and gear, and the best 3 the moves of step 3. The winner gets the whole search above. Those numbers are in `Looks` in `search/skills.py`.
 
 A build scores its damage times the square root of its effective HP. If damage or survival matters more to you, effective HP counts less or more. Missing attributes cost points, and so does every point below the minimum values from the [options](#options). A build that misses one of them says so at the top.
 

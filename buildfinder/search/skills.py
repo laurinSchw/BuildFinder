@@ -40,7 +40,7 @@ MANY = 4                # so many skills with the same weapons and the same kind
 LENDERS = 6             # so many pioneers a skill tries the passives and clothes of
 CLOSE = 0.5             # of the winner's score: a runner-up with more than that gets a search too, if there is effort for it
 HALF_DONE = 0.5         # of the effective HP that was asked for. Nobody has all of it so early, and who has less is not a worse skill
-FIRST, TRYING, KINDS = 180, 16, 33      # about: builds for one skill in round 1 and in round 3, and how many pioneers there are
+FIRST, TRYING, KINDS = 240, 16, 33      # about: builds for one skill in round 1 and in round 3, and how many pioneers there are
 WHERE = ("Weapon 1", "Weapon 2", "Amulet", "Ring 1", "Ring 2", "Gloves", "Belt", "Helmet", "Body Armour", "Boots")     # damage first
 PLENTY = 10 ** 9
 
@@ -50,9 +50,9 @@ class Looks:
     """How much work the comparison is."""
 
     pioneer: int = 1000                         # builds for each pioneer
-    follower: tuple[int, int] = (50, 500)       # so many go on after that, and the builds each of them gets
-    gear: tuple[int, int] = (14, 2500)
-    moves: tuple[int, int] = (3, 4000)
+    follower: tuple[int, int] = (60, 500)       # so many go on after that, and the builds each of them gets
+    gear: tuple[int, int] = (12, 2500)
+    moves: tuple[int, int] = (3, 3000)
     rounds = 6
 
     def work(self, count: int) -> list[int]:
@@ -437,13 +437,14 @@ def search(data: GameData, evaluate: Evaluator, level: int, *, ascendancies, eff
                                 stopped=stopped, keep=keep).run())
     except Stop:
         pass                        # stopped before this one had anything
+    places = _places(ranked, {one.skill for one in close[:len(found)]})
     if found:
         best = max(found, key=lambda r: r.best.score)
     else:
         first.arm.state = Search(data, evaluate).state(first.arm.state.build)          # with the aim that was asked for
         best = Result(first.arm.state, [first.arm])
     best.measured, best.complete = scout.measured + evaluate.measured, bool(close) and len(found) == len(close) and all(r.complete for r in found)
-    return best, _places(ranked, {one.skill for one in close[:len(found)]})
+    return best, places
 
 
 def _places(ranked, searched) -> list[Place]:
