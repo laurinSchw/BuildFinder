@@ -66,6 +66,7 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
 .group li { padding: 6px 0 6px 18px; } .group li:first-child { padding-left: 0; font-size: 17px; } .group li div { font-size: 13px; color: var(--soft); }
 #notes, #way_there { max-width: 900px; overflow-wrap: anywhere; } :is(#notes, #way_there) h2 { font-size: 17px; color: var(--text); margin: 26px 0 8px; } :is(#notes, #way_there) h3 { margin: 18px 0 6px; font-size: 15px; }
 :is(#notes, #way_there) table { border-collapse: collapse; } :is(#notes, #way_there) td { border-bottom: 1px solid var(--line); padding: 4px 16px 4px 0; vertical-align: top; } #notes blockquote { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--bad); }
+#way_there td:first-child { overflow-wrap: normal; min-width: 92px; }
 @media (max-width: 1500px) { #parts { flex-direction: column; } #steps dl { grid-template-columns: 62px minmax(0, 1fr) 50px minmax(0, 1fr); } #steps { width: auto; max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--line); } }
 @media (max-width: 900px) { html, body { height: auto; } body { display: block; } #side { border-right: 0; border-bottom: 1px solid var(--line); } #main { height: auto; } #body, #parts { display: block; } #steps { max-height: none; } #steps dl { grid-template-columns: 62px minmax(0, 1fr); } #stats { border-right: 0; } #tree { height: 70vh; } }
 </style>
