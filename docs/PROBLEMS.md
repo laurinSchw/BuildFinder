@@ -40,6 +40,7 @@
 | Flasks and charms in an imported build | Stay in the build, their effect does not count | Path of Building shows more if they are switched on there |
 | Modifiers typed in by hand and buffs of other players in an imported build | Do not count | The guide says so |
 | Rewards of the campaign | Every character has them, even if they are missing in an imported build | For new builds the search picks where there is a choice |
+| Passive points from the campaign | Two for each of twelve quests, from the level of the area where the quest is | The quests are from a guide on maxroll, the levels from Path of Building. Its own table counts the same four points per act |
 | Runic Ward as a cost of the main skill (Scouring Flame, Runic Extraction) | Only as many uses as grow back. Powered by Verisium gets what is left. This ward protects nobody | The full ward at the start of the fight does not count, which is a bit strict |
 | Number of minions | As many as the Spirit pays for, packs by the gem, summoned ones by duration and cast time | The number typed into the build only counts for minions that cost Spirit one by one |
 | Commands to minions | One per second for all together, each reaches one minion | Estimated |

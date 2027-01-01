@@ -52,6 +52,8 @@ BANNERS = ("War Banner", "Defiance Banner", "Dread Banner")     # only one can s
 MAKE_CHARGES = ("Perfected Endurance", "Enduring Impact II", "Enduring Impact I")      # supports the other skill starts with
 LISTINGS = 50                               # a unique that fewer people sell is out of reach
 OFFERS = 10                                 # the same for one with exactly the wanted properties
+# Levels of the areas whose quests give two passive points each, two in every act and for the end of the campaign.
+QUESTS = (10, 12, 21, 28, 34, 44, 47, 51, 56, 59, 63, 65)
 
 
 @dataclass(frozen=True)
@@ -294,9 +296,9 @@ class GameData:
     # -- points ---------------------------------------------------------------
     @staticmethod
     def points(level: int) -> tuple[int, int]:
-        """Passive points (levels plus 24 from the campaign) and ascendancy points."""
+        """Passive points (levels plus up to 24 from the campaign) and ascendancy points."""
         ascendancy = 2 * sum(level >= at for at in (22, 38, 60, 75))
-        return level - 1 + (24 if level >= 65 else round(24 * level / 65)), ascendancy
+        return level - 1 + 2 * sum(level >= at for at in QUESTS), ascendancy
 
     def points_of(self, build: Build) -> tuple[int, int]:
         """What this character has to spend."""

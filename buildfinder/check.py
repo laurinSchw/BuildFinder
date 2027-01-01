@@ -96,7 +96,8 @@ def _tree(data: GameData, build: Build, own: Build | None):
         return
     have, had = ({n for n in some if n in nodes} for some in (build.nodes, before))
     asc_points = sum(2 for at in (22, 38, 60, 75) if build.level >= at)
-    points = build.level - 1 + (24 if build.level >= 65 else round(24 * build.level / 65))
+    quests = (10, 12, 21, 28, 34, 44, 47, 51, 56, 59, 63, 65)          # each gives two points
+    points = build.level - 1 + sum(2 for at in quests if build.level >= at)
     says = "\n".join(line for n in have for line in nodes[n].stats)
     points += sum(int(n) for n in re.findall(r"Grants (\d+) Passive Skill Point", says))
     elsewhere = [data.starts.get(name) for name in re.findall(r"Passive Skills from the (\w+)'s starting point", says)]

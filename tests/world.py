@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import replace
 
 from buildfinder.gamedata import Base, GameData, Mod, Plan, Skill, Support, Unique
 from buildfinder.model import Affix, Build, Goal, Group, Item
@@ -250,8 +251,8 @@ def fit_by_hand(skill="Bolt") -> Build:
 
 def best_known() -> Build:
     """The best build of many long searches for Bolt without a budget: Frozen Heart, both keystones, and all
-    of the ring but the three passives that lead nowhere."""
-    hand = fit_by_hand()
+    of the ring but the three passives that lead nowhere. It needs 81 points, those of level 62."""
+    hand = replace(fit_by_hand(), level=62)
     main = hand.main.with_supports(("Spark", "Tinder", "Plain A", "Plain B", "Chill Focus"))
     branches = [n for i in (0, 2, 3, 4, 5, 7, 8, 10, 12, 13, 15, 17, 18, 19) for n in range(200 + 3 * i, 203 + 3 * i)]
     nodes = {n for n in hand.nodes if n >= 400} | set(range(100, 127)) | set(range(130, 140)) | {300, 301, *branches}

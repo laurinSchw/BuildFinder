@@ -72,6 +72,11 @@ class Steps(unittest.TestCase):
             self.assertLessEqual(self.data.tree.cost(owned), self.data.points(level)[0])
             self.assertGreater(self.data.tree.cost(owned), self.data.points(level)[0] * 0.8)
 
+    def test_points_from_the_quests_so_far(self):
+        """Two quests in every act give two points each. Path of Building's own table has the same sums at the end of each act."""
+        for level, quests in ((1, 0), (9, 0), (10, 2), (16, 4), (33, 8), (40, 10), (46, 12), (54, 16), (61, 20), (64, 22), (65, 24), (90, 24), (100, 24)):
+            self.assertEqual(self.data.points(level)[0], level - 1 + quests, level)
+
     def test_lazy_growth_is_as_good_as_measuring_everything(self):
         lazy = tree.grow(self.search, self.state())
         state, engine = self.state(), world.ToyEngine(self.data)
@@ -291,10 +296,11 @@ class WholeSearch(unittest.TestCase):
     def test_the_same_builds_as_before_there_was_an_optimizer(self):
         """What was added to improve a player's build must not change an ordinary search. These are
         the builds of commit c1fb76a. Who changes the search on purpose puts in new ones: both
-        are new since another kind of weapon gets a fair look, and since passives of the ascendancy are
-        chosen in pairs."""
-        for budget, seed, score, digest in (("any", 2, 15_574_106, "402a1d00d53286cc"),
-                                            ("medium", 1, 12_767_658, "5a1073066e199cbf")):
+        are new since another kind of weapon gets a fair look, since passives of the ascendancy are
+        chosen in pairs, and since a character of level 60 has the 20 points from the quests up to there
+        instead of 22, a share of all 24."""
+        for budget, seed, score, digest in (("any", 2, 16_274_246, "a2112f75fca68402"),
+                                            ("medium", 1, 12_739_686, "d214fe2dd868ad32")):
             with self.subTest(budget=budget):
                 _, _, result = self.find(seed, effort=Effort(300, 300, 1500, 1), goal=Goal(budget=budget))
                 build = result.best.build

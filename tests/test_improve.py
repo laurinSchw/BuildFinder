@@ -73,7 +73,7 @@ class Whole(Case):
         self.assertGreater(min(scores), 0.4 * best, scores)     # all but a unique that needs a build around it
 
     def test_a_good_build_becomes_the_best(self):
-        found = self.improve(world.fit_by_hand(), 20_000).best.score
+        found = self.improve(replace(world.fit_by_hand(), level=world.best_known().level), 20_000).best.score
         self.assertGreater(found, 0.98 * self.evaluate(world.best_known()).score)
 
     def test_what_is_the_best_already_stays(self):
