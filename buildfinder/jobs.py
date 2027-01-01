@@ -17,7 +17,7 @@ from .files import patient, swap_in
 from .gamedata import CHEAP, limits
 from .model import Goal
 from .realism import judge, misses, with_breaks
-from .search import gear
+from .search import gear, skills
 from .search.core import Search
 from .search.finder import Effort, Finder
 
@@ -104,7 +104,9 @@ class Request:
             min_ehp=number("min_ehp", 0, 200_000, None), focus=one_of("focus", tuple(FOCUS), "balanced"),
             dodging=number("dodging", 0, 90, 30),
         )
-        if skills is not None and request.skill not in skills:
+        if skills is not None and not request.skill and not request.ascendancies:
+            raise ValueError("please pick a skill, or the class that you want the best skill for")
+        if skills is not None and request.skill and request.skill not in skills:
             raise ValueError("please pick a skill from the list")
         if ascendancies is not None and set(request.ascendancies) - set(ascendancies):
             raise ValueError("unknown class")
@@ -126,7 +128,7 @@ def read_json(path: Path):
 
 
 def create(root: Path, request: Request) -> str:
-    return new_folder(root, f"{slug(request.skill)}-{request.level}", asdict(request))
+    return new_folder(root, f"{slug(request.skill or 'best skill ' + ' '.join(request.ascendancies))}-{request.level}", asdict(request))
 
 
 def slug(skill: str) -> str:
@@ -271,12 +273,17 @@ def run(folder: Path) -> str:
     try:
         need_prices(backend.data)
         with progress(folder) as say:
-            finder = Finder(backend.data, evaluate, request.skill, request.level,
-                            ascendancies=list(request.ascendancies) or None,
-                            effort=Effort.named(request.effort), seed=request.seed, log=say,
-                            stopped=(folder / "stop").exists,
-                            keep=lambda state: write_json(folder / "best.json", state.build.to_json()))
-            result = finder.run()
+            how = dict(ascendancies=list(request.ascendancies) or None,
+                       effort=Effort.named(request.effort), seed=request.seed, log=say,
+                       stopped=(folder / "stop").exists,
+                       keep=lambda state: write_json(folder / "best.json", state.build.to_json()))
+            ranking = []
+            if request.skill:
+                result = Finder(backend.data, evaluate, request.skill, request.level, **how).run()
+            else:
+                result, ranking = skills.search(backend.data, evaluate, request.level, **how)
+                request = replace(request, skill=result.best.build.main.skill)
+                write_json(folder / "skills.json", [asdict(place) for place in ranking])
             best = result.best
             problems = check(backend.data, best.build, evaluate.goal)
             problems += [m for m in misses(best.verdict.facts, best.verdict.ehp, evaluate.goal)
@@ -289,13 +296,15 @@ def run(folder: Path) -> str:
             modest = cautious(backend.data, evaluate, best, request, (folder / "stop").exists) if result.complete else None
             text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows,
                                instead=cheaper(backend.data, evaluate, best),
-                               modest=modest and (*modest, backend.export(modest[0].build, evaluate.goal), request.dodging))
+                               modest=modest and (*modest, backend.export(modest[0].build, evaluate.goal), request.dodging),
+                               ranking=ranking)
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
             write_json(folder / "build.json", best.build.to_json())
             draw(folder, backend, say)
         state = "done" if result.complete else "stopped"
         set_state(folder, state, dps=best.verdict.dps, ehp=best.verdict.ehp, problems=problems,
                   ascendancy=best.build.ascendancy, measured=result.measured,
+                  **({"skill": request.skill, "others": [asdict(p) for p in ranking if p.skill != request.skill][:guide.OTHERS]} if ranking else {}),
                   **({"cautious": {"dps": modest[1].dps, "ehp": modest[1].ehp}} if modest else {}))
         return state
     finally:

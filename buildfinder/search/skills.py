@@ -22,7 +22,7 @@ from ..gamedata import GameData, Plan
 from ..model import SLOTS
 from . import buffs, gear, supports, tree
 from .core import Locks, Search, State, Stop, better, gain
-from .finder import Arm, Effort, Finder, describe
+from .finder import Arm, Effort, Finder, Result, describe
 from .home import loose
 
 FREE = Plan("free")
@@ -32,6 +32,8 @@ ROW = re.compile(r" (I|II|III|IV|V)$")          # supports that come in a weaker
 TRIES = 3               # supports or auras that are measured for each free place, the most promising first
 DULL = 0.03             # what brought less than that for every skill of a kind is not measured for the next one
 LENDERS = 5             # so many others of its kind a skill may try on everything from
+CLOSE = 0.5             # of the winner's score: a runner-up with more than that gets a real search too, if there is effort for it
+FIRST = 250             # builds the first look takes for one skill, about
 LOOKS = ((60, 0), (20, 600), (6, 1500), (1, 3000))         # so many go on after a look, and the builds one skill gets in it
 
 
@@ -292,3 +294,67 @@ class Screening:
             if not isinstance(where, int) or where in state.build.nodes:
                 state = gear.fit(search, state, where)
         return tree.grow(search, state)
+
+
+@dataclass(frozen=True)
+class Place:
+    """One line of the ranking, as the skill stood when it got its last look."""
+
+    skill: str
+    ascendancy: str
+    dps: float
+    ehp: float
+    score: float
+    measured: int                   # builds that were spent on it
+    looks: int
+    searched: bool = False          # it got a search of its own after that
+
+
+def work(count: int, looks=LOOKS) -> list[int]:
+    """About how many builds all skills together get in each look."""
+    found = []
+    for most, builds in looks:
+        found.append(count * (builds or FIRST))
+        count = min(count, most)
+    return found
+
+
+def search(data: GameData, evaluate: Evaluator, level: int, *, ascendancies, effort: Effort, seed: int = 0, log=None,
+           stopped=None, keep=None, looks=LOOKS) -> tuple[Result, list[Place]]:
+    """The best build of the best skill, and how the others did. The search at the end measures with an evaluator
+    that has seen nothing yet, so it ends like one for the same skill by name."""
+    if not ascendancies:
+        raise ValueError("please pick the class that you want the best skill for")
+    say = log or (lambda text: None)
+    scout = Evaluator(evaluate.engines, evaluate.goal)
+    try:
+        screening = Screening(data, scout, level, ascendancies, effort=effort, seed=seed, log=log, stopped=stopped, looks=looks)
+        ranked = [c for c in screening.run() if c.score > 0]
+    finally:
+        scout.release()
+    if not ranked:
+        raise ValueError("the search was stopped before anything was found" if not screening.complete else "no skill deals damage that counts")
+    first = ranked[0]
+    close = [c for c in ranked[:effort.finalists] if c.score >= CLOSE * first.score] if screening.complete else []
+    found: list[Result] = []
+    try:
+        for one in close:
+            say(f"the search for {one.skill} begins")
+            found.append(Finder(data, evaluate, one.skill, level, ascendancies=one.ascendancies, effort=effort, seed=seed, log=log,
+                                stopped=stopped, keep=keep).run())
+    except Stop:
+        pass                        # stopped before this one had anything
+    if found:
+        best = max(found, key=lambda r: r.best.score)
+    else:
+        best = Result(State(first.arm.state.build, first.arm.state.verdict), [first.arm])
+    best.measured, best.complete = scout.measured + evaluate.measured, bool(close) and len(found) == len(close) and all(r.complete for r in found)
+    return best, _places(ranked, {one.skill for one in close[:len(found)]})
+
+
+def _places(ranked, searched=()) -> list[Place]:
+    found = []
+    for one in ranked:
+        v = one.arm.state.verdict
+        found.append(Place(one.skill, one.arm.ascendancy, v.dps, v.ehp, v.score, one.measured, one.looks, one.skill in searched))
+    return found
