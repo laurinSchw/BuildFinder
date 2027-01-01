@@ -28,8 +28,7 @@ class Reach:
     """What one use touches, as far as it can be told without the pack."""
 
     radius: float = 0.0         # metres around each place it strikes, 0 = only what it is aimed at
-    places: float = 1.0         # projectiles, and the targets they chain or fork to
-    pierces: float = 0.0        # further monsters a projectile can pass through
+    places: float = 1.0         # projectiles, and the targets they pierce, chain or fork to. A weaker hit is a part of one
     # round | front: a cone or a swing, half of the circle | line: a wave, radius is half its width | each: round, and something
     # comes down beside every monster in it
     shape: str = "round"
@@ -70,6 +69,9 @@ def along(half: float) -> float:
     return MONSTERS * min(1.0, 4 * half / (math.pi * PACK))
 
 
+DEPTH = along(SIZE) - 1     # further monsters behind the first one that a projectile can pierce
+
+
 def reached(reach: Reach | None) -> float:
     """Monsters of the pack that one use hits. Several projectiles find the same ones again, so it never gets beyond the pack."""
     if reach is None:
@@ -80,8 +82,7 @@ def reached(reach: Reach | None) -> float:
         each = MONSTERS * min(1.0, reach.radius / PACK) ** 2 * (0.5 if reach.shape == "front" else 1.0)
     if not reach.others or not reach.radius:
         each = max(1.0, each)
-    each += min(reach.pierces, max(0.0, along(SIZE) - 1)) + reach.strikes
-    each = min(each, MONSTERS)
+    each = min(each + reach.strikes, MONSTERS)
     places = max(reach.places, 1.0)
     found = MONSTERS * (1 - (1 - each / MONSTERS) ** places) if each < MONSTERS else float(MONSTERS)
     return min(found, MONSTERS - 1.0) if reach.others else max(1.0, found)

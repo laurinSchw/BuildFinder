@@ -6,7 +6,7 @@ from the texts of the gems, and estimated where those say nothing."""
 from __future__ import annotations
 
 from ..gamedata import GameData
-from ..packs import STRAY, Reach
+from ..packs import DEPTH, STRAY, Reach
 
 # Parts that never hit the enemy a skill is aimed at, but those around it. They do nothing for a boss.
 OTHERS = {"Lightning Arrow": "Beam", "Lightning Spear": "Lightning Bolts", "Ice Shot": "Shards", "Molten Blast": "Shrapnel",
@@ -58,7 +58,10 @@ def reach_of(raw: dict | None, name: str = "", part: str = "", rain: bool = Fals
     if swing and (name in POINT or not first):  # an ordinary strike
         return Reach(swing, shape="round" if name in AROUND else "front", strikes=strikes)
     others = bool(part) and OTHERS.get(name) == part
-    places = (BEAMS.get(name, 1) if others else 1) * (1 + STRAY * max(0.0, raw["projectiles"] - 1)) \
-        * (1 + raw["chain"] + 2 * STRAY * raw["fork"])
+    shots, later = 1 + STRAY * max(0.0, raw["projectiles"] - 1), raw["chain"] * raw["afterChain"]
+    if others and name in BEAMS:                # they are no projectiles, even if the arrow is one
+        shots *= BEAMS[name]
+    else:
+        later += min(raw["pierce"], DEPTH) * raw["afterPierce"] + 2 * STRAY * raw["fork"] * raw["afterFork"]
     radius = 0.0 if name in POINT else second if name in SECOND else first
-    return Reach(radius, places, raw["pierce"], "front" if name in FRONT else "round", strikes, others)
+    return Reach(radius, shots * (1 + later), "front" if name in FRONT else "round", strikes, others)

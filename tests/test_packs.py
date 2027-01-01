@@ -26,7 +26,7 @@ from . import world
 LIFE = 30_000
 MAPS = Goal(enemy="None", purpose="maps")
 ONE, WIDE = Reach(), Reach(3.0)
-BARE = dict(radius=0, radius2=0, projectiles=0, pierce=0, chain=0, fork=0, swing=0, strikes=0, wider=1)
+BARE = dict(radius=0, radius2=0, projectiles=0, pierce=0, chain=0, fork=0, swing=0, strikes=0, wider=1, afterChain=1, afterFork=1, afterPierce=1)
 
 
 def useful(dps, reach=ONE, uses=2.0, after=0.0, **more):
@@ -44,20 +44,20 @@ class Model(unittest.TestCase):
         self.assertLess(useful(150, Reach(1000.0)), 0.01 * good)
         self.assertLess(useful(150_000_000), good, "a thousand times the life, one monster at a time")
         self.assertLess(useful(150_000_000, WIDE), 2 * good)
-        self.assertEqual(reached(Reach(1000.0, places=1000, pierces=1000, strikes=1000)), packs.MONSTERS)
+        self.assertEqual(reached(Reach(1000.0, places=1000, strikes=1000)), packs.MONSTERS)
 
     def test_more_of_anything_is_never_worse(self):
         dice = random.Random(1)
         for _ in range(3000):
             dps, uses = 10 ** dice.uniform(2, 8), dice.uniform(0.1, 20)
-            reach = Reach(dice.uniform(0, 5), dice.uniform(1, 9), dice.choice((0, 1, 100)), dice.choice(("round", "front", "line")))
+            reach = Reach(dice.uniform(0, 5), dice.uniform(1, 9), dice.choice(("round", "front", "line")))
             set_up = dict(pace=uses * dice.choice((1, 1, 3)), free=dice.uniform(0.3, 1), paid=dice.uniform(0.1, 1), speed=dice.uniform(0.7, 2),
                           walking=dice.uniform(0, 1), ready=dice.choice((0, 1.0)))
             now = useful(dps, reach, uses, **set_up)
             self.assertTrue(math.isfinite(now) and now > 0)
             self.assertLessEqual(now, 20 * LIFE / (packs.GAP / packs.SPEED / set_up["speed"]), "nobody is at the next pack before he walked there")
             better = [useful(1.3 * dps, reach, uses, **set_up), useful(dps, replace(reach, radius=reach.radius + 0.5), uses, **set_up),
-                      useful(dps, replace(reach, places=reach.places + 1), uses, **set_up), useful(dps, replace(reach, pierces=100), uses, **set_up)]
+                      useful(dps, replace(reach, places=reach.places + 1), uses, **set_up)]
             better += [useful(dps, reach, uses, **{**set_up, name: min(most, set_up[name] * 1.2)})
                        for name, most in (("free", 1), ("paid", 1), ("speed", 9), ("walking", 1))]
             for number, after in enumerate(better):
@@ -70,8 +70,6 @@ class Model(unittest.TestCase):
         self.assertAlmostEqual(reached(Reach(packs.PACK / 2)), packs.MONSTERS / 4)
         self.assertAlmostEqual(reached(Reach(packs.PACK, shape="front")), packs.MONSTERS / 2)
         self.assertAlmostEqual(reached(Reach(places=2)), 2 - 1 / packs.MONSTERS, msg="the second one may find the same monster")
-        self.assertGreater(reached(Reach(pierces=1)), reached(ONE))
-        self.assertEqual(reached(Reach(pierces=2)), reached(Reach(pierces=100)), "the pack is not deeper than that")
         self.assertEqual(reached(Reach(places=10 ** 6, others=True)), packs.MONSTERS - 1, "all but the one it came from")
 
     def test_damage_beyond_the_life_of_a_monster_is_lost_but_speed_is_not(self):
@@ -189,6 +187,10 @@ class Shapes(unittest.TestCase):
         spark = reach_of({**BARE, "projectiles": 9}, "Spark", "Base")
         self.assertEqual(spark.places, 1 + packs.STRAY * 8)
         self.assertEqual(reach_of({**BARE, "projectiles": 1, "chain": 3, "fork": 1}, "Firebolt").places, 5)
+        once, often = (reach_of({**BARE, "projectiles": 1, "pierce": p}, "Firebolt").places for p in (1, 100))
+        self.assertEqual((once, often), (2, 1 + packs.DEPTH), "the pack is not deeper than that")
+        weaker = reach_of({**BARE, "projectiles": 1, "chain": 2, "afterChain": 0.6}, "Firebolt")
+        self.assertAlmostEqual(weaker.places, 2.2, msg="what comes after the first target is weaker with Chain III")
         strike = reach_of({**BARE, "swing": 1.9, "strikes": 2}, "Viper Strike")
         self.assertEqual((strike.radius, strike.shape, strike.strikes), (1.9, "front", 1))
         self.assertEqual(reach_of({**BARE, "swing": 1.9, "strikes": 1}, "Cyclone").shape, "round")
