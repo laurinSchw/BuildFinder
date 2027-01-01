@@ -5,7 +5,7 @@
 - **No build was tried in the game.** All numbers come from Path of Building 2 (version 0.28.0), our corrections and our own rules.
 - **"Best" means the best that was found.** The search does not try everything. In the made-up test game one of 32 seeds got stuck at about half of the best score. In the real game the same Flameblast search ended a third lower with another seed. For a skill that matters it pays to search more than once (`--seed 1`, `--seed 2`).
 - **The new numbers cannot be compared with the old guides.** Those used rings from the Genesis tree and Runeforged weapons, which are not allowed here.
-- **Surprising winners have to be checked by hand.** The search also finds the mistakes of Path of Building. That is why the table below keeps growing.
+- **Surprising winners have to be checked by hand.** The search also finds the mistakes of Path of Building. That is why the table below keeps growing. This is most of all true for a request without a skill: it compares all of them, and the one that is counted too high has the best chance to win.
 - **The comparison with real players is small.** Eight skills, one search each ([VALIDATION.md](VALIDATION.md)).
 - **Very high values are not proven.** Flameblast (7.9M DPS) comes mostly from one ignite and Viper Strike (2.8M) from poison. No mistake was found in the calculation, but nobody has tried them.
 - **Prices are only a hint.** For uniques with random properties the price is that of the cheapest one. Rare items have no price at all, so for them there is only the limit on good affixes.
@@ -53,6 +53,9 @@
 | Number of minions in a file from the game | Always one of each kind, that is what the file says | Whoever has more still sees the filling up as a change. The guide says so |
 | More reserved Spirit than the character has | All auras in the file count, also those that are switched off in the game | The damage before is too high then. No change makes it worse |
 | More curses in the file than can work at a time | Allowed, but not more than before | The file does not say which ones are used |
+| The best skill for a class: who goes on | All skills for three rounds, then 50, 14 and 3 of them | Estimated from a try with 22 skills. Comet came 13th of them for a Gemling Legionnaire, so it would fall out there. Nobody knows whether that is right |
+| The same: effective HP in the comparison | Half of what was asked for is enough | Nobody has all of it after so little work. The search for the winner aims for all of it |
+| The same: how a skill is used | By the player, never by a trigger | A skill that is only strong when it is triggered can fall out |
 | Rigwald's Ferocity in the second weapon set | Counts like in the first | The damage differs from the file, the guide says so |
 
 ### Passives of ascendancies

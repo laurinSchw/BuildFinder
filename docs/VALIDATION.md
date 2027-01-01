@@ -308,3 +308,25 @@ Quick searches with the same settings as above, except that every elemental resi
 - **The build of the Smith of Kitava was refused.** The search had put affixes on the normal body armour, and the rule check, which shares no code with
   the search, found it. That is corrected and has a test.
 - **The old winners measured with the new rules** have the same damage as before. What the others gained is something the search could not use until now.
+
+## Does the comparison of skills find the strong ones?
+
+*New on 2027-01-01.* A request without a skill compares all skills with little work and searches only for the winner. So the comparison has to put them
+in roughly the order that full searches found. Tried with 22 skills, all for the Gemling Legionnaire at level 90. Full searches had other classes for most of them, so
+only the large differences say something. "Alone" is round 1, with a weapon and supports. "Whole build" is round 3, with passives, auras and clothes
+that a pioneer lent. "Own passives" is round 4, "own gear" round 5.
+
+| Skill | Full search | Alone | Whole build | Own passives | Own gear |
+|---|---|---|---|---|---|
+| Flameblast | 7.9M | 37k | 233k | 233k | 1.74M |
+| Viper Strike | 2 to 3M, Assassin | 11k | 178k | 178k | 692k |
+| Comet | 2.5 to 3.3M, Infernalist | 15k | 30k | 53k | not reached |
+| Summon Spectre | 596k, Infernalist | 32k | 90k | 90k | 433k |
+| Ice Nova | 273k, Disciple of Varashta | 5k | 11k | 17k | not reached |
+| Shattering Palm | 90 to 288k, Martial Artist | 5k | 17k | 20k | not reached |
+| Tornado | 165k, Shaman | 8k | 8k | 10k | not reached |
+| Earthquake | never searched | 44k | 694k | 694k | 1.07M |
+
+- **The order fits except for Comet.** It lives from an ignite that needs a certain ring and Living Bomb, and a short look does not find those.
+- **Nobody may be sent home after round 1.** Viper Strike was behind Earthquake, Spectres and Essence Drain there, and third after the whole build.
+- **Three banners at a time** were on Viper Strike and some others in this try. Only one can stand, so their numbers are a bit too high. That is corrected and has a test.
