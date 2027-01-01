@@ -79,13 +79,18 @@ def _price_list(data: GameData, build: Build, parts) -> list[str]:
     return out
 
 
-def _whole(known, made, goal: Goal, which: str, everything: str) -> list[str]:
-    """Everything together. ``known`` are prices, ``made`` the estimates for rare items."""
+def _whole(parts, made, goal: Goal, which: str, everything: str) -> list[str]:
+    """Everything together. ``parts`` come from costs(), ``made`` are the estimates for rare items."""
+    known = [p for _, p in parts if p is not None]
     made = [p for p in made if p]               # a plain base costs nothing
+    if not parts and not made:
+        return []
     text = f"**{everything}: {about(math.fsum([*known, *made]))}**" + (f", at most {goal.total:g} divine were allowed." if goal.total is not None else ".")
     if made:
         text = (f"The {f'{len(made)} {which}items come' if len(made) > 1 else f'{which}item comes'} to {about(math.fsum(made))}. "
                 "This part is our estimate, made from how many good affixes an item has. Nobody knows the real price of a rare item. ") + text
+    if len(known) < len(parts):
+        text += " Parts without a known price are not in it."
     return ["", text]
 
 
@@ -99,7 +104,7 @@ def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
            (f"No unique, lineage support, rune or anoint costs more than {budget.price:g} divine. "
             if budget and budget.price < float("inf") else "")
            + f"Together they cost {about(sum(known))}. Prices: poe.ninja, {data.prices_from}."]
-    out += _whole(known, rares(data, build), goal, "rare ", "The whole build")
+    out += _whole(parts, rares(data, build), goal, "rare ", "The whole build")
     out += _price_list(data, build, parts)
     if instead:
         full = instead[0]
@@ -646,7 +651,7 @@ def _new_parts(data: GameData, start: Build, build: Build, goal: Goal) -> list[s
     known = [p for _, p in parts if p is not None]
     line = f"Without what you have already: {about(sum(known))}." if known else \
         "None of the new parts has a price of its own."
-    return out + [f"{line} Prices: poe.ninja, {data.prices_from}.", *_whole(known, rares(data, build), goal, "new rare ", "All new parts together"),
+    return out + [f"{line} Prices: poe.ninja, {data.prices_from}.", *_whole(parts, rares(data, build), goal, "new rare ", "All new parts together"),
                   *_price_list(data, build, parts)]
 
 

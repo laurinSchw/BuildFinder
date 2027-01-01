@@ -20,8 +20,8 @@ from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import BUDGETS, RADIUS, Base, Mod, limits
 from buildfinder.model import Affix, Build, Goal, Group, Item
 from buildfinder.search import gear, improve
-from buildfinder.search.core import Locks, Search
-from buildfinder.search.finder import Effort, Finder, Moves
+from buildfinder.search.core import Locks, Search, State
+from buildfinder.search.finder import Effort, Finder, Moves, Result
 from buildfinder.search.home import Home
 
 from . import player, world
@@ -282,6 +282,18 @@ class WholeProgram(Cache):
         self.assertIn("No unique, lineage support, rune or anoint costs more than 4 divine.", text)
         _, text = self.run_job(effort="quick")
         self.assertRegex(text, r"\*\*The whole build: about [\d.,]+ divine\*\*\.")
+
+    def test_the_guide_says_what_it_does_not_know(self):
+        data = world.make_data()
+        evaluate = Evaluator([world.ToyEngine(data)], Goal())
+        build = world.fit_by_hand()
+        for price, words in ((300.0, False), (None, True)):
+            data.uniques["Rich Belt"] = replace(data.uniques["Rich Belt"], price=price)
+            text = guide.write(data, evaluate, Result(State(build, evaluate(build))))
+            self.assertIn(f"The whole build: {guide.about(money.total(data, build))}", text)
+            self.assertEqual("Parts without a known price are not in it" in text, words)
+        own = player.build()
+        self.assertEqual(guide._whole(money.costs(data, own, own), money.rares(data, own), Goal(), "new rare ", "All"), [])
 
     def test_a_dear_build_is_reported(self):
         """The rule check finds it even if the search would not care."""
