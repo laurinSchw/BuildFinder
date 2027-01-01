@@ -88,6 +88,14 @@ class Comparing(unittest.TestCase):
             self.assertEqual(min((c for c in first.candidates if c.score), key=lambda c: c.score).skill, "Spray")
             self.assertEqual(self.screen().run()[0].skill, "Spray")
 
+    def test_a_large_group_with_its_own_damage_has_its_own_pioneer(self):
+        """In a try with all skills a physical spell was the only pioneer for 52 spells, and those with fire fell out."""
+        kin = skills.Kin()
+        there = [mock.Mock(skill=f"{kind} {score}", kind=kind, kin=kin, score=score)
+                 for kind, scores in (("physical", (9, 2)), ("fire", (5, 4, 3, 1)), ("cold", (8, 7, 6))) for score in scores]
+        alone = mock.Mock(skill="alone", kind="cold", kin=skills.Kin(), score=0.5)
+        self.assertEqual([c.skill for c in skills.Screening._pioneers([*there, alone])], ["physical 9", "fire 5", "alone"])
+
     def test_the_common_clothes_only_defend(self):
         screening = self.screen(looks=skills.Looks(50, (0, 0), (0, 0), (0, 0)))
         ranked = screening.run()

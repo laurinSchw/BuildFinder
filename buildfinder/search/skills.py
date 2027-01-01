@@ -4,7 +4,8 @@ There are more than 240 skills, and a search for each of them would take days. S
 
 1. Every skill gets the same short look: the best weapon for it and the supports that help it most. Only damage counts.
    All of them wear the same kind of clothes, made for nobody, so what is compared is what the skill itself can do.
-2. Of the skills that use the same weapons the strongest one is a pioneer. It gets auras and passives.
+2. Of the skills that use the same weapons the strongest one is a pioneer, and if many of them deal the same kind of
+   damage the strongest of those, too. Pioneers get auras and passives.
 3. Every skill tries on what the pioneers have. Many skills are weak alone and strong in a finished build, like those
    that live from poison. That is why nobody is sent home before this.
 4. The better ones get auras and passives of their own, the best of these also an ascendancy and gear, and the best
@@ -35,10 +36,11 @@ ATTRIBUTES = ("dexterity", "intelligence", "strength")      # as tags of a skill
 VERSIONS = ("I", "II", "III", "IV", "V")        # of a support, the last one is the strongest
 TRIES = 3               # supports or auras that are measured for each free place, the most promising first
 DULL = 0.1              # what brought less than that for every similar skill is not measured for the next one
+MANY = 4                # so many skills with the same weapons and the same kind of damage have a pioneer of their own
 LENDERS = 6             # so many pioneers a skill tries the passives and clothes of
 CLOSE = 0.5             # of the winner's score: a runner-up with more than that gets a search too, if there is effort for it
 HALF_DONE = 0.5         # of the effective HP that was asked for. Nobody has all of it so early, and who has less is not a worse skill
-FIRST, TRYING, KINDS = 180, 14, 21      # about: builds for one skill in round 1 and in round 3, and how many pioneers there are
+FIRST, TRYING, KINDS = 180, 16, 33      # about: builds for one skill in round 1 and in round 3, and how many pioneers there are
 WHERE = ("Weapon 1", "Weapon 2", "Amulet", "Ring 1", "Ring 2", "Gloves", "Belt", "Helmet", "Body Armour", "Boots")     # damage first
 PLENTY = 10 ** 9
 
@@ -47,7 +49,7 @@ PLENTY = 10 ** 9
 class Looks:
     """How much work the comparison is."""
 
-    pioneer: int = 1200                         # builds for each pioneer
+    pioneer: int = 1000                         # builds for each pioneer
     follower: tuple[int, int] = (50, 500)       # so many go on after that, and the builds each of them gets
     gear: tuple[int, int] = (14, 2500)
     moves: tuple[int, int] = (3, 4000)
@@ -79,6 +81,7 @@ class Candidate:
     ascendancies: list[str]         # those that can have it
     finder: Finder
     kin: Kin
+    kind: str                       # of damage
     arm: Arm | None = None          # None: it does nothing that counts
     looks: int = 0                  # the last round it was in
     measured: int = 0               # builds that were spent on it
@@ -138,7 +141,7 @@ class Screening:
                 finder = Finder(data, evaluate, name, level, ascendancies=can, effort=effort, seed=seed, stopped=stopped)
                 info = data.skills[name]
                 family = kin.setdefault("minion" if info.minion else info.weapons, Kin())
-                self.candidates.append(Candidate(name, can, finder, family))
+                self.candidates.append(Candidate(name, can, finder, family, " ".join(sorted(ELEMENTS & info.tags))))
 
     def run(self) -> list[Candidate]:
         """All skills, the strongest first. Those that got further come before those that were left behind."""
@@ -174,11 +177,14 @@ class Screening:
 
     @staticmethod
     def _pioneers(there: list[Candidate]) -> list[Candidate]:
-        best: dict[int, Candidate] = {}
-        for one in there:
-            if one.score > best.get(id(one.kin), one).score or id(one.kin) not in best:
-                best[id(one.kin)] = one
-        return sorted(best.values(), key=lambda c: -c.score)
+        found: dict[str, Candidate] = {}
+        ranked = sorted(there, key=lambda c: -c.score)
+        for one in ranked:
+            same = [c for c in ranked if c.kin is one.kin]
+            alike = [c for c in same if c.kind == one.kind]
+            if one is same[0] or len(alike) >= MANY and one is alike[0]:
+                found[one.skill] = one
+        return list(found.values())
 
     @staticmethod
     def _worked(one: Candidate, builds: int, step) -> None:
@@ -192,11 +198,10 @@ class Screening:
         if made is None:
             return
         build, locks = made
-        tags = self.data.skills[one.skill].tags
-        kind, attribute = " ".join(sorted(ELEMENTS & tags)), next((a for a in ATTRIBUTES if a in tags), "")
-        memo = one.kin.memos.setdefault(kind, {})
+        attribute = next((a for a in ATTRIBUTES if a in self.data.skills[one.skill].tags), "")
+        memo = one.kin.memos.setdefault(one.kind, {})
         search = _OnlyDamage(self.data, self.evaluate, self.rng, stopped=self.stopped, locks=locks, memo=memo)
-        state = self._armed(one, search, build, kind)
+        state = self._armed(one, search, build)
         if state.score <= 0:
             return
         if attribute not in self.suits and (attribute or not self.suits):
@@ -235,7 +240,7 @@ class Screening:
         best = max(zip(plain, bases), key=lambda r: (r[0].score, r[1].name), default=None)
         return gear.craft(search, state, slot, {best[1].name}) if best else state
 
-    def _armed(self, one: Candidate, search: Search, build, kind: str) -> State:
+    def _armed(self, one: Candidate, search: Search, build) -> State:
         """With the best weapon that somebody of its kind has. The first one of them, and the first with another kind of
         damage, get one of their own."""
         info, main, kin = self.data.skills[one.skill], build.main, one.kin
@@ -244,8 +249,8 @@ class Screening:
             state = search.best(search.state(build), [self._holding(search, build.with_main(replace(main, part=part)), pair)
                                                       for part in info.usable for pair in kin.hands])
             if state.score > 0:
-                if kind not in kin.made_for and state.build.item("Weapon 1"):
-                    kin.made_for.add(kind)
+                if one.kind not in kin.made_for and state.build.item("Weapon 1"):
+                    kin.made_for.add(one.kind)
                     state = gear.craft(search, state, "Weapon 1", {state.build.item("Weapon 1").base})
                     kin.hands.append(self._hands(state))
                 return state
@@ -259,7 +264,7 @@ class Screening:
             made.append(self._crafted(search, start, "Weapon 2"))
         if not own:
             kin.hands += [self._hands(s) for s in made]
-            kin.made_for.add(kind)
+            kin.made_for.add(one.kind)
         return max(made, key=lambda s: s.score)
 
     @staticmethod
@@ -347,10 +352,10 @@ class Screening:
         return max(search.states(ideas), key=lambda s: s.score)
 
     def _follow(self, one: Candidate, pioneers: list[Candidate]) -> None:
-        """Try on what the pioneers have: first the one with the same weapons, then the strongest others."""
+        """Try on what the pioneers have: first those with the same weapons, then the strongest others."""
         search = one.finder._for(one.arm, PLENTY)
         state = search.state(one.arm.state.build)           # from now on effective HP and the rest counts, too
-        lenders = sorted((p for p in pioneers if p is not one), key=lambda p: (p.kin is not one.kin, -p.score))[:LENDERS]
+        lenders = sorted((p for p in pioneers if p is not one), key=lambda p: (p.kin is not one.kin, p.kind != one.kind, -p.score))[:LENDERS]
         mine, ideas = state.build, []
         for lender in lenders:
             theirs = lender.arm.state.build

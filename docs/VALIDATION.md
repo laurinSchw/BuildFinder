@@ -319,7 +319,7 @@ that a pioneer lent. "Own passives" is round 4, "own gear" round 5.
 | Skill | Full search | Alone | Whole build | Own passives | Own gear |
 |---|---|---|---|---|---|
 | Flameblast | 7.9M | 37k | 233k | 233k | 1.74M |
-| Viper Strike | 2 to 3M, Assassin | 11k | 178k | 178k | 692k |
+| Viper Strike | 2 to 3M, Assassin | 10k | 178k | 178k | 692k |
 | Comet | 2.5 to 3.3M, Infernalist | 15k | 30k | 53k | not reached |
 | Summon Spectre | 596k, Infernalist | 32k | 90k | 90k | 433k |
 | Ice Nova | 273k, Disciple of Varashta | 5k | 11k | 17k | not reached |
