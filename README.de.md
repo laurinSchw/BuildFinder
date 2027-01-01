@@ -6,7 +6,7 @@ Du wählst einen Skill und eine Klasse, der Build Finder sucht dafür die stärk
 
 Das ist die Neufassung vom 28.12.2026. Vom alten Programm wurde kein Code übernommen, nur das Wissen darüber, was schiefgegangen ist.
 
-**Stand:** Er sucht 244 Skills mit allen 27 Klassen: Zauber, Angriffe, Totems und Diener. Zauber können auch durch Gems wie Cast on Critical ausgelöst werden. Er kann auch einen vorhandenen Build verbessern, auch einen mit Dienern. Welche Mechaniken er kennt und was noch fehlt, steht in `docs/MECHANICS.md`. Was du über die Zahlen wissen solltest, steht in `docs/PROBLEME.md`.
+**Stand:** Er sucht 244 Skills mit allen 27 Klassen: Zauber, Angriffe, Totems und Diener. Zauber können auch durch Gems wie Cast on Critical ausgelöst werden. Er kann auch einen vorhandenen Build verbessern, auch einen mit Dienern. Welche Mechaniken er kennt und was noch fehlt, steht in `docs/MECHANICS.md`. Was du über die Zahlen wissen solltest, steht in `docs/PROBLEMS.md` (Englisch).
 
 ## Einrichten
 

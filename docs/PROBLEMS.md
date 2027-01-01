@@ -1,0 +1,140 @@
+# Problems and caveats
+
+## True today
+
+- **No build was tried in the game.** All numbers come from Path of Building 2 (version 0.28.0), our corrections and our own rules.
+- **"Best" means the best that was found.** The search does not try everything. In the made-up test game one of 32 seeds got stuck at about half of the best score. In the real game the same Flameblast search ended a third lower with another seed. For a skill that matters it pays to search more than once (`--seed 1`, `--seed 2`).
+- **The new numbers cannot be compared with the old guides.** Those used rings from the Genesis tree and Runeforged weapons, which are not allowed here.
+- **Surprising winners have to be checked by hand.** The search also finds the mistakes of Path of Building. That is why the table below keeps growing.
+- **The comparison with real players is small.** Eight skills, one search each ([VALIDATION.md](VALIDATION.md)).
+- **Very high values are not proven.** Flameblast (7.9M DPS) comes mostly from one ignite and Viper Strike (2.8M) from poison. No mistake was found in the calculation, but nobody has tried them.
+- **Prices are only a hint.** For uniques with random properties the price is that of the cheapest one. Rare items have no price at all, so for them there is only the limit on good affixes.
+- **poe.ninja asks programs for a contact address and a cache of their own.** This program asks once a day at most and names no contact. Whoever gives it to many people should change that.
+
+## Assumptions that move the result
+
+| Assumption | Value | What follows |
+|---|---|---|
+| Radius of a boss | 1 m | At 0.5 m, skills that rain down lose about half |
+| Rolls on items | Middle | Perfect gear of real players stays stronger |
+| Affixes on an item | 5, of these 1 to 3 good ones depending on the budget, never the best tier if there are 3 or more, boots always with movement speed | Estimated. Path of Building knows no chances for affixes |
+| Runeforged bases and properties from the Genesis tree | Not allowed | Whoever has such items can reach more. Will become an option |
+| Uniques with random properties | At least 10 matching offers, all properties equally likely | poe.ninja counts 10,000 offers at most, so for very common ones the limit is a bit strict |
+| Skills that need a Frenzy Charge (Eviscerate, Wind Serpent's Fury) | One charge every 4 seconds from parrying (Frenzied Riposte), three hits per charge for Eviscerate. Bleeding runs out between two uses | Estimated. If the weapon cannot parry, one that can goes into the second weapon set, the guide says so |
+| The strongest ignite and the strongest bleeding go on while the player curses or collects infusions | They lose no time, there are only fewer hits to choose from | Estimated. Before, the lost time counted for all damage, which was too little for Comet with ignite |
+| Glory and combo | One use every 8 or 4 seconds | Estimated, not measured |
+| Living Bomb, Arohongui's Bloodmoon, Flame Breath | Fixed upper limits | Estimated from the text of the gem |
+| Collecting infusions | 2 seconds of walking for three of them, without damage in that time | Estimated. They lie under the boss |
+| Effective HP above 40,000 | Brings hardly any more points | Or the search collects evasion instead of damage |
+| Effective HP | 6 times the average survived hit at most | Catches an old mistake with 372,000 EHP |
+| Barrage | Repeats one shot per cooldown | Path of Building doubles every shot. With a high attack speed Barrage is not worth it without Frenzy Charges |
+| Freezing Mark and Voltaic Mark | 10 seconds after each time the main skill freezes or electrocutes | A bit strict if a second skill does it |
+| Perfect timing (Perfect Strike, Snipe, Gathering Storm) | Works in 75 % of all cases | Estimated |
+| Several things that help for a part of the time | Their shares are multiplied | As if they came independently |
+| Minion Pact | Never counts | Every use costs a minion 150 % of its own life, nobody can keep that up against a boss. None of 35 characters we looked at uses it |
+| Pain Offering | 70 % of the time | Estimated, a boss sometimes destroys the spike |
+| Life flask | Half of it pays for skills that cost life | Estimated, the other half has to heal |
+| Spells from triggers | As often as Path of Building calculates for a boss with a Power of 20 | They go off more often against many enemies |
+| Mana | Has to last for about 30 seconds of constant fire with an ordinary mana flask | Everybody gets the same flask. The time is estimated |
+| Skills from items and passives | Count if they are always on. Sigil of Power, Demon Form and those that passives trigger have rules of their own | All others, which somebody would have to cast, do not count |
+| Flasks and charms in an imported build | Stay in the build, their effect does not count | Path of Building shows more if they are switched on there |
+| Modifiers typed in by hand and buffs of other players in an imported build | Do not count | The guide says so |
+| Rewards of the campaign | Every character has them, even if they are missing in an imported build | For new builds the search picks where there is a choice |
+| Runic Ward as a cost of the main skill (Scouring Flame, Runic Extraction) | Only as many uses as grow back. Powered by Verisium gets what is left. This ward protects nobody | The full ward at the start of the fight does not count, which is a bit strict |
+| Number of minions | As many as the Spirit pays for, packs by the gem, summoned ones by duration and cast time | The number typed into the build only counts for minions that cost Spirit one by one |
+| Commands to minions | One per second for all together, each reaches one minion | Estimated |
+| Skill of a spectre or companion | Only the one chosen in the build. If it is not its first one and has no known cooldown, every 4 seconds at most | What it really uses is up to the game. The 4 seconds are estimated |
+| Bonebreaker of the Skeletal Brutes | Every 8 seconds | Estimated, needs an enemy that is almost stunned |
+| Raging Spirits | Two per second if the build has a fire spell, otherwise none | Estimated |
+| Dead minions, offerings, buffs of spectres | Minions never die, buffs are always on | Too generous if minions die often |
+| Minions whose number nobody knows | Count 0: zombies and Bone Constructs against a boss (need corpses), Wardbound Minions, Azmerian Swarms, Corpse Beetles, Ancestral Spirits. Minions from items and passives only when a build is improved | Too strict, for example for zombies from Power Charges |
+| Several kinds of minions | All together. Pain Offering helps every kind as much as that of the main skill | Exact to a few percent, halves the time |
+| Spectres and companions in a file from the game | Vaal Guard, like the two strong characters we looked at. For companions the strongest monster for the build. The file names none | The guide says so. Whoever has another one picks it in Path of Building and exports again |
+| Number of minions in a file from the game | Always one of each kind, that is what the file says | Whoever has more still sees the filling up as a change. The guide says so |
+| More reserved Spirit than the character has | All auras in the file count, also those that are switched off in the game | The damage before is too high then. No change makes it worse |
+| More curses in the file than can work at a time | Allowed, but not more than before | The file does not say which ones are used |
+| Rigwald's Ferocity in the second weapon set | Counts like in the first | The damage differs from the file, the guide says so |
+
+### Passives of ascendancies
+
+The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIES.md). What those texts do not say is estimated:
+
+| Assumption | Value | What follows |
+|---|---|---|
+| A boss hits somebody who dodges | Every 5 seconds | Decides how much Tailwind is there |
+| A boss stays heavily stunned | 4 seconds | For Crushing Impacts |
+| Open weakness, missing concentration | Averages over the life of the boss | At the start of a fight there is less, at the end more |
+| The first and the last blow | Decimating Strike takes 17.5 % of all life, culling the last 5 % | As if the boss had that much less life |
+| Whispers of the Flesh | 15 % of the boss's life is reserved | No text leaves bosses out, but we have not seen it in the game |
+| Skills that passives trigger | One trigger for each critical hit, no supports, with their mana | Elemental Expression was worth four times the main skill for one real character, by the game's data |
+| Eldritch Empowerment | The energy shield recharges half of the time | Estimated |
+
+## Mistakes of Path of Building and what stops them
+
+| Mistake | Protection |
+|---|---|
+| Supports that exclude each other count together (Zarokh's Refrain with Zarokh's Revolt) | Forbidden in the search and in the rule check |
+| Beams and bolts that only hit other enemies count for a boss (Lightning Arrow) | List of the damage parts that hit a single enemy |
+| Bonuses like "if you haven't dealt a critical hit recently" always count (Moment of Truth) | Both cases are calculated, the weaker one counts |
+| Damage that needs kills, corpses or a trigger that is not there | Rule `needs` |
+| A storm counted as always there, every bolt as a hit | Rules `uptime` and `rain` |
+| Every spell counts as an impact although only one comes (Arohongui's Bloodmoon) | Rule `uses` |
+| Stacks and states that the build never has (Demon Form, Dark Whispers, weakened enemy) | All settings off, with a test |
+| Arc paid only 4 % of its mana, the Blood Mage did not pay life | Rule `sustain` |
+| Rare bleeding counted as permanent | Rule `luck` |
+| Hammer of the Gods without enough Glory | Rule `uses` |
+| Eviscerate counts without a pause although every use needs a Frenzy Charge | Rule `uses` |
+| Barrage doubles every shot although it only helps the next one | Rule `empowered` |
+| Marks always work, even if the boss is never frozen | Rule `helper`, share of the time from the build-up |
+| Without its trigger a triggered skill counts as if somebody used it | A mistake, score 0 |
+| Thunderstorm hits once in 500 seconds instead of every 0.5 seconds | Converted |
+| Totems count one by one and without their duration | Number and costs come from the skill that places them |
+| Drawbacks of supports that Path of Building does not know | Nine have rules of their own, 60 supports stay out |
+| "Full DPS" of minions is damage times the number typed in, even if the Spirit is not enough | The number is calculated from the build |
+| A spectre always costs 50 Spirit and a companion nothing as long as its gem was not shown | The costs of the monster are set, with a test |
+| Supports are checked against the gem and not against what the monster does (Controlled Destruction made the bite of a wolf 41 % stronger) | Only supports that fit the used skill count |
+| "If you have hit recently" for minions (Emboldening Lead) is true as soon as the minion hits | Only counts if the build has a damage skill of its own |
+| Four spectres without an attack time attack 30 times per second (Firebreather, Riptide, Krell Throatgnasher, Blackbark Demolisher) | One attack every 1.5 seconds at most, estimated |
+| Explosions of dying minions count without a pause (Minion Instability, Explosive Demise) | Rule `needs` |
+| Items and gems count fully even if the character lacks the attributes for them | Costs score, and the guide says so. If an improvement causes it, the page shows it as an error |
+| An item needs at least the level of its runes, nobody checks that | When a build is improved only runes the character can use, in the search and in the rule check |
+| Kurgal's Leash counts as if somebody gave commands without a pause | Stays out of the search |
+| With the passive Grasping Wounds (Blood Mage) a character lives on after a deadly hit, the EHP was up to ten times too high. The Blood Mage won nearly every search | The hit is deadly again, with a test |
+| Traps fly as fast as the hand can throw, their cooldown does not count (3 to 10 times too much damage) | One throw per cooldown at most, and each costs mana |
+| For ailments the best of many hits counts, even if the skill can rarely be used | Rule `roll`: only as many hits as there really are |
+| Two sceptres at a time and mixed pairs of weapons are allowed | Allowed is only what one of 248,356 characters on poe.ninja wears, the whole list is in the test |
+| A normal body armour is not enforced for the Smith of Kitava | Enforced in the search and in the rule check |
+| Axes, claws and flails are in the data but not in the game yet | Not offered |
+
+## Our own mistakes and what stops them
+
+| Mistake | Protection |
+|---|---|
+| Charges that the main skill spends still counted as there | Test with a skill that spends them |
+| At first there was no mana flask, no second weapon and only the first damage part of each skill. That only came out in the comparison with strong characters | List of mechanics in MECHANICS.md, a test for every skill that is offered |
+| A long search needed 9 GB of memory | Only what is needed stays of each measurement |
+| Buffs that were tried stayed in the build | Builds cannot be changed |
+| A skill from a passive did not count in the first measurement | A test measures in another order and with a new process |
+| After a foreign build was measured the next one wore its gear | Everything is emptied afterwards, with a test |
+| A support that only works alone blocked five normal ones | Several sets of supports side by side, compared with a complete search |
+| A unique that needs two passives at a time was never found | Passives are also tried in pairs, test in the made-up game |
+| Every rare item had five affixes of the second best tier, and Megalomaniac exactly the two best passives | Limits for good affixes and for offers, in the search and in the rule check |
+| Two or three "Legacy of" runes in one build, the game allows one | Runes with a common limit count together, in the search and in the rule check |
+| Two programs wrote the same file at the first start and one stopped | The swap is repeated, test with three processes |
+| Three different Two-Stone Rings have the same name, the program only knew one of them by chance | Each kind is a base of its own, also for seven other names, with a test |
+| For Spark and Ember Fusillade chance decided whether the gem or an item's skill of the same name was meant | The name always means the ordinary gem, game data read three times must be equal |
+| Import codes lost the choice on passives like Projectile Proximity Specialisation, Path of Building then counted all versions | Test for every choice, and every search loads its own code to check it |
+| The result depended on how many processes calculate | Fixed step size, test with one and seven processes |
+| Each process needed more than 1 GB, with 16 the memory was full | Old items are thrown away regularly, with a test |
+| Summon Spectre was taken for an aura and offered as a buff | Minions are marked as such, with a test |
+| A second curse that the game does not allow | Hard rule, score 0 |
+| The search hung for classes with many branches | Fixed budget of measurements for each step |
+| A good skill or class was thrown out too early | Halved step by step instead of a fixed choice at the start |
+| Skills that gather stages counted with one stage (Flameblast with 1 of 10) | All stages, plus the time after letting go, with a test |
+| The import code lacked Rage, Withered, charges and infusions, so Path of Building showed much less than we did | They are settings in the code, with a test |
+| A gem that lacked attributes was thrown out at once. One build ended with a single gem and 213 idle Spirit | Attributes are moved before the gem is judged, with a test |
+| A staff had +4 to fire and +4 to cold spells. Spell affixes of two elements exclude each other in the game | Rule in the search and in the rule check, with a test |
+| The search ended in the middle of a change, single places were not at their best. An orderly round brought 33 to 96 % more score for four finished builds | Every search ends with this round now |
+| Armour that hits break never counted for attacks, because their damage is in another place | With a test |
+| The search put affixes on the normal armour of the Smith of Kitava | The rule check refused the build, now the search does not do it any more, with a test |
+| The guide did not name the effects of the ascendancy although they counted | A test follows them from the measurement to the guide |

@@ -467,7 +467,7 @@ class GameData:
         if base.weapon == "Sceptre":
             return weapon.weapon != "Sceptre"
         # Two weapons are of the same kind. Nobody has two sceptres, wands or spears or a mixed pair,
-        # see docs/PROBLEME.md. Path of Building allows some of that.
+        # see docs/PROBLEMS.md. Path of Building allows some of that.
         if weapon.weapon in ("Wand", "Spear") or weapon.weapon[-5:] != base.weapon[-5:]:
             return False
         return not base.two_handed or (grip and base.weapon in GRIPPED)
