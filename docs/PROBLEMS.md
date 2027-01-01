@@ -90,6 +90,7 @@ Only with the option **What the build is for** on **Maps**, or `--for maps`. Nob
 | Ailments | Work for 2 seconds after the last hit | Poison and bleeding that need longer count for less, an ignite goes on while the player walks on |
 | Bolts that rain down | A monster has a radius of 0.5 m, a boss 1 m | Fewer of them hit one monster, but they come down on the whole pack |
 | Cast on Critical and the like | One Power for each monster that is hit, instead of 20 | Only half as often as against a boss, even with a skill that hits everybody |
+| Shockwave of Boneshatter, explosion of Tasalio's Charge | As often as hits stun or freeze a monster that it has not happened to yet | A boss gets used to it |
 | Totems | New ones at every pack | The time until half of them stand is lost |
 
 What does not count although it would help in maps: explosions of heralds and of killed monsters, charges for kills, the 21 supports that need kills or corpses, projectiles that return, skills that move the character (Leap Slam, Flicker Strike), and that stages need not be gathered to the end (Flameblast). Detonate Dead counts as if there was a corpse from the start. Glory and combo come as slowly as against a boss.

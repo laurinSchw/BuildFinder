@@ -102,6 +102,14 @@ class Packs(unittest.TestCase):
         self.assertGreater(self.judge(slow, BOSS).dps, self.judge(plain, BOSS).dps)
         self.assertGreater(self.judge(slow).clear.wait, self.judge(plain).clear.wait)
 
+    def test_monsters_do_not_get_used_to_being_stunned(self):
+        """The shockwave of Boneshatter needs a stun. Each one makes the next harder, but only for the same enemy."""
+        build = self.user("Boneshatter", "Stun II")
+        facts = self.engine.measure(build, MAPS)
+        wave = next(s for s in facts.sources if s.name.startswith("Shockwave"))
+        self.assertGreater(wave.max_uses_per_second, 1.1 * facts.extra["stuns"])
+        self.assertLessEqual(wave.max_uses_per_second, facts.extra["speed"])
+
     def test_minions_bring_their_own_reach(self):
         facts = self.engine.measure(self.user("Skeletal Sniper", count=3, ascendancy="Infernalist"), MAPS)
         hit = next(s for s in facts.sources if s.by_minion)

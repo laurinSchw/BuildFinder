@@ -30,5 +30,7 @@ function BF_PACK(env)
 	if boss() then return end
 	local o = env.player.output
 	return { life = build.data.monsterLifeTable[env.enemyLevel], rate = tonumber(o.CastRate) or 0,
-		walking = (tonumber(o.MovementSpeedWhileUsingSkillPercent) or 0) / 100 }
+		walking = (tonumber(o.MovementSpeedWhileUsingSkillPercent) or 0) / 100,
+		-- part of what it takes to stun or freeze a monster that it has not happened to yet, for each hit
+		stuns = (tonumber(o.HeavyStunBuildupAvg) or 0) / 100, freezes = (tonumber(o.FreezeBuildupAvg) or 0) / 100 }
 end

@@ -290,7 +290,9 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             continue
         most = [*limits, *pace, *([ONLY_AVERAGE] if skill and s["average"] and s.get("kind") != "dot" else [])]
         if skill and s.get("part") and (skill.name, skill.parts[s["part"] - 1]) in ON_STUN:
-            most.append(raw[ON_STUN[skill.name, skill.parts[s["part"] - 1]]])
+            what = ON_STUN[skill.name, skill.parts[s["part"] - 1]]
+            # A boss gets used to it, but in maps there is always a monster that it has not happened to yet.
+            most.append(raw["speed"] * min(1.0, pack[what]) if pack else raw[what])
         limit = min(most) if most else None
         uses = totems * min([raw["speed"], acts, *limits, *([ONLY_AVERAGE] if skill and s["average"] else [])]) if pack else 0.0
         if skill and skill.name in MILLISECONDS and s.get("lasting") and 0 < raw["hitSpeed"] < 0.1:
