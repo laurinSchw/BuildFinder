@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from ..evaluator import Evaluator
 from ..gamedata import GameData, Plan
 from ..model import SLOTS
+from ..realism import defence_factor
 from . import buffs, gear, supports, tree
 from .core import Search, State, Stop, better, gain
 from .finder import Arm, Effort, Finder, Result, describe
@@ -45,7 +46,7 @@ PLENTY = 10 ** 9
 class Looks:
     """How much work the comparison is."""
 
-    pioneer: int = 800                          # builds for each pioneer
+    pioneer: int = 1200                         # builds for each pioneer
     follower: tuple[int, int] = (50, 500)       # so many go on after that, and the builds each of them gets
     gear: tuple[int, int] = (14, 3000)
     moves: tuple[int, int] = (4, 4000)
@@ -91,6 +92,14 @@ class _OnlyDamage(Search):
 
     def states(self, builds) -> list[State]:
         return [replace(s, worth=s.verdict.dps if s.verdict.valid else 0.0) for s in super().states(builds)]
+
+
+class _OnlyDefence(Search):
+    """For the clothes that everybody gets. Affixes for spells would be unfair to those who swing an axe."""
+
+    def states(self, builds) -> list[State]:
+        return [replace(s, worth=defence_factor(s.verdict.facts, self.evaluate.goal) * s.verdict.ehp / 0.97 ** s.verdict.facts.missing_attributes
+                        if s.verdict.valid else 0.0) for s in super().states(builds)]
 
 
 def everyones(data: GameData, skill: str) -> bool:
@@ -204,19 +213,17 @@ class Screening:
         return build
 
     def _tailored(self, one: Candidate, state: State) -> tuple:
-        """Clothes for everybody, made to keep somebody alive and not for one skill."""
-        aim = Evaluator(self.evaluate.engines, replace(self.evaluate.goal, weight=1.0))
+        """Clothes for everybody, made to keep somebody alive and not for one skill. Without runes: some bring
+        resistances and lower their maximum, and nobody gets rid of those again."""
         giver = self.data.skills[one.skill].granted_slot
-        try:
-            search = Search(self.data, aim, self.rng, stopped=self.stopped)
-            now = search.state(state.build)
-            for _ in range(2):                  # what one item lacks another one can have
-                for slot in SLOTS:
-                    if slot not in HANDS and slot != giver:
-                        now = self._crafted(search, now, slot)
-        finally:
-            aim.release()
-            self.evaluate.measured += aim.measured
+        search = _OnlyDefence(self.data, self.evaluate, self.rng, stopped=self.stopped)
+        now = search.state(state.build)
+        for _ in range(2):                      # what one item lacks another one can have
+            for slot in SLOTS:
+                if slot not in HANDS and slot != giver:
+                    now = self._crafted(search, now, slot)
+                    if item := now.build.item(slot):
+                        now = search.state(now.build.with_item(slot, replace(item, runes=())))
         return tuple((slot, item) for slot, item in now.build.items if slot not in HANDS and slot != giver)
 
     @staticmethod
@@ -300,6 +307,7 @@ class Screening:
     def _lead(self, one: Candidate, search: Search, state: State) -> State:
         """Auras and passives, and the supports that go with them. For a pioneer from nothing, for the others from what
         they took over."""
+        search.memo.setdefault("jewel", None)       # to make one is as much work as all the auras
         state = self._taught(search, search.state(state.build))
         state = self._helped(search, state)
         if tree.free_points(search, state.build, False) > 0:
@@ -360,6 +368,8 @@ class Screening:
     # -- round 5 -----------------------------------------------------------------------
     def _own(self, one: Candidate, search: Search, state: State) -> State:
         """An ascendancy, gear and passives that are made for this skill."""
+        if search.memo.get("jewel") is None:
+            search.memo.pop("jewel", None)
         state = self._supported_again(search, self._ascended(one, search, state))
         there = gear.places(search, state.build)
         for where in WHERE:
