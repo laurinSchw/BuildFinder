@@ -39,7 +39,10 @@
 | Skills from items and passives | Count if they are always on. Sigil of Power, Demon Form and those that passives trigger have rules of their own | All others, which somebody would have to cast, do not count |
 | Flasks and charms in an imported build | Stay in the build, their effect does not count | Path of Building shows more if they are switched on there |
 | Modifiers typed in by hand and buffs of other players in an imported build | Do not count | The guide says so |
-| Rewards of the campaign | Every character has them, even if they are missing in an imported build | For new builds the search picks where there is a choice |
+| Rewards of the campaign | Every character has those of the areas up to its level, even if they are missing in an imported build. From level 58 on that is all of them | For new builds the search picks where there is a choice. Who walks ahead of the own level has more |
+| Resistances below level 65 | Each finished act takes 10 %, by the level where the next act starts (16, 33, 46, 54, 61), 60 % from level 65 on | The same levels as in Path of Building |
+| Items below level 65 | The best tier that the level allows is not counted as a good affix if three better ones exist | Five such affixes on an item are rather lucky for a low level |
+| Level of soul cores and idols | None, that is what Path of Building says | A character of level 20 can get some of them, although they drop much later |
 | Passive points from the campaign | Two for each of twelve quests, from the level of the area where the quest is | The quests are from a guide on maxroll, the levels from Path of Building. Its own table counts the same four points per act |
 | Runic Ward as a cost of the main skill (Scouring Flame, Runic Extraction) | Only as many uses as grow back. Powered by Verisium gets what is left. This ward protects nobody | The full ward at the start of the fight does not count, which is a bit strict |
 | Number of minions | As many as the Spirit pays for, packs by the gem, summoned ones by duration and cast time | The number typed into the build only counts for minions that cost Spirit one by one |
@@ -98,7 +101,7 @@ The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIE
 | Four spectres without an attack time attack 30 times per second (Firebreather, Riptide, Krell Throatgnasher, Blackbark Demolisher) | One attack every 1.5 seconds at most, estimated |
 | Explosions of dying minions count without a pause (Minion Instability, Explosive Demise) | Rule `needs` |
 | Items and gems count fully even if the character lacks the attributes for them | Costs score, and the guide says so. If an improvement causes it, the page shows it as an error |
-| An item needs at least the level of its runes, nobody checks that | When a build is improved only runes the character can use, in the search and in the rule check |
+| An item needs at least the level of its runes, nobody checks that | Only runes the character can use, in the search and in the rule check |
 | Kurgal's Leash counts as if somebody gave commands without a pause | Stays out of the search |
 | With the passive Grasping Wounds (Blood Mage) a character lives on after a deadly hit, the EHP was up to ten times too high. The Blood Mage won nearly every search | The hit is deadly again, with a test |
 | Traps fly as fast as the hand can throw, their cooldown does not count (3 to 10 times too much damage) | One throw per cooldown at most, and each costs mana |
