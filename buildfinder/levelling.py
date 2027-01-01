@@ -96,10 +96,6 @@ class _Draft:
     waiting: tuple[int, ...] = ()
 
 
-def offer_line(mod: Mod) -> str:
-    return " ".join(mod.lines)
-
-
 def at(table, level: int) -> int:
     return [value for start, value in table if start <= level][-1]
 
@@ -111,7 +107,7 @@ def aim(goal: Goal, level: int) -> Goal:
                    min_ehp=round(10_000 * min(1.0, level / 90) ** 3), min_life=0)
 
 
-class Guide:
+class Planner:
     def __init__(self, data: GameData, evaluate: Evaluator, final: Build, stopped=None):
         self.data, self.engines, self.final, self.stopped = data, evaluate.engines, final, stopped
         self.goal, self.measured = evaluate.goal, 0
@@ -142,7 +138,6 @@ class Guide:
     def usable(self) -> int:
         """The first level at which a character can have the main skill, with everything that uses it."""
         main, data = self.final.main, self.data
-        skill = data.skills[main.skill]
         need = [1, data.usable_from(main.skill), data.usable_from(main.trigger)]
         if self.final.source:
             need.append(data.usable_from(self.final.source.skill))
@@ -152,7 +147,7 @@ class Guide:
             paths = data.tree.reach(frozenset(), data.start_of(self.final, True), ascendancy=data.world(self.final.ascendancy))
             points = data.tree.cost(paths.get(node, ()))
             need.append(next((n for n in range(1, 101) if data.points(n)[1] >= points), self.final.level))
-        return min(self.final.level, max(need)) if skill else 1
+        return min(self.final.level, max(need))
 
     def _giver(self) -> Item | None:
         """The item that the main skill comes from."""
@@ -266,7 +261,7 @@ class Guide:
         ideas = [(kind, b) for kind, offer in first.items() if (b := added(state.build, offer))]
         for (kind, _), new in zip(ideas, self.search.states([b for _, b in ideas])):
             value[kind] = gain(new, state)
-            if value[kind] <= 0 and not NEEDED.search(offer_line(offers[first[kind]])):
+            if value[kind] <= 0 and not NEEDED.search(" ".join(offers[first[kind]].lines)):
                 dull.add(kind)
         while True:
             open_ = [(value.get((o[1], o[0].startswith("Weapon")), 0.0), o) for o in offers if added(state.build, o)]
@@ -281,7 +276,9 @@ class Guide:
                 rated.append((value[kind], offer, new))
             best = max(rated, key=lambda r: r[0])
             others = [v for v, o in open_ if (o[1], o[0].startswith("Weapon")) not in kinds]
-            if best[0] >= max(others, default=0.0) and better(best[2], state):
+            if best[0] >= max(others, default=0.0):
+                if not better(best[2], state):
+                    return state
                 state = best[2]
                 wishes.append((best[1][0], offers[best[1]]))
 
@@ -354,7 +351,7 @@ class Guide:
                 ideas = {n: p for n, p in ideas.items() if n == first}
             elif ascendancy:                    # its points come in pairs, one for the small passive and one for the big one
                 ideas = {n: p for n, p in ideas.items() if tree.nodes[n].kind in BIG or tree.nodes[n].parent} or ideas
-            if free <= 0 or not ideas:
+            if not ideas:                   # without points there may still be the answer to a choice, it costs nothing
                 return state, ()
             fresh: dict[int, tuple[float, State]] = {}
             while True:
@@ -533,4 +530,4 @@ class Guide:
 
 def way(data: GameData, evaluate: Evaluator, final: Build, stopped=None, say=lambda text: None) -> Way | None:
     """The stages up to a finished build, None if it is for such a low level that there is no way to speak of."""
-    return Guide(data, evaluate, final, stopped).run(say) if final.level > 20 else None
+    return Planner(data, evaluate, final, stopped).run(say) if final.level > 20 else None
