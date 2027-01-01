@@ -63,6 +63,7 @@ class Kin:
     """What skills that work with the same weapons have found out."""
 
     hands: list[tuple] = field(default_factory=list)            # finished weapons, with what the other hand holds
+    made_for: set[str] = field(default_factory=set)             # kinds of damage that one of them was made for
     memos: dict[str, dict] = field(default_factory=dict)        # shortlists, for each kind of damage its own
 
 
@@ -176,11 +177,11 @@ class Screening:
             return
         build, locks = made
         kind = " ".join(sorted(ELEMENTS & self.data.skills[one.skill].tags))
-        new, memo = kind not in one.kin.memos, one.kin.memos.setdefault(kind, {})
+        memo = one.kin.memos.setdefault(kind, {})
         search = _OnlyDamage(self.data, self.evaluate, self.rng, stopped=self.stopped, locks=locks, memo=memo)
         for slot, item in self.suit:
             build = build.with_item(slot, item)
-        state = self._armed(one, search, build, new)
+        state = self._armed(one, search, build, kind)
         if state.score <= 0:
             return
         if not self.suit:
@@ -220,7 +221,7 @@ class Screening:
         best = max(zip(plain, bases), key=lambda r: (r[0].score, r[1].name), default=None)
         return gear.craft(search, state, slot, {best[1].name}) if best else state
 
-    def _armed(self, one: Candidate, search: Search, build, new: bool) -> State:
+    def _armed(self, one: Candidate, search: Search, build, kind: str) -> State:
         """With the best weapon that somebody of its kind has. The first one of them, and the first with another kind of
         damage, get one of their own."""
         info, main, kin = self.data.skills[one.skill], build.main, one.kin
@@ -229,7 +230,8 @@ class Screening:
             state = search.best(search.state(build), [self._holding(search, build.with_main(replace(main, part=part)), pair)
                                                       for part in info.usable for pair in kin.hands])
             if state.score > 0:
-                if new and state.build.item("Weapon 1"):
+                if kind not in kin.made_for and state.build.item("Weapon 1"):
+                    kin.made_for.add(kind)
                     state = gear.craft(search, state, "Weapon 1", {state.build.item("Weapon 1").base})
                     kin.hands.append(self._hands(state))
                 return state
@@ -243,6 +245,7 @@ class Screening:
             made.append(self._crafted(search, start, "Weapon 2"))
         if not own:
             kin.hands += [self._hands(s) for s in made]
+            kin.made_for.add(kind)
         return max(made, key=lambda s: s.score)
 
     @staticmethod

@@ -2,13 +2,13 @@
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from unittest import mock
 
-from buildfinder import guide, jobs, watch
+from buildfinder import __main__, guide, jobs, server, watch
 from buildfinder.check import check
 from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import Skill
@@ -139,6 +139,21 @@ class Jobs(unittest.TestCase):
         for bad in ({}, {"skill": ""}, {"skill": "", "ascendancies": []}, {"skill": "Nope", "ascendancies": ["Seer"]}):
             with self.assertRaises(ValueError):
                 jobs.Request.parse(bad, names, classes)
+
+    def test_the_command_line_says_what_is_missing(self):
+        with redirect_stderr(StringIO()) as said, self.assertRaises(SystemExit):
+            __main__.run(["search", "--level", "60"])
+        self.assertIn("--classes to find the best skill", said.getvalue())
+        with mock.patch.object(jobs, "create", return_value="here") as made, mock.patch.object(__main__, "work_out", return_value=0):
+            __main__.run(["search", "--classes", "Seer, Hexer", "--level", "60"])
+        self.assertEqual((made.call_args[0][1].skill, made.call_args[0][1].ascendancies), ("", ("Seer", "Hexer")))
+
+    def test_the_page_can_ask_for_it(self):
+        """What the page sends with the box ticked, and the time it tells before."""
+        options = server.choices(world.backend(1))
+        names, classes = {s["name"] for s in options["skills"]}, {a for group in options["classes"].values() for a in group}
+        self.assertEqual(jobs.Request.parse({"skill": "", "level": 60, "ascendancies": ["Seer"]}, names, classes).ascendancies, ("Seer",))
+        self.assertGreater(options["comparing"], 0)
 
     def test_from_the_request_to_the_guide(self):
         """The whole way: folder, search, rule check, import code, cheap version, guide, and what the page and the window read."""
