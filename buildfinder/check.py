@@ -20,7 +20,7 @@ from .model import BODY_RUNES, Build, Item, MORE_SLOTS, SLOTS
 
 def check(data: GameData, build: Build, goal=None, own: Build | None = None) -> list[str]:
     return [*_player(build, own), *_tree(data, build, own), *_gems(data, build, goal, own),
-            *_items(data, build, goal, own)]
+            *_items(data, build, goal, own), *_whole(data, build, goal, own)]
 
 
 def _bare(item: Item) -> Item:
@@ -241,9 +241,10 @@ ALLOWED = {"cheap": (1, 1), "medium": (10, 2), "high": (100, 3), "none": (10, 2)
 def _allowed(goal) -> tuple[float, int] | None:
     """The budget, or what somebody chose instead. None: everything goes."""
     price, good = ALLOWED.get(goal.budget, (float("inf"), 5)) if goal else (float("inf"), 5)
-    if goal is None or goal.budget not in ALLOWED and goal.price is None and goal.good is None:
+    if goal is None or goal.budget not in ALLOWED and goal.price is None and goal.good is None and goal.total is None:
         return None
-    return price if goal.price is None else goal.price, good if goal.good is None else goal.good
+    price = price if goal.price is None else goal.price
+    return price if goal.total is None else min(price, goal.total), good if goal.good is None else goal.good
 
 
 def _too_expensive(price, goal) -> bool:
@@ -471,3 +472,47 @@ def _affixes(data: GameData, where, item, base, level, goal):
         good += above < (3 if len(tiers) >= 6 else 2 if len(tiers) >= 3 else len(tiers) - 1)
     if _allowed(goal) and good > _allowed(goal)[1]:
         yield f"{where}: {good} affixes of a good tier"
+
+
+# The estimates for rare items once more, see the table in docs/PROBLEMS.md.
+WANTED = ("GemLevel", "BaseSpirit", "AttackSpeed", "CastSpeed", "CriticalStrikeMultiplier", "AdditionalArrow")
+
+
+def _worth(data: GameData, item: Item) -> float:
+    """What a rare item costs, by estimate."""
+    base, mods = data.bases[item.base], [data.mods[a.mod] for a in item.affixes if a.mod in data.mods]
+    if not mods:
+        return 0.0
+    if base.slot == "Jewel":
+        return {1: 0.05, 2: 0.3}.get(len(mods), 1.0) + (3.0 if item.base.startswith("Time-Lost") else 0.0)
+    strong = []
+    for mod in mods:
+        tiers = [data.mods[i].level for i in data.base_mods.get(item.base, ()) if data.mods[i].family == mod.family]
+        above = sum(1 for tier in tiers if tier > mod.level)
+        if above < (3 if len(tiers) >= 6 else 2 if len(tiers) >= 3 else len(tiers) - 1):
+            strong.append(mod.group)
+    price = {0: 0.05, 1: 0.3, 2: 3.0, 3: 30.0, 4: 150.0}.get(len(strong), 500.0)
+    return 3 * price if any(word in group for word in WANTED for group in strong) else price
+
+
+def _whole(data: GameData, build: Build, goal, own: Build | None):
+    """Everything the player has to buy, together."""
+    if goal is None or goal.total is None:
+        return
+    had, prices = dict(own.all_items()) if own else {}, []
+    for where, item in build.all_items():
+        old = next((i for i in (had.get(where), *had.values()) if i and item.raw and _bare(i) == _bare(item)), None)
+        if item.base not in data.bases or where in BODY_RUNES:
+            prices += [] if item.raw else [data.rune_prices.get(item.base)]
+            continue
+        prices += [data.rune_prices.get(r) for r in (Counter(item.runes) - Counter(old.runes if old else ())).elements()]
+        if item.anoint and not (old and old.anoint == item.anoint):
+            prices.append(data.anoint_prices.get(item.anoint))
+        if not item.raw:
+            prices.append(data.uniques[item.unique].price if item.unique in data.uniques else _worth(data, item))
+    there = {name for g in own.groups for name in (*g.supports, g.trigger)} if own else set()
+    prices += [data.supports[name].price for g in build.groups for name in (*g.supports, g.trigger)
+               if name in data.supports and data.supports[name].lineage and name not in there]
+    spent = sum(p or 0.0 for p in prices)           # that something has no price at all is reported where it is worn
+    if spent > goal.total + 0.005:
+        yield f"{'everything new' if own else 'the whole build'} costs about {spent:.2f} divine, allowed are {goal.total:g}"

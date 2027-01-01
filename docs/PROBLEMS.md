@@ -8,7 +8,7 @@
 - **Surprising winners have to be checked by hand.** The search also finds the mistakes of Path of Building. That is why the table below keeps growing.
 - **The comparison with real players is small.** Eight skills, one search each ([VALIDATION.md](VALIDATION.md)).
 - **Very high values are not proven.** Flameblast (7.9M DPS) comes mostly from one ignite and Viper Strike (2.8M) from poison. No mistake was found in the calculation, but nobody has tried them.
-- **Prices are only a hint.** For uniques with random properties the price is that of the cheapest one. Rare items have no price at all, so for them there is only the limit on good affixes.
+- **Prices are only a hint.** For uniques with random properties the price is that of the cheapest one. Rare items have no price at all. What we say about them is an estimate from their good affixes, see the table below.
 - **poe.ninja asks programs for a contact address and a cache of their own.** This program asks once a day at most and names no contact. Whoever gives it to many people should change that.
 
 ## Assumptions that move the result
@@ -18,6 +18,8 @@
 | Radius of a boss | 1 m | At 0.5 m, skills that rain down lose about half |
 | Rolls on items | Middle | Perfect gear of real players stays stronger |
 | Affixes on an item | 5, of these 1 to 3 good ones depending on the budget, never the best tier if there are 3 or more, boots always with movement speed | Estimated. Path of Building knows no chances for affixes |
+| Price of a rare item | 0.05, 0.3, 3, 30, 150 or 500 divine for 0 to 5 affixes of a good tier, three times as much if one of them is sought after (skill levels, Spirit, attack and cast speed, critical damage, more arrows). Jewels 0.05, 0.3 or 1 for 1 to 3 affixes, Time-Lost jewels 3 more | Estimated, nobody can look it up. Chosen so that an item that a budget allows never costs more than this budget. It decides what a limit for the whole build leaves, and it does not know the base, the other affixes or how old the league is |
+| Limit for the whole build | A build above it has half the score at once, and less the dearer it is | Every winner so far was below it. The rule check adds everything up once more on its own |
 | Runeforged bases and properties from the Genesis tree | Not allowed | Whoever has such items can reach more. Will become an option |
 | Uniques with random properties | At least 10 matching offers, all properties equally likely | poe.ninja counts 10,000 offers at most, so for very common ones the limit is a bit strict |
 | Skills that need a Frenzy Charge (Eviscerate, Wind Serpent's Fury) | One charge every 4 seconds from parrying (Frenzied Riposte), three hits per charge for Eviscerate. Bleeding runs out between two uses | Estimated. If the weapon cannot parry, one that can goes into the second weapon set, the guide says so |

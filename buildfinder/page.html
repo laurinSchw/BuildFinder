@@ -85,6 +85,8 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
       <fieldset data-way="find"><label>Level<input type="number" id="level" min="20" max="100" value="90" required></label></fieldset>
       <label>Budget for each item<select id="budget"><option value="cheap">Up to 1 divine</option><option value="medium" selected>Up to 10 divine</option><option value="high">Up to 100 divine</option><option value="any">No limit</option><option value="own">My own limit</option></select></label>
       <label id="priceBox" hidden>Divine orbs for each item<input type="number" id="price" min="0" max="1000000" step="any" value="20"></label>
+      <label>Most the whole build may cost, in divine orbs<input type="number" id="total" min="0" max="1000000" step="any" placeholder="No limit"></label>
+      <label>Prices of this league<select id="league"><option value="">The current softcore league</option></select></label>
       <label class="tick"><input type="checkbox" id="uniques" checked> Use unique items</label>
       <label class="tick"><input type="checkbox" id="listed" checked> Only uniques that are easy to buy</label>
       <label>How thorough<select id="effort"><option value="quick">Quick</option><option value="normal" selected>Normal</option><option value="deep">Deep</option></select></label>
@@ -182,7 +184,7 @@ function choose() {
 }
 $("way").onchange = choose; choose();
 /* -- options: kept in this browser, a search only gets what it needs -- */
-const settings = ["level", "budget", "price", "uniques", "listed", "effort", "enemy", "focus", "min_ehp", "min_resist", "min_chaos", "good", "dodging", "banned"];
+const settings = ["level", "budget", "price", "uniques", "listed", "effort", "enemy", "focus", "min_ehp", "min_resist", "min_chaos", "good", "dodging", "banned", "total", "league"];
 const held = e => e.type === "checkbox" ? e.checked : e.value, usual = Object.fromEntries(settings.map(id => [id, held($(id))]));
 function fill(values) {
   for (const id of settings) if (id in values) $(id)[$(id).type === "checkbox" ? "checked" : "value"] = values[id];
@@ -196,7 +198,8 @@ function options() {
   const own = $("budget").value === "own";
   return { effort: $("effort").value, enemy: $("enemy").value, budget: own ? "medium" : $("budget").value, price: own ? Number($("price").value) : null,
     good: whole("good"), uniques: $("uniques").checked, listed: $("listed").checked, focus: $("focus").value,
-    min_ehp: whole("min_ehp"), min_resist: whole("min_resist"), min_chaos: whole("min_chaos") };
+    min_ehp: whole("min_ehp"), min_resist: whole("min_resist"), min_chaos: whole("min_chaos"),
+    total: $("total").value === "" ? null : Number($("total").value), league: $("league").value };
 }
 $("form").onsubmit = async event => {
   event.preventDefault(); $("error").textContent = "";
@@ -482,6 +485,8 @@ new ResizeObserver(draw).observe(canvas);
   try {
     const options = await api("/api/options");
     $("skills").append(...options.skills.map(s => { const o = make("option", (s.level > 1 ? `from level ${s.level}, ` : "") + s.tags.join(", ")); o.value = s.name; return o; }));
+    $("league").append(...options.leagues.map(l => make("option", l))); fill({ league: memory.get("options", {}).league ?? "" });
+    if ($("league").selectedIndex < 0) $("league").value = "";      // one that is over by now
     classList(options.classes); minutes = options.minutes; estimate();
   } catch (error) { $("error").textContent = error.message; }
   refresh(); setInterval(refresh, 2000);

@@ -30,9 +30,11 @@ CHEAP = BUDGETS["cheap"].price
 def limits(goal) -> Budget | None:
     """What one thing may cost and how good a rare item may be. None = no limit."""
     preset = BUDGETS.get(goal.budget)
-    if goal.price is None and goal.good is None:
+    if goal.price is None and goal.good is None and goal.total is None:
         return preset
     price = goal.price if goal.price is not None else preset.price if preset else math.inf
+    if goal.total is not None:              # one thing cannot cost more than all of them
+        price = min(price, goal.total)
     return Budget(price, goal.good if goal.good is not None else preset.good if preset else GearRules.max_affixes)
 
 
@@ -301,11 +303,15 @@ class GameData:
         return self.body_runes.get(base) or self.runes.get(base) or self.runes.get(self.bases[base].slot, ())
 
     def runes_for(self, base: str, goal, level: int = 100) -> list[str]:
-        """The strongest rune of every kind that the budget and the level allow."""
-        best = (next((r for r in kind if self.affordable(self.rune_prices.get(r), goal)
-                      and self.rune_levels.get(r, 0) <= level), None)
-                for kind in self.rune_kinds(base))
-        return sorted({r for r in best if r})
+        """The strongest rune of every kind that the budget and the level allow. If the whole build may
+        only cost so much, weaker ones too as long as they are cheaper."""
+        found = set()
+        for kind in self.rune_kinds(base):
+            there = [r for r in kind if self.affordable(self.rune_prices.get(r), goal) and self.rune_levels.get(r, 0) <= level]
+            found.update(there[:1])
+            if goal.total is not None:
+                found.update(r for i, r in enumerate(there) if all(self.rune_prices[r] < self.rune_prices[o] for o in there[:i]))
+        return sorted(found)
 
     @staticmethod
     def affordable(price: float | None, goal) -> bool:

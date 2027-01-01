@@ -98,6 +98,8 @@ Everybody plays differently, so nothing about taste is fixed. Your browser remem
 | Option | What it does | Default |
 |---|---|---|
 | Budget for each item | The most a unique, lineage support, rune or anointment may cost, see [below](#budget-and-gear-limits) | 10 divine |
+| Most the whole build may cost | Everything together, rare items by [estimate](#budget-and-gear-limits). When you improve a build, only what is new | No limit |
+| Prices of this league | The list has all leagues that poe.ninja has prices for | The current softcore league |
 | Use unique items | Off: only rare items | On |
 | Only uniques that are easy to buy | Off: also those that hardly anybody sells | On |
 | How thorough | Quick, Normal or Deep. Deeper takes longer and usually finds more | Normal |
@@ -157,7 +159,16 @@ These limits apply on top, the first only as long as **Only uniques that are eas
 - **Rare items:** at most five useful affixes with average rolls, never the best tier. The second and third best tiers count as good, all others are fourth best or lower. If an affix has fewer than six tiers, only the second best counts as good.
 - **No price:** with a budget, anything without a price on poe.ninja is left out.
 
-Prices are those of the current softcore league. The guide lists them with their date and names a cheaper alternative for every unique above 1 divine.
+Prices are those of the current softcore league, or of the league you choose. The guide lists them with their date and names a cheaper alternative for every unique above 1 divine.
+
+**The whole build:** with **Most the whole build may cost** (`--total 50`) everything together has to stay below your limit: uniques, lineage supports, runes, anointments and rare items. Nobody knows the price of a rare item, so that part is our estimate. It counts how many affixes are good ones, and whether one of them is an affix that everybody looks for, such as skill levels, Spirit, attack or cast speed, critical damage or more arrows:
+
+| Good affixes | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Divine orbs | 0.05 | 0.3 | 3 | 30 | 150 | 500 |
+| With an affix that everybody looks for | 0.05 | 0.9 | 9 | 90 | 450 | 1,500 |
+
+Jewels count as 0.05, 0.3 or 1 divine for one, two or three affixes, Time-Lost jewels as 3 more. The guide always names the estimated total, also without a limit. Real prices can be far off, above all at the start of a league.
 
 ## Without the page
 
@@ -168,6 +179,8 @@ Search for a skill:
 ```powershell
 py -3 -m buildfinder search "Comet" --level 90 --effort quick --budget medium
 ```
+
+`--total 50` is the most the whole build may cost, and `--league "Standard"` takes the prices of another league. `py -3 -m buildfinder leagues` lists them.
 
 `--classes "Titan,Lich"` searches only these classes, `--without "Mageblood"` leaves out a unique. Every option of the page has a switch of its own, `py -3 -m buildfinder search --help` lists them. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
 
@@ -212,7 +225,8 @@ The first command checks everything against a small made-up game whose best solu
 | `treegraph.py` | Paths and connections in the passive tree |
 | `realism.py` | Rules against numbers that cannot be reached in the game |
 | `evaluator.py` | Scores builds, remembers results, uses several processes |
-| `prices.py` | Fetches the prices from poe.ninja |
+| `prices.py` | Fetches the prices from poe.ninja, for each league |
+| `money.py` | What a whole build costs, with the estimate for rare items |
 | `watch.py` | Shows in the terminal how far searches are: `python -m buildfinder watch` |
 | `gamedata.py` | What the search has to know about gems, items and passives |
 | `search/` | The search: supports, buffs, tree, gear and the overall course |

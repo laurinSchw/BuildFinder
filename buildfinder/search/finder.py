@@ -478,6 +478,8 @@ class Moves:
             self.all["unique and ascendancy"] = self.pair
             if self._uses(skill):
                 self.all["another way to use it"] = self.other_use
+        if search.evaluate.goal.total is not None:
+            self.all["money for something else"] = self.other_spending
         if skill in data.skills and data.skills[skill].minion:
             self.all["minions"] = self.minions
         if self.kinds:
@@ -524,6 +526,15 @@ class Moves:
             now = gear.fit(search, now, where)
         return now
 
+    def other_spending(self, search: Search, state: State) -> State:
+        """Below the limit for the whole build nobody saves. What was bought first can hold money that
+        would bring more elsewhere."""
+        state = gear.save(search, state, self.rng.uniform(0.3, 0.8) * search.evaluate.goal.total)
+        spots = [p for p in gear.places(search, state.build) if p not in search.locks.slots]
+        for where in self.rng.sample(spots, min(5, len(spots))):
+            state = gear.fit(search, state, where)
+        return state
+
     def other_weapon(self, search: Search, state: State) -> State:
         """A staff instead of wand and focus means giving up two items at once."""
         if "Weapon 1" in search.locks.slots:
@@ -542,6 +553,7 @@ class Moves:
 
     def repair(self, search: Search, state: State, hint: str = "") -> State:
         """Fit the rest of the build to something that was forced in."""
+        state = gear.save(search, state)
         if hint:
             state = tree.rebuild(search, state, 0.3, hint=hint)
         state = tree.fix_attributes(search, state)

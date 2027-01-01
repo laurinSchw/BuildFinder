@@ -54,6 +54,13 @@ class Way(unittest.TestCase):
         self.evaluate = Evaluator([engine], Goal(budget="medium"))
         return levelling.way(self.data, self.evaluate, self.final)
 
+    def test_a_limit_for_the_whole_build_is_not_for_the_way(self):
+        """The evaluator of a search with such a limit needs to know prices, that of the stages does not."""
+        data, engine = made_up()
+        plain = levelling.way(data, Evaluator([engine], Goal(budget="medium")), world.fit_by_hand())
+        limited = levelling.way(data, Evaluator([engine], Goal(budget="medium", total=30.0), cost=lambda build: 99.0), world.fit_by_hand())
+        self.assertEqual([s.build for s in limited.stages], [s.build for s in plain.stages])
+
     def test_every_stage_is_legal_and_contains_the_one_before(self):
         way = self.way()
         self.assertGreaterEqual(len(way.stages), 5)

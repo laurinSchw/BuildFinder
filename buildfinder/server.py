@@ -101,6 +101,7 @@ def choices(backend: Backend) -> dict:
         "skills": sorted(({"name": n, "tags": sorted(s.tags), "level": s.level_req} for n, s in data.skills.items()
                           if s.shown and not s.buff), key=lambda s: s["name"]),
         "classes": classes,
+        "leagues": backend.leagues(),
         # minutes for 1, 2, 3 ... classes
         "minutes": {name: [round(Effort.named(name).measures(n, sum(not (p.weapons or p.single) for p in data.plans)) / (SPEED * workers()) / 60, 1)
                            for n in range(1, len(data.classes) + 1)] for name in ("quick", "normal", "deep")},
@@ -213,6 +214,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("This is too long for an import code." if self.path == "/api/improve"
                                  else "request too large")
             raw = json.loads(self.rfile.read(size) or b"{}")
+            if isinstance(raw, dict) and raw.get("league") and raw["league"] not in self.options["leagues"]:
+                raise ValueError("there is no league of that name, please pick one from the list")
             if self.path == "/api/jobs":
                 request = jobs.Request.parse(
                     raw, {s["name"]: s["level"] for s in self.options["skills"]},

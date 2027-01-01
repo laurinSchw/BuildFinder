@@ -104,7 +104,8 @@ def aim(goal: Goal, level: int) -> Goal:
     """What a character of this level needs. Resistances grow towards the end of the campaign. Estimated."""
     grown = min(1.0, max(0.0, (level - 15) / 50))
     return replace(goal, enemy="Boss", min_resist=round(goal.min_resist * grown), must_resist=-200, min_chaos_resist=-60,
-                   min_ehp=round(10_000 * min(1.0, level / 90) ** 3), min_life=0)
+                   min_ehp=round(10_000 * min(1.0, level / 90) ** 3), min_life=0,
+                   total=None)          # the plain gear on the way costs next to nothing
 
 
 class Planner:

@@ -7,9 +7,10 @@ import re
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 from pathlib import Path
 
-from . import guide, levelling
+from . import guide, levelling, money
 from .backend import load
 from .check import check
 from .evaluator import Evaluator
@@ -27,7 +28,7 @@ STATES = ("waiting", "running", "done", "stopped", "failed", "interrupted")
 
 FOCUS = {"damage": 0.25, "balanced": 0.5, "survival": 1.0}        # how much effective HP counts beside damage
 # What a search asks for beside skill, level and class. The same for a new build and for improving one.
-SHARED = ("effort", "enemy", "budget", "seed", "price", "good", "uniques", "listed", "min_resist", "min_chaos", "min_ehp", "focus")
+SHARED = ("effort", "enemy", "budget", "seed", "price", "good", "uniques", "listed", "min_resist", "min_chaos", "min_ehp", "focus", "total", "league")
 
 
 def usual_ehp(level: int) -> int:
@@ -54,6 +55,8 @@ class Request:
     min_ehp: int | None = None          # None: what fits the level
     focus: str = "balanced"
     dodging: int = 30                   # percent of a fight, for the cautious value
+    total: float | None = None          # most divine orbs for the whole build
+    league: str = ""                    # whose prices count, "" = the current softcore one
 
     @classmethod
     def parse(cls, raw: dict, skills=None, ascendancies=None) -> "Request":
@@ -67,6 +70,12 @@ class Request:
             if not isinstance(value, list) or not all(isinstance(v, str) and len(v) < 80 for v in value):
                 raise ValueError(f"{key} has to be a list of names")
             return tuple(v.strip() for v in value if v.strip())
+
+        def name(key):
+            value = raw.get(key) or ""
+            if not isinstance(value, str) or len(value) > 80:
+                raise ValueError(f"{key} has to be a name")
+            return value.strip()
 
         def one_of(key, options, default):
             value = raw.get(key, default)
@@ -103,7 +112,7 @@ class Request:
             uniques=switch("uniques"), listed=switch("listed"),
             min_resist=number("min_resist", 0, 75, 75), min_chaos=number("min_chaos", -60, 75, 0),
             min_ehp=number("min_ehp", 0, 200_000, None), focus=one_of("focus", tuple(FOCUS), "balanced"),
-            dodging=number("dodging", 0, 90, 30),
+            dodging=number("dodging", 0, 90, 30), total=number("total", 0, 1_000_000, None, float), league=name("league"),
         )
         if skills is not None and request.skill not in skills:
             raise ValueError("please pick a skill from the list")
@@ -116,7 +125,7 @@ class Request:
     def goal(self) -> Goal:
         return Goal(enemy=self.enemy, budget=self.budget, banned=frozenset(self.banned), price=self.price, good=self.good,
                     uniques=self.uniques, listed=self.listed, min_resist=self.min_resist, must_resist=self.min_resist,
-                    min_chaos_resist=self.min_chaos, weight=FOCUS[self.focus],
+                    min_chaos_resist=self.min_chaos, weight=FOCUS[self.focus], total=self.total,
                     min_ehp=usual_ehp(self.level) if self.min_ehp is None else self.min_ehp)
 
 
@@ -196,7 +205,7 @@ def cheaper(data, evaluate: Evaluator, best) -> list:
     """What to wear instead of the uniques that are not cheap."""
     if not frugal_goal(data, evaluate.goal) or not evaluate.goal.uniques or evaluate.goal.budget == "none":
         return []
-    aim = Evaluator(evaluate.engines, frugal_goal(data, evaluate.goal))
+    aim = Evaluator(evaluate.engines, frugal_goal(data, evaluate.goal), cost=evaluate.cost)
     try:
         return gear.cheaper(best, Search(data, aim))
     finally:
@@ -205,7 +214,7 @@ def cheaper(data, evaluate: Evaluator, best) -> list:
 
 def frugal_goal(data, goal: Goal) -> Goal | None:
     """The same aim with cheap things only. None if the search was that frugal itself, or nobody knows a price."""
-    most = limits(goal)
+    most = limits(replace(goal, total=None))
     if not data.prices_from or most and most.price <= CHEAP:
         return None
     return replace(goal, budget="cheap", price=None, good=None, uniques=goal.uniques and goal.budget != "none")
@@ -215,7 +224,7 @@ def cautious(data, evaluate: Evaluator, best, request: "Request", stopped):
     """The best build again with cheap items, and its damage if the player has to dodge. Nothing if that is no build."""
     if not frugal_goal(data, evaluate.goal):
         return None
-    aim = Evaluator(evaluate.engines, frugal_goal(data, evaluate.goal))
+    aim = Evaluator(evaluate.engines, frugal_goal(data, evaluate.goal), cost=evaluate.cost)
     try:
         finder = Finder(data, aim, request.skill, request.level, ascendancies=[best.build.ascendancy],
                         effort=Effort.named(request.effort), seed=request.seed, stopped=stopped)
@@ -253,7 +262,10 @@ def progress(folder: Path):
         yield say
 
 
-def need_prices(data) -> None:
+def need_prices(data, league: str = "") -> None:
+    if not data.prices_from and league:
+        raise RuntimeError(f"There are no prices for the league {league}. Either poe.ninja has none because hardly anybody trades there, "
+                           "or they could not be fetched. Go online and try again, or choose another league.")
     if not data.prices_from:
         raise RuntimeError("There are no prices yet. Go online once so that they can be fetched from poe.ninja.")
 
@@ -284,10 +296,10 @@ def run(folder: Path) -> str:
     """Do the search of one folder, from start to guide."""
     request = Request.parse(read_json(folder / "request.json"))
     set_state(folder, "running")
-    backend = load()
-    evaluate = Evaluator(backend.engines, request.goal())
+    backend = load(league=request.league) if request.league else load()
+    evaluate = Evaluator(backend.engines, request.goal(), cost=partial(money.total, backend.data))
     try:
-        need_prices(backend.data)
+        need_prices(backend.data, request.league)
         with progress(folder) as say:
             finder = Finder(backend.data, evaluate, request.skill, request.level,
                             ascendancies=list(request.ascendancies) or None,

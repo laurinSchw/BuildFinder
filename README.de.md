@@ -79,7 +79,9 @@ Sonst gilt:
 - **Seltene Items:** höchstens fünf nützliche Affixe mit mittleren Werten, nie die beste Stufe. Als gut zählen die zweit- und drittbeste Stufe, der Rest ist ab der viertbesten. Hat ein Affix weniger als sechs Stufen, zählt nur die zweitbeste als gut.
 - **Ohne Preis:** Was auf poe.ninja keinen Preis hat, ist nicht erlaubt.
 
-Die Preise gelten für die aktuelle Softcore-Liga und werden höchstens einmal am Tag geholt. Ohne Internet gelten die letzten weiter. Der Guide nennt sie mit Datum und für jedes Unique über 1 Divine eine günstige Alternative.
+`--total 50` begrenzt, was der ganze Build zusammen kosten darf. Den Preis seltener Items schätzen wir dabei nach ihren guten Affixen, denn niemand kennt ihn. Die Tabelle dazu steht im [englischen README](README.md#budget-and-gear-limits). `--league "Standard"` nimmt die Preise einer anderen Liga, `py -3 -m buildfinder leagues` zeigt alle.
+
+Die Preise gelten ohne diese Angabe für die aktuelle Softcore-Liga und werden höchstens einmal am Tag geholt. Ohne Internet gelten die letzten weiter. Der Guide nennt sie mit Datum und für jedes Unique über 1 Divine eine günstige Alternative.
 
 ## Testen
 
@@ -99,6 +101,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `realism.py` | Regeln gegen Zahlen, die im Spiel nicht erreichbar sind |
 | `evaluator.py` | Bewertet Builds, merkt sich Ergebnisse, nutzt mehrere Prozesse |
 | `prices.py` | Holt die Preise von poe.ninja und trägt sie in die Spieldaten ein |
+| `money.py` | Was ein ganzer Build kostet, mit der Schätzung für seltene Items |
 | `gamedata.py` | Was die Suche über Gems, Items und Passives wissen muss |
 | `search/` | Die Suche: Supports, Buffs, Baum, Ausrüstung und der Gesamtablauf |
 | `check.py` | Unabhängige Regelprüfung, teilt absichtlich keinen Code mit der Suche |
