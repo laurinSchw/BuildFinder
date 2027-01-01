@@ -20,6 +20,7 @@ from buildfinder.model import Build, Goal, Group, Item
 from buildfinder.packs import Blow, Reach, clear, reached
 from buildfinder.realism import Facts, Source, judge, with_breaks
 from buildfinder.search.finder import Effort, Finder
+from buildfinder.search.improve import improve
 
 from . import world
 
@@ -304,6 +305,19 @@ class Search(unittest.TestCase):
         self.assertNotIn("DPS before our corrections", text)
         data, evaluate, result = self.find("Nova", Goal())
         self.assertNotIn("maps", guide.write(data, evaluate, result))
+
+
+    def test_an_improved_build_is_told_in_the_same_words(self):
+        data = wide_data()
+        evaluate = Evaluator([WideGame(data)], MAPS)
+        start = replace(world.fit_by_hand(), groups=(Group("Nova", ("Plain A",)),))
+        result = improve(data, evaluate, start, effort=400)
+        self.assertTrue(result.steps)
+        text = guide.write_improvement(data, MAPS, result)
+        old, new = result.start.verdict, result.best.verdict
+        self.assertIn(f"| Useful DPS in maps | {guide.short(old.dps)} | {guide.short(new.dps)} |", text)
+        self.assertIn(f"| Monsters that one use hits | {old.clear.reached:.1f} of 12 | {new.clear.reached:.1f} of 12 | |", text)
+        self.assertIn("against packs of normal monsters, for maps", text)
 
 
 class Options(unittest.TestCase):
