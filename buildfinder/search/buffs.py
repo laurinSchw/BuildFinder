@@ -41,7 +41,8 @@ def as_aura(search: Search, build: Build, one: Group) -> list[Group]:
     skill = search.data.skills.get(one.skill)
     if one.trigger:
         return [replace(one, trigger="")]
-    if one.raw or not skill or not skill.curse or not skill.triggers or any(g.trigger in skill.triggers for g in build.buffs):
+    if one.raw or not skill or not skill.curse or not skill.triggers or any(g.trigger in skill.triggers for g in build.buffs) \
+            or search.data.usable_from(skill.triggers[0]) > build.level:
         return []
     return [replace(one, trigger=skill.triggers[0], supports=one.supports[:MAX_SUPPORTS - 1])]
 

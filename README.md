@@ -71,6 +71,8 @@ The page only works on your own PC, nobody else on the network can open it.
 5. **Save** keeps it on the left under "Saved builds".
 6. **Copy import code** copies it for Path of Building 2. There, open **Import/Export Build**, paste the code under "Build Sharing", choose **Import to a new build** and press **Import**.
 
+If you have to level a character first, open the **Levelling** tab. It says from which level the skill can be used at all, what to play until then and when to switch. For about eight levels on the way it lists the gems, the passives in the order to take them, and what to look for on gear, each with an import code of its own. The same is in the guide under "On the way there".
+
 Every search also gets its own folder in `guides`, with the whole guide as `guide.md`.
 
 You can look at finished guides for eight skills in [docs/guides](docs/guides). How they compare with real characters is in [docs/VALIDATION.md](docs/VALIDATION.md).
@@ -105,7 +107,7 @@ Everybody plays differently, so nothing about taste is fixed. Your browser remem
 | Fire, cold and lightning resistance | The same for resistances | 75 %, the normal maximum |
 | Chaos resistance | The same | 0 % |
 | Good affixes on each rare item | How lucky you are with rare items, 0 to 5 | What fits the budget |
-| Level | Character level, 20 to 100 | 90 |
+| Level | Character level, 20 to 100. Some skills need a higher one, Comet for example 41 | 90 |
 | Time spent dodging | For the cautious DPS | 30 % |
 | Uniques you do not want | Names, separated by commas | None |
 | Class | One ascendancy, all of a class, or all classes | Your choice |
@@ -216,6 +218,7 @@ The first command checks everything against a small made-up game whose best solu
 | `search/` | The search: supports, buffs, tree, gear and the overall course |
 | `check.py` | Independent rule check that shares no code with the search on purpose |
 | `guide.py` | Writes the guide |
+| `levelling.py` | The way from level 1 to the finished build |
 | `jobs.py`, `server.py`, `page.html` | Searches and the page in the browser |
 | `engine/` | The only connection to Path of Building |
 

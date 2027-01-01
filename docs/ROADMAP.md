@@ -16,7 +16,6 @@ A step counts as done when it has a test of its own and all others still pass.
 - [ ] Prices of other leagues, such as hardcore.
 - [ ] New builds below level 65: runes need a level, and boots get a movement speed there that the rule check refuses.
 - [ ] A score for maps with many enemies. So far only a single boss counts.
-- [ ] The way from level 1 to the finished build.
 - [ ] Passives of ascendancies that are marked *Open* in [ASCENDANCIES.md](ASCENDANCIES.md).
 - [ ] Mechanics that are still missing, see [MECHANICS.md](MECHANICS.md).
 
@@ -28,4 +27,5 @@ A step counts as done when it has a test of its own and all others still pass.
 - [x] Improve a build that somebody already has
 - [x] A cautious value beside the best one
 - [x] Every ascendancy, passive by passive: what counts, by which rule, and what stays open, see [ASCENDANCIES.md](ASCENDANCIES.md)
+- [x] The way from level 1 to the finished build, and from which level a skill can be used
 - [x] Budget, minimum values and what matters more are options

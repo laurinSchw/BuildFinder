@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from . import guide
+from . import guide, levelling
 from .backend import load
 from .check import check
 from .evaluator import Evaluator
@@ -18,7 +18,7 @@ from .gamedata import CHEAP, limits
 from .model import Goal
 from .realism import judge, misses, with_breaks
 from .search import gear
-from .search.core import Search
+from .search.core import Search, Stop
 from .search.finder import Effort, Finder
 
 JOB_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
@@ -57,7 +57,8 @@ class Request:
 
     @classmethod
     def parse(cls, raw: dict, skills=None, ascendancies=None) -> "Request":
-        """Checks everything that comes from outside. Raises ValueError."""
+        """Checks everything that comes from outside. Raises ValueError. ``skills`` can also say from which level
+        each of them can be used."""
         if not isinstance(raw, dict):
             raise ValueError("not a request")
 
@@ -106,6 +107,8 @@ class Request:
         )
         if skills is not None and request.skill not in skills:
             raise ValueError("please pick a skill from the list")
+        if isinstance(skills, dict) and skills[request.skill] > request.level:
+            raise ValueError(f"{request.skill} can only be used from level {skills[request.skill]} on. Please choose that level or a higher one.")
         if ascendancies is not None and set(request.ascendancies) - set(ascendancies):
             raise ValueError("unknown class")
         return request
@@ -224,6 +227,21 @@ def cautious(data, evaluate: Evaluator, best, request: "Request", stopped):
         aim.release()
 
 
+def way_there(backend, evaluate: Evaluator, best, stopped, say):
+    """What to play until the build works, as (way, import code of each stage, and the same with the main skill where that is
+    still the weaker one). None if there is nothing to say. The finished build is worth more than this, so no mistake here may cost it."""
+    try:
+        found = levelling.way(backend.data, evaluate, best.build, stopped, say)
+        goals = [levelling.aim(evaluate.goal, s.level) for s in found.stages] if found else []
+        return found and (found, [backend.export(s.build, g) for s, g in zip(found.stages, goals)],
+                          [backend.export(s.early, g) if s.early else "" for s, g in zip(found.stages, goals)])
+    except Stop:
+        say("the way there is left out, because the search was stopped")
+    except Exception as error:
+        say(f"the way there is left out: {error or type(error).__name__}")
+    return None
+
+
 @contextmanager
 def progress(folder: Path):
     """What the page and the window show while a job runs."""
@@ -287,7 +305,9 @@ def run(folder: Path) -> str:
             problems += verify(backend, evaluate, best, code)
             say("the same build with cheap items")
             modest = cautious(backend.data, evaluate, best, request, (folder / "stop").exists) if result.complete else None
-            text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows,
+            say("the way from level 1 to this build")
+            there = way_there(backend, evaluate, best, (folder / "stop").exists, say) if result.complete else None
+            text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows, there=there,
                                instead=cheaper(backend.data, evaluate, best),
                                modest=modest and (*modest, backend.export(modest[0].build, evaluate.goal), request.dodging))
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")

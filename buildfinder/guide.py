@@ -192,7 +192,7 @@ def how_to_charge(build, facts) -> str:
 
 
 def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = "",
-          problems=(), rows=None, instead=(), modest=None) -> str:
+          problems=(), rows=None, instead=(), modest=None, there=None) -> str:
     build, verdict = result.best.build, result.best.verdict
     facts, goal = verdict.facts, evaluate.goal
     enemy = ENEMIES[goal.enemy]
@@ -297,9 +297,137 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     if result.first_look:
         out += ["", "## First look at every class", "", "| Ascendancy | Plan | DPS | EHP |", "|---|---|---|---|"]
         out += [f"| {a} | {p} | {short(d)} | {short(e)} |" for a, p, d, e, _ in result.first_look]
+    if there:
+        out += on_the_way(data, build, *there)
     return "\n".join(out) + "\n"
 
 
+# -- the way from level 1 --------------------------------------------------------
+THE_WAY = "## On the way there"         # the page looks for this line, and what follows is a part of its own
+ELEMENT = re.compile(r"(Fire|Cold|Lightning) Resistance$")
+ARMOURED = re.compile(r"Armour|Evasion|Energy Shield")
+
+
+def _affix(line: str) -> str:
+    """What an affix is about, without its numbers."""
+    line = re.sub(r"\([\d.]+-[\d.]+\)|\d+(\.\d+)?", "#", line)
+    line = re.sub(r"^\+?#%? to (?=\D)|^\+?#%? ", "", line)
+    return re.sub(r"^Adds (?:# to )?#", "added", line).replace("# ", "")
+
+
+def _look_for(data: GameData, stage, weapon: bool, most: int) -> str:
+    """The affixes of a stage in a few words, the most wanted first."""
+    found: dict[str, list[str]] = {}
+    side = stage.build.item("Weapon 2")
+    called = {"Weapon 2": data.bases[side.base].weapon.lower() if side else "", "Ring 1": "one ring", "Ring 2": "one ring"}
+    wishes = [w for w in stage.wishes if ("Weapon 1" in w.slots) == weapon]
+    for wish in wishes:
+        name = _affix(wish.line)
+        if "Elemental Resistances" in name or ELEMENT.search(name):
+            name = "resistances"
+        elif ARMOURED.search(name) and "Attacks" not in name:
+            name = "armour, evasion or energy shield"
+        found.setdefault(name, []).extend(wish.slots)
+    missing = [e for e in ("Fire", "Cold", "Lightning") if any(f"{e} Resistance" in w.line for w in wishes)]
+    texts = []
+    for name, slots in list(found.items())[:most]:
+        what, where = f"{name} ({', '.join(missing).lower()})" if name == "resistances" and missing else name, set(slots)
+        on = called.get(slots[0], slots[0].lower())
+        texts.append(what if weapon else f"{what} on {len(where)} items" if len(where) > 1 else f"{what} on the {on}".replace("the one", "one"))
+    return "; ".join(texts)
+
+
+def _path(data: GameData, steps) -> str:
+    """The passives in order. Small ones between two big ones are put together."""
+    parts, small, points = [], [], 0
+    for step in (*steps, None):
+        node = step and data.tree.nodes[step.target]
+        if node and node.kind not in ("notable", "keystone", "socket") and not node.parent:
+            small.append("any attribute" if node.kind == "attribute" else node.name)
+            points += step.points
+            continue
+        if small:
+            parts.append(f"{points} small one{'s' * (points > 1)} ({', '.join(dict.fromkeys(small))})")
+            small, points = [], 0
+        if node:
+            parts.append(f"**{'a jewel socket' if node.kind == 'socket' else node.name}** ({step.points})")
+    return ", ".join(parts)
+
+
+def _why_later(data: GameData, final: Build, way) -> str:
+    """What keeps a character from using the main skill before."""
+    main, skill = final.main, data.skills[final.main.skill]
+    if skill.level_req >= way.usable:
+        return "No gem for it drops before that."
+    if main.trigger and data.usable_from(main.trigger) >= way.usable:
+        return f"No gem for {main.trigger}, which uses it, drops before that."
+    if skill.granted_by:
+        return "The item that it comes with needs that level."
+    return "The passive that it comes with needs points of the ascendancy." if skill.granted_at else ""
+
+
+def _when(data: GameData, final: Build, way) -> list[str]:
+    """What to play until when."""
+    skill, turns = final.main.skill, []
+    for stage in way.stages:
+        if not turns or turns[-1][0] != stage.build.main.skill:
+            turns.append((stage.build.main.skill, stage.level))
+    before = [(name, level) for name, level in turns if name != skill]
+    if not before:
+        return [f"You can play {skill} from the start."]
+    plan = ", then ".join(name + (f" from level {level} on" if i else "") for i, (name, level) in enumerate(before))
+    lines = [f"**{skill} can be used from level {way.usable} on.** {_why_later(data, final, way)}".strip() if way.usable > 2 else
+             f"{skill} can be used early, but something else is stronger at first."]
+    at = next((s for s in way.stages if s.level == way.switch), None)
+    if way.switch:
+        other = at and at.instead
+        lines.append(f"Play {plan}. **Switch to {skill} at level {way.switch}.**"
+                     + (f" There it {'is better' if at.dps >= other[1] else 'is about as good'}: {short(at.dps)} DPS, and {short(other[1])} with {other[0]}, "
+                        "with the same kind of gear." if other else ""))
+    else:
+        last = way.stages[-1]
+        first = next((s.level for s in way.stages if s.early), 0)
+        compared = f", at level {last.level} {short(last.instead[1])} DPS instead of {short(last.dps)}" if last.instead else ""
+        lines.append(f"Play {plan}. **Switch to {skill} when you have the gear of the finished build, not before.** "
+                     f"With plain gear it was weaker at every level we tried{compared}."
+                     + (f" If you want to try it earlier, the stages from level {first} on have a second import code for that." if first else ""))
+    return lines
+
+
+def on_the_way(data: GameData, final: Build, way, codes, early) -> list[str]:
+    """One short part for every stage, with its import code."""
+    out = ["", THE_WAY, "", " ".join(_when(data, final, way)), "",
+           "Every stage keeps all passives of the one before, so nothing has to be given back. The numbers are against an ordinary boss, with plain "
+           "rare items that have a few average affixes. Nobody has tried this in the game, and how well a skill clears packs is not part of it.", "",
+           "| Level | Skill | DPS | Effective HP |", "|---|---|---|---|"]
+    out += [f"| {s.level} | {s.build.main.skill} | {short(s.dps)} | {short(s.ehp)} |" for s in way.stages]
+    for stage, code, other in zip(way.stages, codes, early):
+        build, held = stage.build, stage.build.item("Weapon 1")
+        beside = [(f"{g.count} x " if g.role == "minion" else "") + g.skill + (f" with {listed(g.supports)}" if g.supports else "") for g in build.buffs]
+        side = build.item("Weapon 2")
+        rows = [("Gem level", str(build.main.level) if data.gem_levels else ""), ("Supports", ", ".join(build.main.supports) or "none yet"),
+                ("Monster", f"{kind}, or another one until you meet it" if (kind := data.monsters.get(build.main.monster)) else ""),
+                ("Number", "as many as your Spirit pays for" if data.skills[build.main.skill].minion and not build.main.count else ""),
+                ("Also use", ", ".join(beside)),
+                ("Ascendancy, in this order", _path(data, stage.ascended)), ("Passives, in this order", _path(data, stage.steps)),
+                ("Weapon", data.bases[held.base].weapon + (f" with {look}" if (look := _look_for(data, stage, True, 3)) else "") if held else ""),
+                ("Other hand", data.bases[side.base].weapon if side else ""),
+                ("Other items", _look_for(data, stage, False, 5) or "whatever you find")]
+        if stage.instead:
+            name, dps, _ = stage.instead
+            rows.append((f"{name} at this level", f"{short(dps)} DPS" + (", still weaker" if other else "")))
+        if stage.free > 0:
+            later = f". {listed(data.tree.nodes[n].name for n in stage.waiting[:3])} would hurt with this gear, so wait." if stage.waiting else ""
+            rows.append(("Points left", f"{stage.free}{later}"))
+        if stage.missing >= 0.5:
+            rows.append(("Attributes", f"{stage.missing:.0f} points are missing, look for them on rings and the amulet"))
+        out += ["", f"### Level {stage.level}: {build.main.skill}", "", "| | |", "|---|---|", *(f"| {a} | {b} |" for a, b in rows if b), "", "```", code, "```"]
+        if other:
+            out += ["", f"The same with {final.main.skill}:", "", "```", other, "```"]
+    last = way.stages[-1].build.nodes
+    rest = [data.tree.nodes[n].name for n in sorted(final.nodes - last) if data.tree.nodes[n].kind in ("notable", "keystone")]
+    return [*out, "", f"### Level {final.level}: the finished build", "",
+            f"{_points(data, final.nodes - last)} are left" + (f", among them {listed(rest)}" if rest else "") + ". The gear is the one at the top of this guide."]
 
 
 # -- improving a build the player has already -------------------------------------

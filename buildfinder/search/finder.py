@@ -267,7 +267,10 @@ class Finder:
         return result
 
     def _first_look(self, arms: list[Arm]) -> None:
-        for plan in self.data.plans_for(self.skill):
+        if self.data.usable_from(self.skill) > self.level:
+            raise ValueError(f"{self.skill} needs level {self.data.usable_from(self.skill)}, no gem for it drops before that. "
+                             "Search at that level or higher")
+        for plan in self.data.plans_for(self.skill, self.level):
             for ascendancy in self.ascendancies:
                 self.template(ascendancy, plan)
                 if plan.name in self.templates:
@@ -283,12 +286,12 @@ class Finder:
         # Triggers double the number of starts for a spell. Those that are hopeless with the
         # same equipment for everybody get no look with every class.
         best = max(self.promise.values())
-        for plan in self.data.plans_for(self.skill):
+        for plan in self.data.plans_for(self.skill, self.level):
             if plan.trigger and plan.name in self.templates and self.promise[plan.name] < HOPELESS * best:
                 del self.templates[plan.name]
                 self.search.say(f"left out  {plan.name}: too weak against this enemy")
         for ascendancy in self.ascendancies:
-            for plan in self.data.plans_for(self.skill):
+            for plan in self.data.plans_for(self.skill, self.level):
                 arm = self.first(ascendancy, plan)
                 if arm:
                     arms.append(arm)
@@ -661,17 +664,17 @@ class Moves:
             return state
         return self.repair(search, supports.for_source(search, now, quick=False))
 
-    def _uses(self, skill: str) -> list[str]:
+    def _uses(self, skill: str, level: int = 100) -> list[str]:
         """The gems that can use this skill for the player."""
         if skill not in self.data.skills or self.data.skills[skill].inside:
             return []
-        return sorted({p.trigger for p in self.data.plans_for(skill) if p.trigger})
+        return sorted({p.trigger for p in self.data.plans_for(skill, level) if p.trigger})
 
     def other_use(self, search: Search, state: State) -> State:
         """A trigger is where a search started, not a duty: the player can use the skill
         as well, or another gem. What was made for one way often helps the other too."""
         build = state.build
-        kinds = [k for k in ["", *self._uses(build.main.skill)] if k != build.main.trigger]
+        kinds = [k for k in ["", *self._uses(build.main.skill, build.level)] if k != build.main.trigger]
         kind = self._next("use", kinds)
         if kind is None:
             return state
@@ -774,7 +777,7 @@ class Moves:
         return self.repair(kept, tree.rebuild(kept, now, 0.2))
 
     def force_plan(self, search: Search, state: State) -> State:
-        plan = self._next("plan", [p for p in search.data.plans_for(state.build.main.skill) if p.keystones or p.buffs])
+        plan = self._next("plan", [p for p in search.data.plans_for(state.build.main.skill, state.build.level) if p.keystones or p.buffs])
         if plan is None:
             return state
         nodes = needed(search.data, plan, state.build.ascendancy)

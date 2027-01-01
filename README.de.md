@@ -38,6 +38,10 @@ python -m buildfinder measure build.txt
 
 `--classes "Titan,Lich"` sucht nur diese Klassen, `--without "Mageblood"` ohne ein bestimmtes Unique.
 
+## Der Weg bis dahin
+
+Der Reiter **Levelling** zeigt, ab welchem Level der Skill überhaupt benutzbar ist, was man bis dahin spielt und wann man wechselt. Für etwa acht Level stehen dort die Gems, die Passives in der Reihenfolge, in der man sie nimmt, und worauf man bei der Ausrüstung achtet, jeweils mit eigenem Import-Code.
+
 ## Eigenen Build verbessern
 
 Auf der Seite „Improve mine“ wählen, den Import-Code aus Path of Building einfügen und „Improve my build“ drücken. Oder in PowerShell, mit einer Datei, in der der Code steht, oder einem gespeicherten Build:
@@ -100,6 +104,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `check.py` | Unabhängige Regelprüfung, teilt absichtlich keinen Code mit der Suche |
 | `watch.py` | Zeigt im Terminal, wie weit Suchen sind: `python -m buildfinder watch` |
 | `guide.py` | Schreibt den Guide |
+| `levelling.py` | Der Weg von Level 1 bis zum fertigen Build |
 | `jobs.py`, `server.py`, `page.html` | Suchaufträge und die Seite im Browser |
 | `engine/` | Einzige Verbindung zu Path of Building: `host.py` startet es ohne Fenster, `bridge.lua` stellt Builds ein und liest Zahlen, `game.py` bereitet die Spieldaten auf, `view.lua` holt die Ansicht für die Seite |
 | `docs/guides/` | Fertige Guides der neuen Version |
