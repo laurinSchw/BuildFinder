@@ -579,6 +579,11 @@ local function setGoal(goal, level, melee)
 	placeholder.multiplierCurrentEnergyShield = 50
 	input.multiplierCurrentEnergyShield = 50
 	input.enemyDistance = melee and 20 or 40
+	-- Each act takes 10 % of the resistances. After the last one it is the 60 % that PoB takes by itself.
+	if level < 65 then
+		input.resistancePenalty = 0
+		for _, act in ipairs({ 16, 33, 46, 54, 61 }) do if level >= act then input.resistancePenalty = input.resistancePenalty - 10 end end
+	end
 	input.inDemonForm, input.companionInPresence, input.conditionChampionIntimidate = false, false, false
 	input.ConcPathBypassCD, input.FlickerStrikeBypassCD, input.VigilantStrikeBypassCD = false, false, false
 	input.touchedDebuffsCount, input.purpleFlameStacks, input.SecondsSinceInevitableCrit = 0, 0, 0

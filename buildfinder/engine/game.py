@@ -23,6 +23,9 @@ JEWELLERY = {"Amulet", "Ring", "Belt"}
 # Rewards of the campaign that every finished character has. Same for all builds.
 CAMPAIGN = (7855, 9654, 14354, 17386, 22820, 30762, 34570, 46213, 48343, 49123, 49308, 52660, 55625,
             61559, 61963, 64768)
+# Level of the area where each of them is, from Path of Building's list of areas. Nobody below it has the reward.
+REWARD_LEVELS = {34570: 2, 46213: 11, 17386: 15, 22820: 21, 49308: 30, 52660: 35, 49123: 37, 14354: 40, 9654: 46, 61963: 46,
+                 64768: 46, 7855: 47, 30762: 47, 61559: 47, 48343: 55, 55625: 58}
 
 # Effects a support has in the game but not in Path of Building. With one of
 # these the calculated number would be too good, so the support stays out.
@@ -185,6 +188,11 @@ MORE_POINTS = re.compile(r"Grants (\d+) Passive Skill Point")
 MORE_STARTS = re.compile(r"Can Allocate Passive Skills from the (\w+)'s starting point")
 PLAIN_ONLY = "Can only use a Normal Body Armour"
 PAIR = re.compile(r"You can equip a (?:non-Unique )?(\w+) while wielding a (\w+)")
+
+
+def rewards_at(level: int) -> tuple[int, ...]:
+    """The rewards of the campaign that a character of this level has."""
+    return tuple(n for n in CAMPAIGN if REWARD_LEVELS[n] <= level)
 
 
 def _in_order(raw: dict) -> dict:

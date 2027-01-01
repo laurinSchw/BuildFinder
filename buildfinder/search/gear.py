@@ -81,18 +81,18 @@ def stripped(search: Search, build, where):
     """A plain item in place of the one that is worn, to start over from there. It is of
     a base that can be made, an own item or a unique may be of another."""
     if not search.home:
-        return build.with_item(where, search.data.plain(build.item(where).base))
+        return build.with_item(where, search.data.plain(build.item(where).base, build.level))
     old, bases = build.item(where), [b.name for b in search.data.bases_for(where, build)]
     if old is None or not bases:
         return build
-    new = search.data.plain(old.base if old.base in bases else bases[0], search.item_level(build))
+    new = search.data.plain(old.base if old.base in bases else bases[0], build.level)
     return place(search, build, where, replace(new, anoint=_anoint_of(search, old)))
 
 
 def body_rune(search: Search, state: State, where) -> State:
     """The best rune for one place in the body."""
     data = search.data
-    choices = data.runes_for(where, search.evaluate.goal, search.item_level(state.build))
+    choices = data.runes_for(where, search.evaluate.goal, state.build.level)
     bare = state.build.with_item(where, None)
     return search.best(state, [bare.with_item(where, Item(r, "NORMAL")) for r in choices if data.rune_free(r, bare)])
 
@@ -124,14 +124,14 @@ def craft(search: Search, state: State, where, only=None) -> State:
         bases = [b for b in bases if RADIUS not in b.tags or now and now.base == b.name]
     if not bases:
         return state
-    level = search.item_level(state.build)
+    level = state.build.level
     plain = [(b, place(search, state.build, where, data.plain(b.name, level))) for b in bases]
     rated = sorted(zip(search.states([b for _, b in plain]), plain),
                    key=lambda r: (-r[0].score, r[1][0].name))
     best = state
     pools: dict[tuple, list[str]] = {}
     for start, (base, _) in rated[:BASES] + [r for r in rated[BASES:] if RADIUS in r[1][0].tags]:
-        mods = data.rollable(base.name, state.build.level)
+        mods = data.rollable(base.name, level)
         pool = pools.get(tuple(sorted(mods)))
         new, order = _affixes(search, start, where, mods, pool)
         pools[tuple(sorted(mods))] = order
@@ -149,7 +149,7 @@ def weapon_kinds(search: Search, state: State) -> list[tuple[str, State]]:
     worn_kind = data.bases[now.base].weapon if now else ""
     kinds: dict[str, list[State]] = {}
     bases = [b for b in data.bases_for("Weapon 1", state.build) if b.weapon != worn_kind]
-    for base, new in zip(bases, search.states([place(search, state.build, "Weapon 1", data.plain(b.name)) for b in bases])):
+    for base, new in zip(bases, search.states([place(search, state.build, "Weapon 1", data.plain(b.name, state.build.level)) for b in bases])):
         if new.verdict.dps > 0:
             kinds.setdefault(base.weapon, []).append(new)
     ranked = []
@@ -240,7 +240,7 @@ def _exchange(search: Search, state: State, where, mods, queue) -> State:
     while True:
         item = worn(state.build, where)
         ideas = []
-        fixed = data.plain(item.base, search.item_level(state.build)).affixes
+        fixed = data.plain(item.base, state.build.level).affixes
         ideas += [place(search, state.build, where, i)
                   for i in _other_tiers(search, item, mods, fixed, state.build.level)]
         for old in item.affixes:
@@ -285,7 +285,7 @@ def runes(search: Search, state: State, where) -> State:
     data = search.data
     if item is None or mirrored(item):
         return state
-    choices = data.runes_for(item.base, search.evaluate.goal, search.item_level(state.build))
+    choices = data.runes_for(item.base, search.evaluate.goal, state.build.level)
     sockets = _sockets(search, item)
     if not choices or not sockets:
         return state

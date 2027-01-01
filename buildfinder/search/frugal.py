@@ -23,7 +23,7 @@ def _plainer(search: Search, item: Item, level: int) -> Item | None:
     if item.unique:
         if data.affordable(data.uniques[item.unique].price, goal):
             return item
-        return data.plain(item.base) if data.bases[item.base].craftable else None
+        return data.plain(item.base, level) if data.bases[item.base].craftable else None
     affixes = [data.ordinary(item.base, mod, level) if data.is_good(item.base, mod) else mod
                for mod in (data.mods[a.mod] for a in item.affixes)]
     return replace(item, affixes=tuple(data.affix(m) for m in affixes))

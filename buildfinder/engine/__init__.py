@@ -23,7 +23,7 @@ from ..files import patient, swap_in
 from ..gamedata import SPENDS, GameData
 from ..model import Build, Goal
 from ..realism import Facts, Source
-from .game import BY_TOTEM, CAMPAIGN, game_data
+from .game import BY_TOTEM, CAMPAIGN, game_data, rewards_at
 from . import view
 from .text import blend_table, build_table
 
@@ -315,9 +315,9 @@ class Engine:
         self.worker = Worker(folder)
         self.data = data
 
-    def measure(self, build: Build, goal: Goal, campaign=CAMPAIGN) -> Facts:
-        """``campaign`` are the rewards the character has, normally all of them."""
-        text = build_table(self.data, build, goal, campaign)
+    def measure(self, build: Build, goal: Goal, campaign=None) -> Facts:
+        """``campaign`` are the rewards the character has, normally all that its level allows."""
+        text = build_table(self.data, build, goal, rewards_at(build.level) if campaign is None else campaign)
         return to_facts(json.loads(self.worker.ask("measure", text)), build, self.data)
 
     def _foreign(self, command: str, text: str) -> dict:
@@ -341,7 +341,7 @@ class Engine:
         return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
 
     def save(self, build: Build, goal: Goal) -> str:
-        return self.worker.ask("save", build_table(self.data, build, goal, CAMPAIGN))
+        return self.worker.ask("save", build_table(self.data, build, goal, rewards_at(build.level)))
 
     def close(self) -> None:
         self.worker.close()

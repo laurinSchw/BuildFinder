@@ -310,6 +310,27 @@ class WholeSearch(unittest.TestCase):
         self.assertGreater(scores[1], 0.8 * scores[-1], scores)
         self.assertGreater(scores[0], 0.4 * scores[-1], scores)
 
+    def test_a_new_character_of_any_level_can_wear_what_is_found(self):
+        """Runes need a level, and so does the affix that no boots go without. Both are in reach at level 60."""
+        for level, rune, speed in ((29, "Clay", "Life1"), (40, "Iron", "Life2"), (60, "Gold", "Life3")):
+            with self.subTest(level=level):
+                data = world.make_data()
+                data.rules = replace(data.rules, must_have=(("Boots", "Life"),))
+                kinds = {slot: (("Gold", "Iron", "Clay"),) for slot in data.runes}
+                data.runes, data.rune_levels = kinds, {"Gold": 50, "Iron": 30, "Clay": 0}
+                data.rune_prices = dict.fromkeys(data.rune_levels, 0.0)
+                engine = world.ToyEngine(data)
+                measure = engine.measure
+                # the better rune gives more, so the search wants it at every level
+                worth = {"Gold": 3, "Iron": 2, "Clay": 1}
+                engine.measure = lambda build, goal: (lambda f: replace(f, sources=tuple(
+                    replace(s, dps=s.dps * (1 + sum(worth[r] for r in build.runes()) / 10)) for s in f.sources)))(measure(build, goal))
+                goal = Goal(budget="medium")
+                best = Finder(data, Evaluator([engine], goal), "Bolt", level, effort=Effort(100, 100, 800, 1)).run().best.build
+                self.assertEqual(check(data, best, goal), [])
+                self.assertEqual(set(best.runes()), {rune})
+                self.assertEqual([a.mod for a in best.item("Boots").affixes if a.mod.startswith("Life")], [speed])
+
     def test_finds_what_only_works_together(self):
         """Song, keystone and mana gear: each part alone is weak or harmful."""
         _, _, result = self.find()

@@ -312,7 +312,7 @@ def _items(data: GameData, build: Build, goal, own: Build | None):
         for rune in (Counter(item.runes) - Counter(old.runes if old else ())).elements():
             if not any(rune in kind for kind in data.rune_kinds(item.base)):
                 yield f"{where}: {rune} does not fit"
-            if own and data.rune_levels.get(rune, 0) > build.level:
+            if data.rune_levels.get(rune, 0) > build.level:
                 yield f"{where}: {rune} needs level {data.rune_levels[rune]}"
             if _too_expensive(data.rune_prices.get(rune), goal):
                 yield f"{where}: {rune} is too expensive"
@@ -449,7 +449,7 @@ def _affixes(data: GameData, where, item, base, level, goal):
         yield f"{where}: too many affixes"
     for slot, group in rules.must_have:
         if base.slot == slot and group not in {m.group for m in known} \
-                and any(data.mods[i].group == group for i in data.base_mods.get(item.base, ())):
+                and any(data.mods[i].group == group and int(data.mods[i].level * 0.8) <= level for i in data.base_mods.get(item.base, ())):
             yield f"{where}: without {group}"
     for affix, mod in zip(item.affixes, known):
         if affix.roll != rules.roll:
