@@ -34,7 +34,7 @@
 | Minion Pact | Never counts | Every use costs a minion 150 % of its own life, nobody can keep that up against a boss. None of 35 characters we looked at uses it |
 | Pain Offering | 70 % of the time | Estimated, a boss sometimes destroys the spike |
 | Life flask | Half of it pays for skills that cost life | Estimated, the other half has to heal |
-| Spells from triggers | As often as Path of Building calculates for a boss with a Power of 20 | They go off more often against many enemies |
+| Spells from triggers | As often as Path of Building calculates for a boss with a Power of 20 | For maps see below |
 | Mana | Has to last for about 30 seconds of constant fire with an ordinary mana flask | Everybody gets the same flask. The time is estimated |
 | Skills from items and passives | Count if they are always on. Sigil of Power, Demon Form and those that passives trigger have rules of their own | All others, which somebody would have to cast, do not count |
 | Flasks and charms in an imported build | Stay in the build, their effect does not count | Path of Building shows more if they are switched on there |
@@ -68,6 +68,31 @@ The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIE
 | Whispers of the Flesh | 15 % of the boss's life is reserved | No text leaves bosses out, but we have not seen it in the game |
 | Skills that passives trigger | One trigger for each critical hit, no supports, with their mana | Elemental Expression was worth four times the main skill for one real character, by the game's data |
 | Eldritch Empowerment | The energy shield recharges half of the time | Estimated |
+
+### Packs of monsters, for builds for maps
+
+Only with the option **What the build is for** on **Maps**, or `--for maps`. Nobody can look these numbers up, they are all estimated, except for the life of a monster and the speed of a character. They are at the top of `packs.py`, the shapes of the skills in `engine/reach.py`.
+
+| Assumption | Value | What follows |
+|---|---|---|
+| A pack | 12 equal monsters within 3.5 m | An area of more than 3.5 m brings nothing more. At 2 m it hits 4 of them |
+| Life of a monster | What Path of Building lists for the level of the character, 85 at most. 36,012 there | Real monsters have more or less, depending on their kind and on the map |
+| Rare monsters | One in 4 packs, with 6 times the life | Damage to a single enemy stays worth something. Magic monsters do not exist here |
+| Damage beyond the life of a monster | Is lost. Half of the last hit is lost on average, and nothing dies from less than one hit | Attack speed, area and movement speed become worth more than damage once one hit is enough |
+| The way to the next pack | 8 m with 3.7 m per second, more with movement speed | Nobody needs less than 2.2 seconds for a pack, or 1.6 with 35 % movement speed. Chosen short, so that movement speed does not decide everything |
+| Skills that can be used while walking | What Path of Building says, 30 % of the speed for most. 50 % while minions fight | A bit better than standing still |
+| Cooldowns, Glory, mana and life | Come back on the way to the next pack | Hourglass is good for a boss and bad for maps |
+| Further projectiles | Half of them find a monster. Several can find the same one | The guide says how many one use hits on average |
+| Pierce, chain and fork | 1.2 more monsters behind the first one at most, one for each chain, one for each fork. What the supports take off for later targets counts | Path of Building knows none of these drawbacks |
+| A strike | Half of the circle with the range of the weapon | Hits one or two monsters |
+| Waves, cones, beams, walls | A list with the shape of about 40 skills, from the texts of the gems | For all others the radius is that of a circle |
+| Parts that only hit other monsters | Lightning Arrow (4 beams with 2 chains), Lightning Spear, Ice Shot, Molten Blast, Cluster Grenade, Ember Fusillade | They count in maps and not for a boss |
+| Ailments | Work for 2 seconds after the last hit | Poison and bleeding that need longer count for less, an ignite goes on while the player walks on |
+| Bolts that rain down | A monster has a radius of 0.5 m, a boss 1 m | Fewer of them hit one monster, but they come down on the whole pack |
+| Cast on Critical and the like | One Power for each monster that is hit, instead of 20 | Only half as often as against a boss, even with a skill that hits everybody |
+| Totems | New ones at every pack | The time until half of them stand is lost |
+
+What does not count although it would help in maps: explosions of heralds and of killed monsters, charges for kills, the 21 supports that need kills or corpses, projectiles that return, skills that move the character (Leap Slam, Flicker Strike), and that stages need not be gathered to the end (Flameblast). Detonate Dead counts as if there was a corpse from the start. Glory and combo come as slowly as against a boss.
 
 ## Mistakes of Path of Building and what stops them
 
