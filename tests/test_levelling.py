@@ -100,9 +100,10 @@ class Way(unittest.TestCase):
         self.assertEqual(way.switch, 0)
         last = way.stages[-1]
         self.assertEqual((last.build.main.skill, last.instead[0], last.early.main.skill), ("Dart", "Bolt", "Bolt"))
-        text = "\n".join(guide.on_the_way(self.data, self.final, way, ["code"] * len(way.stages), ["early"] * len(way.stages)))
+        text = "\n".join(guide.on_the_way(self.data, self.final, way, ["code"] * len(way.stages), ["early" * bool(s.early) for s in way.stages]))
         self.assertIn("Switch to Bolt when you have the gear of the finished build", text)
-        self.assertEqual(len(re.findall("^early$", text, re.M)), 1)
+        self.assertEqual(len(re.findall("^early$", text, re.M)), sum(s.early is not None for s in way.stages))
+        self.assertIn("still weaker", text)
 
     def test_a_passive_that_another_one_opens_waits_for_it(self):
         final = world.fit_by_hand()

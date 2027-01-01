@@ -55,6 +55,21 @@
 | More curses in the file than can work at a time | Allowed, but not more than before | The file does not say which ones are used |
 | Rigwald's Ferocity in the second weapon set | Counts like in the first | The damage differs from the file, the guide says so |
 
+### The way from level 1
+
+Measured with the same calculator, but for a character that nobody has played. The level from which a skill can be used is a rule of the game. The rest of the table is estimated.
+
+| Assumption | Value | What follows |
+|---|---|---|
+| Skill gems | An uncut gem has to be at least of the level of the skill's tier. Spectres and tamed beasts have no tier in the data, they count like Tame Beast (22) | A search below that level is refused |
+| Support gems | From level 1, 16, 33, 45 and 55 on, the levels of the areas where uncut support gems of level 1 to 5 drop, taken from the wiki. Those without a tier, mostly lineage supports, from 65 on | The game itself has no such limit, a friend or the market can be faster |
+| Quality of gems | None up to level 65, then one point for every level up to 20 | Also for new builds below level 85 |
+| Sockets for supports | 2, from level 25 on 3, from 55 on 4, from 90 on 5 | The first Jeweller's Orbs drop from 25 and 45 on, and nobody has one for every gem at once |
+| Gear of a stage | Rare items with 2 affixes, from level 30 on 3, from 65 on 4. Of what can drop at that level the second best tier, never a good one. No uniques, runes or jewels | Luck with a drop is worth more than most passives |
+| What a stage aims for | Resistances from 0 at level 15 up to those of the search at 65, half of the usual effective HP | Decides which affixes come first |
+| Enemy of a stage | Path of Building's standard boss | How well a skill clears packs does not count. Look at that before you choose a skill for 40 levels |
+| Another skill on the way | Only if it is 25 % better than the last one. The main skill takes over when it has 90 % of the other one | Fewer changes |
+
 ### Passives of ascendancies
 
 The rules are taken from the game's own texts, see [ASCENDANCIES.md](ASCENDANCIES.md). What those texts do not say is estimated:

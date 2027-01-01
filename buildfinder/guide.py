@@ -373,10 +373,11 @@ def _when(final: Build, way) -> list[str]:
                      + (f" There it does {short(at.dps)} DPS and {other[0]} {short(other[1])}, with the same kind of gear." if other else ""))
     else:
         last = way.stages[-1]
+        first = next((s.level for s in way.stages if s.early), 0)
         compared = f", at level {last.level} {short(last.instead[1])} DPS instead of {short(last.dps)}" if last.instead else ""
         lines.append(f"Play {plan}. **Switch to {skill} when you have the gear of the finished build, not before.** "
                      f"With plain gear it was weaker at every level we tried{compared}."
-                     + (" If you want to try it earlier, the last stage has an import code for that, too." if last.early else ""))
+                     + (f" If you want to try it earlier, the stages from level {first} on have a second import code for that." if first else ""))
     return lines
 
 
@@ -397,13 +398,16 @@ def on_the_way(data: GameData, final: Build, way, codes, early) -> list[str]:
                 ("Weapon", data.bases[held.base].weapon + (f" with {look}" if (look := _look_for(data, stage, True, 3)) else "") if held else ""),
                 ("Other hand", data.bases[side.base].weapon if side else ""),
                 ("Other items", _look_for(data, stage, False, 5) or "whatever you find")]
+        if stage.instead:
+            name, dps, _ = stage.instead
+            rows.append((f"{name} at this level", f"{short(dps)} DPS" + (", still weaker" if other else "")))
         if stage.free > 0:
             later = f". {listed(data.tree.nodes[n].name for n in stage.waiting[:3])} would hurt with this gear, so wait." if stage.waiting else ""
             rows.append(("Points left", f"{stage.free}{later}"))
         if stage.missing >= 0.5:
             rows.append(("Attributes", f"{stage.missing:.0f} points are missing, look for them on rings and the amulet"))
         out += ["", f"### Level {stage.level}: {build.main.skill}", "", "| | |", "|---|---|", *(f"| {a} | {b} |" for a, b in rows if b), "", "```", code, "```"]
-        if other and stage is way.stages[-1]:
+        if other:
             out += ["", f"The same with {final.main.skill}:", "", "```", other, "```"]
     last = way.stages[-1].build.nodes
     rest = [data.tree.nodes[n].name for n in sorted(final.nodes - last) if data.tree.nodes[n].kind in ("notable", "keystone")]
