@@ -91,9 +91,9 @@ class _OnlyDamage(Search):
 
 class Screening:
     def __init__(self, data: GameData, evaluate: Evaluator, level: int, ascendancies, *, effort: Effort | None = None,
-                 seed: int = 0, log=None, stopped=None, only=None, looks=LOOKS):
+                 seed: int = 0, log=None, stopped=None, only=None, looks=None):
         self.data, self.evaluate, self.level = data, evaluate, level
-        self.stopped, self.log, self.looks = stopped, log or (lambda text: None), looks
+        self.stopped, self.log, self.looks = stopped, log or (lambda text: None), looks or LOOKS
         self.rng = random.Random(seed)
         self.complete = True
         self.suit: tuple = ()
@@ -310,17 +310,17 @@ class Place:
     searched: bool = False          # it got a search of its own after that
 
 
-def work(count: int, looks=LOOKS) -> list[int]:
+def work(count: int, looks=None) -> list[int]:
     """About how many builds all skills together get in each look."""
     found = []
-    for most, builds in looks:
+    for most, builds in looks or LOOKS:
         found.append(count * (builds or FIRST))
         count = min(count, most)
     return found
 
 
 def search(data: GameData, evaluate: Evaluator, level: int, *, ascendancies, effort: Effort, seed: int = 0, log=None,
-           stopped=None, keep=None, looks=LOOKS) -> tuple[Result, list[Place]]:
+           stopped=None, keep=None, looks=None) -> tuple[Result, list[Place]]:
     """The best build of the best skill, and how the others did. The search at the end measures with an evaluator
     that has seen nothing yet, so it ends like one for the same skill by name."""
     if not ascendancies:
@@ -338,8 +338,8 @@ def search(data: GameData, evaluate: Evaluator, level: int, *, ascendancies, eff
     close = [c for c in ranked[:effort.finalists] if c.score >= CLOSE * first.score] if screening.complete else []
     found: list[Result] = []
     try:
-        for one in close:
-            say(f"the search for {one.skill} begins")
+        for number, one in enumerate(close, 1):
+            say(f"search {number} of {len(close)}: {one.skill}")
             found.append(Finder(data, evaluate, one.skill, level, ascendancies=one.ascendancies, effort=effort, seed=seed, log=log,
                                 stopped=stopped, keep=keep).run())
     except Stop:

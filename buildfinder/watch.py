@@ -12,11 +12,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from .search import skills
 from .search.finder import Effort
 
 TEMPLATES = 5000                            # builds measured for each plan before the first look, about
 USUAL_PLANS = 4                             # until the first class is through nobody knows how many there are
 LINE = re.compile(r"^(\d\d):(\d\d):(\d\d)  (.*)$")
+ROUND = re.compile(r"^round (\d+) of \d+, skill (\d+) of (\d+)  (.+?): (.*)$")       # without a skill, see skills.py
+SEARCH = re.compile(r"^search (\d+) of (\d+): ")
+SKILLS = 240                                # until the first line tells how many there are
 LOOK = re.compile(r"^(first look|second look|finished)  (.+?) / (.+?): (.*)$")
 
 
@@ -28,6 +32,34 @@ class Status:
     phase: str = ""
     best: str = ""
     left: float | None = None               # seconds, estimated
+
+
+@dataclass(frozen=True)
+class Before:
+    """What a request without a skill does before the search that is running now."""
+
+    done: float = 0.0                       # builds
+    all: float = 0.0
+    search: int = 1                         # the first, second ... search of so many
+    searches: int = 1
+    phase: str = ""
+    best: str = ""
+
+
+def screening(lines) -> tuple[Before, list]:
+    """How far the comparison of all skills is, and the lines that belong to the search after it."""
+    begun = [(i, m) for i, (*_, text) in enumerate(lines) if (m := SEARCH.match(text))]
+    seen = [m.groups() for *_, text in lines if (m := ROUND.match(text))]
+    plan = skills.work(int(seen[0][2]) if seen else SKILLS)
+    if begun:
+        at, last = begun[-1]
+        return Before(sum(plan), sum(plan), int(last[1]), int(last[2])), lines[at + 1:]
+    if not seen:
+        return Before(0.0, sum(plan)), []
+    number, place, count = map(int, seen[-1][:3])
+    best = max((s for s in seen if int(s[0]) == number), key=lambda s: _score(s[4]))
+    return Before(sum(plan[:number - 1]) + plan[number - 1] * place / count, sum(plan), phase=f"round {number}, skill {place} of {count}",
+                  best=f"{best[3]}: {best[4].split(', score')[0]}"), []
 
 
 def rounds(arms: int, classes: int, effort: Effort) -> list[int]:
@@ -42,7 +74,8 @@ def rounds(arms: int, classes: int, effort: Effort) -> list[int]:
 
 def read(folder: Path, classes_there_are: int = 27, now: float | None = None) -> Status:
     request = json.loads((folder / "request.json").read_text(encoding="utf-8"))
-    skill = request.get("skill") or folder.name
+    unnamed = not request.get("skill") and "kind" not in request and "code" not in request
+    skill = request.get("skill") or (f"Best skill, {', '.join(request.get('ascendancies') or ())}" if unnamed else folder.name)
     try:
         state = json.loads((folder / "state.json").read_text(encoding="utf-8")).get("state", "waiting")
     except (OSError, ValueError):           # it is being written right now
@@ -52,9 +85,10 @@ def read(folder: Path, classes_there_are: int = 27, now: float | None = None) ->
     except OSError:
         log = []
     lines = [m.groups() for m in map(LINE.match, log) if m]
+    before, lines = screening(lines) if unnamed else (Before(), lines)
     looks = [m.groups() for *_, text in lines if (m := LOOK.match(text))]
     best = max(looks, key=lambda look: _score(look[3]), default=None)
-    shown = f"{best[1]}: {best[3].split(', score')[0]}" if best else ""
+    shown = f"{best[1]}: {best[3].split(', score')[0]}" if best else before.best
     if state == "done":
         return Status(skill, state, 1.0, "finished", shown)
     if "code" in request:
@@ -71,17 +105,18 @@ def read(folder: Path, classes_there_are: int = 27, now: float | None = None) ->
     later = rounds(arms, classes, effort)
     total = plans * TEMPLATES + arms * effort.first + sum(later) + effort.finalists * effort.last
     measured = (plans * TEMPLATES if first else 0) + len(first) * effort.first + sum(later[:second])
+    done, total = before.done + (before.search - 1) * total, before.all + before.searches * total
     ran, since = _times(lines, folder, now)
     last = bool(second) and second >= len(later)
     if last:                                # this part says nothing about how far it is, the time has to do
-        before = max(ran - since, 1.0)
-        measured += min(measured / before * since, 0.95 * effort.finalists * effort.last)
+        speed = (done + measured) / max(ran - since, 1.0)
+        measured += min(speed * since, 0.95 * effort.finalists * effort.last)
         phase = "polishing the best build"
     elif second:
         phase = f"second look {second} of {len(later)}"
     else:
-        phase = f"first look {len(first)} of {arms}" if first else "starting"
-    share = min(measured / total, 0.99)
+        phase = f"first look {len(first)} of {arms}" if first else before.phase or "starting"
+    share = min((done + measured) / total, 0.99)
     left = ran * (1 - share) / share if ran > 60 and share > 0.03 else None
     return Status(skill, state, share, phase, shown, left)
 
