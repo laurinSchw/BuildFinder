@@ -42,7 +42,7 @@ def options(raw: dict) -> jobs.Request:
     """The part that a search has too, with the same limits and defaults."""
     if not isinstance(raw, dict):
         raise ValueError("not a request")
-    return jobs.Request.parse({k: raw[k] for k in ("effort", "enemy", "budget", "seed") if k in raw})
+    return jobs.Request.parse({k: raw[k] for k in jobs.SHARED if k in raw})
 
 
 def _first_look(root) -> tuple[str, int]:

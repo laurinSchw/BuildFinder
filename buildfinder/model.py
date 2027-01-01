@@ -223,4 +223,9 @@ class Goal:
     spirit_debt: float = 0.0      # so much more Spirit than there is was in use before, see improving.py
     curse_debt: int = 0           # the same for curses
     budget: str = "any"           # cheap | medium | high | none, see gamedata.BUDGETS. any = no limits at all
+    price: float | None = None    # most divine orbs for one thing, instead of what the budget says
+    good: int | None = None       # affixes of a good tier on one rare item, the same
+    uniques: bool = True
+    listed: bool = True           # leave out what hardly anybody sells
+    weight: float = 0.5           # how much effective HP counts beside damage, as a power of it
     banned: frozenset[str] = field(default_factory=frozenset)

@@ -6,7 +6,7 @@
 - **„Beste“ heißt beste gefundene.** Die Suche probiert nicht alles. Im erfundenen Testspiel blieb einer von 32 Startwerten bei etwa der Hälfte der besten Wertung hängen. Im echten Spiel lagen drei Suchen mit verschiedenen Startwerten bei Boneshatter bis zu 16 % auseinander, bei Lightning Arrow bis zu 9 %. Für wichtige Skills lohnt es sich, mehrmals zu suchen (`--seed 1`, `--seed 2`).
 - **Die neuen Zahlen sind nicht direkt mit den alten Guides vergleichbar.** Die alten nutzten Ringe aus dem Genesis-Baum und Runeforged-Waffen, die hier nicht erlaubt sind.
 - **Überraschende Sieger muss man von Hand prüfen.** Die Suche findet auch die Fehler von Path of Building. Die Tabelle unten wächst deshalb weiter.
-- **Der Vergleich mit echten Spielern ist klein.** Bei sechs vergleichbaren Skills war unser Build nach Punkten dreimal besser und dreimal schlechter, am schwächsten bei Shattering Palm ([VALIDATION.md](VALIDATION.md)). callyourname lässt sich noch nicht nachrechnen: Von seinem Build sind nur alte Messwerte da (1,87 Mio. DPS ohne Dämonenform, 21.000 EHP).
+- **Der Vergleich mit echten Spielern ist klein.** Bei sechs vergleichbaren Skills war unser Build nach Punkten dreimal besser und dreimal schlechter, am schwächsten bei Shattering Palm ([VALIDATION.md](VALIDATION.md)).
 - **Sehr hohe Werte sind ungeprüft.** Flameblast (7,5 Mio. DPS) und Viper Strike (1,9 Mio.) kommen vor allem aus einem Ignite und aus Gift. Ein Rechenfehler wurde nicht gefunden, im Spiel hat es niemand probiert.
 - **Die Preise sind nur ein Anhaltspunkt.** Bei Uniques mit gewürfelten Eigenschaften gilt der Preis des billigsten. Seltene Items haben gar keinen Preis, deshalb gibt es für sie nur die Grenze bei den guten Affixen.
 - **poe.ninja bittet Programme um eine Kontaktadresse und um einen eigenen Zwischenspeicher.** Das Programm fragt höchstens einmal am Tag und nennt keinen Kontakt. Wer es an viele Leute weitergibt, sollte das ändern.
@@ -18,7 +18,7 @@
 | Radius eines Bosses | 1 m | Bei 0,5 m verlieren Regen-Skills etwa die Hälfte |
 | Rolls auf Items | Mitte | Perfekte Ausrüstung echter Spieler bleibt stärker |
 | Affixe pro Item | 5, davon je nach Budget 1 bis 3 gute, nie die beste Stufe ab 3 Stufen, Stiefel immer mit Tempo | Geschätzt. Path of Building kennt keine Wahrscheinlichkeiten für Affixe |
-| Runeforged-Basen und Eigenschaften aus dem Genesis-Baum | nicht erlaubt | Ringe wie im alten Comet-Guide gibt es nicht |
+| Runeforged-Basen und Eigenschaften aus dem Genesis-Baum | nicht erlaubt | Wer solche Items hat, kann mehr erreichen. Soll einmal wählbar werden |
 | Frei gewürfelte Uniques | mindestens 10 passende Angebote, alle Eigenschaften gleich wahrscheinlich | poe.ninja zählt höchstens 10.000 Angebote, bei sehr häufigen ist die Grenze also etwas streng |
 | Skills, die einen Frenzy Charge brauchen (Eviscerate, Wind Serpent's Fury) | ein Charge alle 4 Sekunden durch Parieren (Frenzied Riposte), bei Eviscerate drei Treffer pro Charge. Zwischen zwei Einsätzen läuft eine Blutung aus. Kann die Waffe nicht parieren, muss eine in den zweiten Waffensatz, das steht im Guide |
 | Der stärkste Ignite und die stärkste Blutung laufen weiter, während der Spieler flucht oder Infusions einsammelt | sie verlieren keine Zeit, nur die Auswahl wird kleiner | Vorher zählte die verlorene Zeit für allen Schaden, das war für Comet mit Ignite zu wenig | Geschätzt, Parieren und Ablenken kann niemand ausrechnen |

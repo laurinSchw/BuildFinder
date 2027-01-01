@@ -133,7 +133,7 @@ class Home:
         facts = verdict.facts
         broken = (max(0.0, facts.spirit_used - facts.spirit - self.goal.spirit_debt) / 3
                   + 10 * max(0, facts.curses - facts.curse_limit - self.goal.curse_debt) + 20 * len(facts.problems))
-        return (MENDING * max(verdict.dps, 1e-3) * max(1.0, defence_value(verdict.ehp))
+        return (MENDING * max(verdict.dps, 1e-3) * max(1.0, defence_value(verdict.ehp, self.goal.weight))
                 * defence_factor(facts, self.goal, verdict.ehp) * 0.8 ** broken)
 
     # -- what the player has --------------------------------------------------------

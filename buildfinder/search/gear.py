@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from ..gamedata import BUDGETS, FREEING, OFFERS, RADIUS
+from ..gamedata import CHEAP, FREEING, OFFERS, RADIUS, for_sale, limits
 from ..model import Item, SLOTS
 from .core import Search, State, better, gain
 from .home import corrupted, mirrored
@@ -316,7 +316,7 @@ def _pick_variants(search: Search, state: State, where) -> list[tuple[State, Ite
         for _ in range(unique.chosen):
             have = best[1].choices if best else ()
             ideas = [replace(item, choices=have + (p,)) for p in pool if unique.fits(have, p)
-                     and (goal.budget not in BUDGETS or unique.offers(have + (p,)) >= OFFERS)]
+                     and (not for_sale(goal) or unique.offers(have + (p,)) >= OFFERS)]
             states = search.states([place(search, state.build, where, i) for i in ideas])
             if not states:
                 break
@@ -354,7 +354,8 @@ def uniques(search: Search, state: State, where) -> tuple[State, list[tuple[floa
 def with_radius(search: Search, state: State, node: int) -> State:
     """A jewel that makes the passives around it stronger. Nobody finds one for a few exalted orbs."""
     names = {b.name for b in search.data.bases_for(slot_name(node), state.build) if RADIUS in b.tags}
-    return craft(search, state, node, names) if names and search.evaluate.goal.budget != "cheap" else state
+    budget = limits(search.evaluate.goal)
+    return craft(search, state, node, names) if names and (budget is None or budget.price > CHEAP) else state
 
 
 def freeing(search: Search, build) -> list[tuple[int, Item]]:

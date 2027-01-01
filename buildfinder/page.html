@@ -18,7 +18,7 @@ h1 { font-size: 20px; margin: 0; } h2 { font-size: 13px; font-weight: 600; margi
 .soft { color: var(--soft); } .bad { color: var(--bad); } .small { font-size: 13px; } [hidden] { display: none !important; }
 
 #side { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 16px; overflow-y: auto; }
-#side form { margin-top: 14px; } #side label { display: block; margin-bottom: 10px; }
+#side .tick { display: flex; gap: 8px; align-items: baseline; } #side form { margin-top: 14px; } #side label { display: block; margin-bottom: 10px; }
 #side input[type=text], #side input[type=number], #side select, #side textarea { width: 100%; padding: 8px 10px; background: var(--deep); border: 1px solid var(--line); border-radius: 4px; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 #side textarea { display: block; height: 96px; resize: vertical; font: 12px/1.4 Consolas, monospace; overflow-wrap: anywhere; } #where { margin: -4px 0 12px; }
@@ -83,10 +83,20 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
     <p id="error" class="bad small" role="alert"></p>
     <details><summary>Options</summary>
       <fieldset data-way="find"><label>Level<input type="number" id="level" min="20" max="100" value="90" required></label></fieldset>
-      <label>Budget<select id="budget"><option value="cheap">Cheap, up to 1 divine per item</option><option value="medium" selected>Medium, up to 10 divine per item</option><option value="high">High, up to 100 divine per item</option><option value="none">Medium, no unique items</option></select></label>
+      <label>Budget for each item<select id="budget"><option value="cheap">Up to 1 divine</option><option value="medium" selected>Up to 10 divine</option><option value="high">Up to 100 divine</option><option value="any">No limit</option><option value="own">My own limit</option></select></label>
+      <label id="priceBox" hidden>Divine orbs for each item<input type="number" id="price" min="0" max="1000000" step="any" value="20"></label>
+      <label class="tick"><input type="checkbox" id="uniques" checked> Use unique items</label>
+      <label class="tick"><input type="checkbox" id="listed" checked> Only uniques that are easy to buy</label>
       <label>How thorough<select id="effort"><option value="quick">Quick</option><option value="normal" selected>Normal</option><option value="deep">Deep</option></select></label>
       <label>Enemy<select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
-      <fieldset data-way="find"><label>Uniques you do not want<input type="text" id="banned" placeholder="Megalomaniac, ..."></label></fieldset>
+      <label>What matters more<select id="focus"><option value="damage">Damage</option><option value="balanced" selected>Balanced</option><option value="survival">Survival</option></select></label>
+      <label>At least this much effective HP<input type="number" id="min_ehp" min="0" max="200000" step="1" placeholder="20000 at level 90, less before"></label>
+      <label>At least this fire, cold and lightning resistance, %<input type="number" id="min_resist" min="0" max="75" value="75" required></label>
+      <label>At least this chaos resistance, %<input type="number" id="min_chaos" min="-60" max="75" value="0" required></label>
+      <label>Good affixes on each rare item<select id="good"><option value="">What fits the budget</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+      <fieldset data-way="find"><label>Part of a fight you spend dodging, %<input type="number" id="dodging" min="0" max="90" value="30" required></label>
+        <label>Uniques you do not want<input type="text" id="banned" placeholder="Megalomaniac, ..."></label></fieldset>
+      <button type="button" id="reset">Back to the usual options</button>
     </details>
     <p id="time" class="soft small" data-way="find"></p>
   </form>
@@ -98,7 +108,7 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
   <div id="progress" hidden><h1 id="what"></h1><p id="state" class="soft"></p><ol id="log" aria-live="polite"></ol><button id="stop">Stop the search</button></div>
   <div id="build" hidden>
     <div id="top"><div class="who"><strong id="name"></strong><div id="who" class="soft small"></div></div>
-      <div class="number"><span>DPS</span><strong id="dps"></strong></div><div class="number" id="cautious" title="With cheap items, and 30 % of the fight spent dodging. The notes tell more."><span>Cautious DPS</span><strong id="cautiousDps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
+      <div class="number"><span>DPS</span><strong id="dps"></strong></div><div class="number" id="cautious" title="With cheap items, and with time spent dodging. The notes tell more."><span>Cautious DPS</span><strong id="cautiousDps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
       <button id="save" aria-pressed="false">Save</button><button id="copy">Copy import code</button><button id="copyCheap" title="The same build with cheap items">Copy cheap version</button></div>
     <div id="warn" class="bad" hidden></div>
     <div id="parts"><section id="steps" aria-label="What to change" tabindex="0" hidden></section><div id="view">
@@ -171,19 +181,36 @@ function choose() {
   $("go").textContent = way() === "find" ? "Find a build" : "Improve my build"; $("error").textContent = "";
 }
 $("way").onchange = choose; choose();
+/* -- options: kept in this browser, a search only gets what it needs -- */
+const settings = ["level", "budget", "price", "uniques", "listed", "effort", "enemy", "focus", "min_ehp", "min_resist", "min_chaos", "good", "dodging", "banned"];
+const held = e => e.type === "checkbox" ? e.checked : e.value, usual = Object.fromEntries(settings.map(id => [id, held($(id))]));
+function fill(values) {
+  for (const id of settings) if (id in values) $(id)[$(id).type === "checkbox" ? "checked" : "value"] = values[id];
+  $("priceBox").hidden = $("budget").value !== "own";
+}
+fill(memory.get("options", {}));
+$("form").addEventListener("change", () => { fill({}); memory.set("options", Object.fromEntries(settings.map(id => [id, held($(id))]))); });
+$("reset").onclick = () => { fill(usual); memory.set("options", {}); estimate(); };
+const whole = id => $(id).value === "" ? null : Math.round(Number($(id).value));
+function options() {
+  const own = $("budget").value === "own";
+  return { effort: $("effort").value, enemy: $("enemy").value, budget: own ? "medium" : $("budget").value, price: own ? Number($("price").value) : null,
+    good: whole("good"), uniques: $("uniques").checked, listed: $("listed").checked, focus: $("focus").value,
+    min_ehp: whole("min_ehp"), min_resist: whole("min_resist"), min_chaos: whole("min_chaos") };
+}
 $("form").onsubmit = async event => {
   event.preventDefault(); $("error").textContent = "";
   if (way() === "improve") {
     try {
-      const made = await api("/api/improve", { code: $("code").value.trim(), effort: $("effort").value, budget: $("budget").value, enemy: $("enemy").value });
+      const made = await api("/api/improve", { code: $("code").value.trim(), ...options() });
       $("code").value = ""; open(made.id);
     } catch (error) { $("error").textContent = error.message; }
     return;
   }
   const on = chosen();
   try {
-    const made = await api("/api/jobs", { skill: $("skill").value.trim(), level: Number($("level").value), effort: $("effort").value, enemy: $("enemy").value,
-      budget: $("budget").value, ascendancies: on.length === everybody.length ? [] : on, banned: $("banned").value.split(",").map(s => s.trim()).filter(Boolean) });
+    const made = await api("/api/jobs", { skill: $("skill").value.trim(), level: Number($("level").value), ...options(), dodging: whole("dodging"),
+      ascendancies: on.length === everybody.length ? [] : on, banned: $("banned").value.split(",").map(s => s.trim()).filter(Boolean) });
     open(made.id);
   } catch (error) { $("error").textContent = error.message; }
 };

@@ -222,10 +222,17 @@ def _group(data: GameData, level: int, goal, group, old, bought):
 ALLOWED = {"cheap": (1, 1), "medium": (10, 2), "high": (100, 3), "none": (10, 2)}
 
 
+def _allowed(goal) -> tuple[float, int] | None:
+    """The budget, or what somebody chose instead. None: everything goes."""
+    price, good = ALLOWED.get(goal.budget, (float("inf"), 5)) if goal else (float("inf"), 5)
+    if goal is None or goal.budget not in ALLOWED and goal.price is None and goal.good is None:
+        return None
+    return price if goal.price is None else goal.price, good if goal.good is None else goal.good
+
+
 def _too_expensive(price, goal) -> bool:
-    if goal is None or goal.budget not in ALLOWED:
-        return False
-    return price is None or price > ALLOWED[goal.budget][0]
+    most = _allowed(goal)
+    return most is not None and (price is None or price > most[0])
 
 
 def _hard_to_find(unique, item) -> bool:
@@ -294,7 +301,7 @@ def _made(data: GameData, where, item: Item, base, level, goal):
     if item.rarity != "UNIQUE":
         if not base.craftable:
             yield f"{where}: {item.base} exists only as a unique"
-        elif item.base.startswith("Time-Lost") and goal and goal.budget == "cheap":
+        elif item.base.startswith("Time-Lost") and _allowed(goal) and _allowed(goal)[0] <= 1:
             yield f"{where}: {item.base} is too expensive"
         else:
             yield from _affixes(data, where, item, base, level, goal)
@@ -316,9 +323,9 @@ def _made(data: GameData, where, item: Item, base, level, goal):
         yield f"{where}: {unique.name} does not exist in this version"
     if goal and unique.name in goal.banned:
         yield f"{where}: {unique.name} is on the ban list"
-    if goal and goal.budget == "none":
+    if goal and (goal.budget == "none" or not goal.uniques):
         yield f"{where}: {unique.name} is a unique"
-    if goal and goal.budget in ALLOWED and _hard_to_find(unique, item):
+    if _allowed(goal) and goal.listed and _hard_to_find(unique, item):
         yield f"{where}: hardly anyone sells {unique.name} like this"
     if _too_expensive(unique.price, goal):
         yield f"{where}: {unique.name} is too expensive"
@@ -432,5 +439,5 @@ def _affixes(data: GameData, where, item, base, level, goal):
             yield f"{where}: best tier affix"
         above = sum(1 for tier in tiers if tier > mod.level)
         good += above < (3 if len(tiers) >= 6 else 2 if len(tiers) >= 3 else len(tiers) - 1)
-    if goal and goal.budget in ALLOWED and good > ALLOWED[goal.budget][1]:
+    if _allowed(goal) and good > _allowed(goal)[1]:
         yield f"{where}: {good} affixes of a good tier"

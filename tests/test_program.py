@@ -75,9 +75,27 @@ class Requests(unittest.TestCase):
         self.assertEqual(jobs.Request.parse(good, {"Bolt"}, {"Seer"}).level, 90)
         for bad in ({}, {"skill": "Nope"}, {"skill": ["Bolt"]}, {**good, "level": 101}, {**good, "level": "90"},
                     {**good, "level": True}, {**good, "effort": "max"}, {**good, "ascendancies": ["X"]},
-                    {**good, "ascendancies": "Seer"}, {**good, "banned": [1]}, {**good, "enemy": "me"}, []):
+                    {**good, "ascendancies": "Seer"}, {**good, "banned": [1]}, {**good, "enemy": "me"}, [],
+                    {**good, "price": -1}, {**good, "price": "3"}, {**good, "price": True}, {**good, "price": float("nan")},
+                    {**good, "good": 6}, {**good, "uniques": 1}, {**good, "min_resist": 76}, {**good, "min_ehp": 1.5},
+                    {**good, "min_ehp": True}, {**good, "focus": "luck"}, {**good, "dodging": None}):
             with self.subTest(bad), self.assertRaises(ValueError):
                 jobs.Request.parse(bad, {"Bolt"}, {"Seer"})
+
+    def test_the_usual_aim_and_what_somebody_chose(self):
+        """Nobody's taste is built in: resistances at their normal maximum, effective HP by level, the rest is a choice."""
+        usual = jobs.Request.parse({"skill": "Bolt"}).goal()
+        self.assertEqual((usual.min_resist, usual.must_resist, usual.min_chaos_resist, usual.min_ehp, usual.weight, usual.uniques),
+                         (75, 75, 0, 20_000, 0.5, True))
+        self.assertLess(jobs.Request.parse({"skill": "Bolt", "level": 45}).goal().min_ehp, 3_000)
+        own = jobs.Request.parse({"skill": "Bolt", "price": 2.5, "good": 0, "uniques": False, "listed": False, "min_resist": 60,
+                                  "min_chaos": 20, "min_ehp": 0, "focus": "damage"}).goal()
+        self.assertEqual((own.price, own.good, own.uniques, own.listed, own.must_resist, own.min_chaos_resist, own.min_ehp, own.weight),
+                         (2.5, 0, False, False, 60, 20, 0, 0.25))
+
+    def test_old_searches_can_still_be_read(self):
+        old = {"skill": "Bolt", "level": 90, "ascendancies": [], "effort": "quick", "enemy": "Pinnacle", "budget": "none", "banned": [], "seed": 0}
+        self.assertEqual(jobs.Request.parse(old).budget, "none")
 
 
 class CommandLine(unittest.TestCase):

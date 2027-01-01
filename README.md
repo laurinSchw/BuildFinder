@@ -91,13 +91,24 @@ The numbers differ from those in your own Path of Building, because the Build Fi
 
 ### Options
 
-| Option | What it does |
-|---|---|
-| Level | Character level, 20 to 100 |
-| Budget | The most a single item may cost, see [below](#budget-and-gear-limits) |
-| How thorough | Quick, Normal or Deep. Deeper takes longer and usually finds more |
-| Enemy | Pinnacle boss, Uber boss or normal monsters |
-| Uniques you do not want | Names, separated by commas |
+Everybody plays differently, so nothing about taste is fixed. Your browser remembers what you choose, **Back to the usual options** brings back the defaults. All of them but the last four also count for **Improve mine**.
+
+| Option | What it does | Default |
+|---|---|---|
+| Budget for each item | The most a unique, lineage support, rune or anointment may cost, see [below](#budget-and-gear-limits) | 10 divine |
+| Use unique items | Off: only rare items | On |
+| Only uniques that are easy to buy | Off: also those that hardly anybody sells | On |
+| How thorough | Quick, Normal or Deep. Deeper takes longer and usually finds more | Normal |
+| Enemy | Pinnacle boss, Uber boss or normal monsters | Pinnacle boss |
+| What matters more | Damage, survival, or both balanced | Balanced |
+| Effective HP | A build below this loses many points | 20,000 at level 90, less before |
+| Fire, cold and lightning resistance | The same for resistances | 75 %, the normal maximum |
+| Chaos resistance | The same | 0 % |
+| Good affixes on each rare item | How lucky you are with rare items, 0 to 5 | What fits the budget |
+| Level | Character level, 20 to 100 | 90 |
+| Time spent dodging | For the cautious DPS | 30 % |
+| Uniques you do not want | Names, separated by commas | None |
+| Class | One ascendancy, all of a class, or all classes | Your choice |
 
 ## If something does not work
 
@@ -135,13 +146,14 @@ If step 3 above names a newer Path of Building version by then, delete the folde
 | Cheap (`cheap`) | 1 divine | 1 |
 | Medium (`medium`, the default) | 10 divine | 2 |
 | High (`high`) | 100 divine | 3 |
-| Medium, no unique items (`none`) | 10 divine, no uniques at all | 2 |
+| No limit (`any`) | Anything, also without a known price | 5 |
+| My own limit (`--price 25`) | What you type in | 2, or what you choose |
 
-These limits always apply:
+These limits apply on top, the first only as long as **Only uniques that are easy to buy** is on:
 
 - **Too rare:** a unique needs at least 50 listings on poe.ninja. If it has random properties, at least 10 of those have to have exactly the wanted ones, by estimate. So a Megalomaniac with one particular passive is fine, with two particular ones it is not.
 - **Rare items:** at most five useful affixes with average rolls, never the best tier. The second and third best tiers count as good, all others are fourth best or lower. If an affix has fewer than six tiers, only the second best counts as good.
-- **No price:** anything without a price on poe.ninja is left out.
+- **No price:** with a budget, anything without a price on poe.ninja is left out.
 
 Prices are those of the current softcore league. The guide lists them with their date and names a cheaper alternative for every unique above 1 divine.
 
@@ -155,7 +167,7 @@ Search for a skill:
 py -3 -m buildfinder search "Comet" --level 90 --effort quick --budget medium
 ```
 
-`--classes "Titan,Lich"` searches only these classes, `--without "Mageblood"` leaves out a unique. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
+`--classes "Titan,Lich"` searches only these classes, `--without "Mageblood"` leaves out a unique. Every option of the page has a switch of its own, `py -3 -m buildfinder search --help` lists them. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
 
 List all skills it can search:
 
@@ -176,13 +188,7 @@ py -3 -m buildfinder measure build.txt
 3. For these, it tears out a part or forces something in (a unique, a keystone, a buff, another weapon) and fits the rest around it again. The best build so far is always kept.
 4. At the end it goes through every slot, support, aura and passive of the best build in order, until nothing gets better.
 
-A build scores its damage times the square root of its effective HP. Missing attributes cost points, and there are minimum values:
-
-- **Fire, cold and lightning resistance:** the aim is 75 %. Below 70 % the page and the guide tell you not to use the build.
-- **Chaos resistance:** at least 30 % from level 65.
-- **Effective HP:** at least 20,000 from level 90, and less below that.
-
-A build that misses one of the last two loses many points, and the guide says so at the top.
+A build scores its damage times the square root of its effective HP. If damage or survival matters more to you, effective HP counts less or more. Missing attributes cost points, and so does every point below the minimum values from the [options](#options). A build that misses one of them says so at the top.
 
 ## For developers
 
@@ -213,7 +219,7 @@ The first command checks everything against a small made-up game whose best solu
 | `jobs.py`, `server.py`, `page.html` | Searches and the page in the browser |
 | `engine/` | The only connection to Path of Building |
 
-Which game mechanics the search can use and which are still missing is in [docs/MECHANICS.md](docs/MECHANICS.md). More about known problems and open work is in [docs/PROBLEME.md](docs/PROBLEME.md) and [docs/TODO.md](docs/TODO.md), both in German. `reference/` holds four guides of the old version for comparison.
+Which game mechanics the search can use and which are still missing is in [docs/MECHANICS.md](docs/MECHANICS.md). Known problems are in [docs/PROBLEME.md](docs/PROBLEME.md) (German), planned work in [docs/ROADMAP.md](docs/ROADMAP.md). `reference/` holds four guides of the old version for comparison.
 
 ## Path of Building
 

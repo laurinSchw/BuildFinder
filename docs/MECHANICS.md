@@ -100,7 +100,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 - **Charms and unique flasks.** They work for a moment when something happens, not all the time.
 - **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.
 - **24 uniques** with a drawback that Path of Building ignores, for example Hateforge or Indigon.
-- **Runeforged bases and properties from the Genesis tree.** Too hard to get, this was decided on purpose.
+- **Runeforged bases and properties from the Genesis tree.** Hardly anybody can get them. They may become an option, see [ROADMAP.md](ROADMAP.md).
 
 ## Minions
 

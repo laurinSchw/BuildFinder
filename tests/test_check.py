@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from buildfinder import guide, jobs
 from buildfinder.check import check
+from buildfinder.gamedata import limits
 from buildfinder.evaluator import Evaluator
 from buildfinder.model import Affix, Goal, Group, Item
 from buildfinder.search.core import State
@@ -69,6 +70,23 @@ class RuleCheck(unittest.TestCase):
     def test_budget_and_ban_list(self):
         for goal in (Goal(budget="medium"), Goal(budget="none"), Goal(banned=frozenset({"Rich Belt"}))):
             self.assertNotEqual(check(self.data, self.build, goal), [])
+
+    def test_own_limits_replace_the_budget(self):
+        """The search asks gamedata, the check has its own copy. Both have to mean the same."""
+        belt = self.data.uniques["Rich Belt"]
+        goals = [Goal(budget=b, price=p, good=g, uniques=u, listed=l) for b in ("any", "cheap", "high", "none") for p in (None, 0.0, belt.price, 5000.0)
+                 for g in (None, 0, 5) for u in (True, False) for l in (True, False)]
+        for goal in goals:
+            for listings in (10, 5000):
+                self.data.uniques["Rich Belt"] = replace(belt, listings=listings)
+                offered = any(i.unique == "Rich Belt" for i in self.data.uniques_for("Belt", self.build, goal))
+                found = [p for p in check(self.data, self.build, goal) if "Rich Belt" in p]
+                with self.subTest(goal=goal, listings=listings):
+                    self.assertEqual(offered, not found, found)
+            ring = self.build.item("Ring 1")
+            count = sum(self.data.is_good(ring.base, self.data.mods[a.mod]) for a in ring.affixes)
+            most = limits(goal).good if limits(goal) else 99
+            self.assertEqual(any("of a good tier" in p and "Ring 1" in p for p in check(self.data, self.build, goal)), count > most)
 
     def test_too_expensive_runes_and_supports(self):
         plain = self.build.with_item("Belt", None).with_item("Amulet", None)

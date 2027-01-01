@@ -24,6 +24,23 @@ class Budget:
 # only for tests and for measuring builds of others.
 BUDGETS = {"cheap": Budget(1.0, 1), "medium": Budget(10.0, 2), "high": Budget(100.0, 3),
            "none": Budget(10.0, 2)}         # none = no uniques
+CHEAP = BUDGETS["cheap"].price
+
+
+def limits(goal) -> Budget | None:
+    """What one thing may cost and how good a rare item may be. None = no limit."""
+    preset = BUDGETS.get(goal.budget)
+    if goal.price is None and goal.good is None:
+        return preset
+    price = goal.price if goal.price is not None else preset.price if preset else math.inf
+    return Budget(price, goal.good if goal.good is not None else preset.good if preset else GearRules.max_affixes)
+
+
+def for_sale(goal) -> bool:
+    """Only uniques that enough people sell?"""
+    return goal.listed and limits(goal) is not None
+
+
 RADIUS = "radius_jewel"                     # tag of jewels that make the passives around them stronger
 FREEING = ("From Nothing", "Controlled Metamorphosis")      # jewels that allow passives without a path to them
 BY_THE_WAY = frozenset({"Sceptre", "Wand"})      # held beside another weapon although the skill does not use them
@@ -259,7 +276,7 @@ class GameData:
     @staticmethod
     def affordable(price: float | None, goal) -> bool:
         """With a budget only what has a known price, nobody can plan with the rest."""
-        budget = BUDGETS.get(goal.budget)
+        budget = limits(goal)
         return budget is None or (price is not None and price <= budget.price)
 
     # -- points ---------------------------------------------------------------
@@ -432,7 +449,7 @@ class GameData:
 
     def good_left(self, item: Item, goal) -> bool:
         """May the item get one more affix of a good tier?"""
-        budget = BUDGETS.get(goal.budget)
+        budget = limits(goal)
         return budget is None or sum(self.is_good(item.base, self.mods[a.mod]) for a in item.affixes) < budget.good
 
     @staticmethod
@@ -473,7 +490,7 @@ class GameData:
         for where, item in build.all_items():
             if item.unique and where != slot:
                 worn[item.unique] = worn.get(item.unique, 0) + 1
-        if goal.budget == "none":
+        if goal.budget == "none" or not goal.uniques:
             return []
         result = []
         for unique in self.uniques.values():
@@ -481,7 +498,7 @@ class GameData:
                 continue
             if unique.name in goal.banned or worn.get(unique.name, 0) >= unique.limit:
                 continue
-            if goal.budget in BUDGETS and (unique.listings or 0) < LISTINGS:
+            if for_sale(goal) and (unique.listings or 0) < LISTINGS:
                 continue
             if not self.affordable(unique.price, goal):
                 continue

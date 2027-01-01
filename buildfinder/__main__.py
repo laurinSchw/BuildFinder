@@ -35,14 +35,23 @@ def run(argv=None) -> int:
     search.add_argument("skill")
     search.add_argument("--level", type=int, default=90)
     search.add_argument("--classes", default="", help="ascendancies, separated by commas (default: all)")
+    search.add_argument("--dodging", type=int, default=30, help="percent of a fight without attacking, for the cautious value")
     search.add_argument("--without", action="append", default=[], help="unique you do not want, repeatable")
     improve = commands.add_parser("improve", help="say what makes a build you have better, best first")
     improve.add_argument("file", type=Path, help="text file with an import code, or a saved build (.xml)")
     for command in (search, improve):
         command.add_argument("--effort", default="normal", choices=("quick", "normal", "deep"))
         command.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
-        command.add_argument("--budget", default="medium", choices=("cheap", "medium", "high", "none"),
-                             help="most a single item may cost: cheap 1, medium 10, high 100 divine; none = no uniques")
+        command.add_argument("--budget", default="medium", choices=("cheap", "medium", "high", "any", "none"),
+                             help="most a single item may cost: cheap 1, medium 10, high 100 divine, any = no limit; none = no uniques")
+        command.add_argument("--price", type=float, help="your own limit for a single item in divine orbs")
+        command.add_argument("--good", type=int, help="good affixes on each rare item, 0 to 5 (default: what fits the budget)")
+        command.add_argument("--no-uniques", dest="uniques", action="store_false")
+        command.add_argument("--hard-to-buy", dest="listed", action="store_false", help="also uniques that hardly anybody sells")
+        command.add_argument("--focus", default="balanced", choices=tuple(jobs.FOCUS), help="what matters more")
+        command.add_argument("--min-ehp", type=int, help="effective HP a build has to have (default: 20000 at level 90, less before)")
+        command.add_argument("--min-resist", type=int, default=75, help="fire, cold and lightning resistance it has to have")
+        command.add_argument("--min-chaos", type=int, default=0, help="chaos resistance it has to have")
         command.add_argument("--seed", type=int, default=0)
 
     view = commands.add_parser("watch", help="show in the terminal how far searches are")
@@ -80,10 +89,10 @@ def run(argv=None) -> int:
         return improve_file(options)
     try:
         request = jobs.Request.parse({
-            "skill": options.skill, "level": options.level, "effort": options.effort,
+            **{key: getattr(options, key) for key in jobs.SHARED}, "skill": options.skill, "level": options.level,
+            "dodging": options.dodging,
             "ascendancies": [c.strip() for c in options.classes.split(",") if c.strip()],
-            "enemy": options.enemy, "budget": options.budget, "banned": options.without,
-            "seed": options.seed})
+            "banned": options.without})
     except ValueError as error:
         parser.error(str(error))
     return work_out(options.folder / jobs.create(options.folder, request))
@@ -92,8 +101,8 @@ def run(argv=None) -> int:
 def improve_file(options) -> int:
     try:
         request = improving.Request.parse({
-            "code": options.file.read_bytes().decode("utf-8-sig", "replace"), "effort": options.effort,
-            "enemy": options.enemy, "budget": options.budget, "seed": options.seed})
+            **{key: getattr(options, key) for key in jobs.SHARED},
+            "code": options.file.read_bytes().decode("utf-8-sig", "replace")})
     except (OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1

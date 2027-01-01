@@ -10,7 +10,7 @@ from itertools import zip_longest
 from . import uniques
 from .engine.text import RARE
 from .evaluator import Evaluator
-from .gamedata import BUDGETS, NEED_CHARGES, SPENDS, GameData
+from .gamedata import BUDGETS, NEED_CHARGES, SPENDS, GameData, limits
 from .model import Build, Goal, Item
 from .realism import misses
 from .search.finder import Result
@@ -101,9 +101,10 @@ def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
         return []
     parts = costs(data, build)
     known = [p for _, p in parts if p is not None]
-    budget = BUDGETS.get(goal.budget)
+    budget = limits(goal)
     out = ["", "## What it costs", "",
-           (f"No unique, lineage support, rune or anoint costs more than {budget.price:g} divine. " if budget else "")
+           (f"No unique, lineage support, rune or anoint costs more than {budget.price:g} divine. "
+            if budget and budget.price < float("inf") else "")
            + f"Together they cost {about(sum(known))}. Rare items are not included, nobody knows their price. "
            f"Prices: poe.ninja, {data.prices_from}."]
     out += _price_list(data, build, parts)
@@ -195,8 +196,7 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     out = [f"# {build.main.skill}: {build.ascendancy} ({build.character})", "",
            f"Level {build.level}, calculated in Path of Building against {enemy}. "
            "Items have middle rolls and no best-tier affixes."
-           + (f" A rare item has at most {BUDGETS[goal.budget].good} of the next best tiers."
-              if goal.budget in BUDGETS else ""), ""]
+           + (f" A rare item has at most {limits(goal).good} of the next best tiers." if limits(goal) else ""), ""]
     if problems:
         out += ["> **Do not use this build.** The rule check found: " + "; ".join(problems), ""]
     below = misses(facts, verdict.ehp, goal)
@@ -271,11 +271,11 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
     if code:
         out += ["", "## Import code for Path of Building 2", "", "```", code, "```"]
     if modest:
-        state, slow, simple = modest
+        state, slow, simple, dodging = modest
         out += ["", "## With cheap items", "",
                 "The numbers at the top need the right affix on every item and a player who never has to move. This is the same build "
                 f"fitted again with parts of at most {BUDGETS['cheap'].price:g} divine and one good affix on a rare item.", "",
-                "| | Best | With cheap items | And dodging for 30 % of the fight |", "|---|---|---|---|",
+                f"| | Best | With cheap items | And dodging for {dodging} % of the fight |", "|---|---|---|---|",
                 f"| DPS | {short(verdict.dps)} | {short(state.verdict.dps)} | {short(slow.dps)} |",
                 f"| Effective HP | {short(verdict.ehp)} | {short(state.verdict.ehp)} | {short(slow.ehp)} |", "",
                 "Minions, and what already burns or bleeds, go on while you dodge.", "",

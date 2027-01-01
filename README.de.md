@@ -64,9 +64,12 @@ Heraus kommt eine kurze Liste von Änderungen, die beste zuerst, jeweils mit dem
 | `cheap` | 1 Divine | 1 |
 | `medium` (voreingestellt) | 10 Divine | 2 |
 | `high` | 100 Divine | 3 |
-| `none` | wie `medium`, aber ohne Uniques | 2 |
+| `any` | Keine Grenze, auch Dinge ohne bekannten Preis | 5 |
+| `--price 25` | Eine eigene Grenze | 2, oder mit `--good` eine eigene Zahl |
 
-Diese Grenzen gelten in jeder Stufe:
+`--no-uniques` lässt Uniques ganz weg, `--hard-to-buy` erlaubt auch solche, die kaum jemand verkauft. Alle Schalter zeigt `py -3 -m buildfinder search --help`. Auf der Seite stehen sie unter „Options“, der Browser merkt sich deine Wahl.
+
+Sonst gilt:
 
 - **Zu selten:** Ein Unique braucht mindestens 50 Angebote. Bei gewürfelten Eigenschaften müssen rechnerisch mindestens 10 davon genau die gewünschten haben. Ein Megalomaniac mit einem bestimmten Passiv geht also, mit zwei bestimmten nicht.
 - **Seltene Items:** höchstens fünf nützliche Affixe mit mittleren Werten, nie die beste Stufe. Als gut zählen die zweit- und drittbeste Stufe, der Rest ist ab der viertbesten. Hat ein Affix weniger als sechs Stufen, zählt nur die zweitbeste als gut.
@@ -109,10 +112,10 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 3. Bei den Finalisten wird ein Teil herausgerissen oder etwas erzwungen (Unique, Keystone, Buff, andere Waffe) und der Rest darum herum neu angepasst. Am Anfang darf er von einem etwas schwächeren Build aus weitersuchen, der beste bleibt immer gespeichert.
 4. Zum Schluss geht er beim besten Build der Reihe nach durch alle Plätze, Supports, Auren und Passives, bis nichts mehr besser wird.
 
-Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Fehlende Attribute kosten Punkte, und es gibt Mindestwerte:
+Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Wem Schaden oder Überleben wichtiger ist, stellt das ein. Fehlende Attribute kosten Punkte, ebenso jeder Punkt unter den Mindestwerten. Die sind alle wählbar, voreingestellt sind:
 
-- **Feuer, Kälte und Blitz:** Ziel sind 75 %. Ein Build unter 70 % wird im Guide als unbrauchbar markiert.
-- **Chaosresistenz:** mindestens 30 % ab Level 65.
-- **Effektives Leben:** mindestens 20.000 ab Level 90, darunter entsprechend weniger.
+- **Feuer, Kälte und Blitz:** 75 %, das normale Maximum.
+- **Chaosresistenz:** 0 %.
+- **Effektives Leben:** 20.000 ab Level 90, darunter entsprechend weniger.
 
-Wer die letzten beiden verfehlt, verliert deutlich Punkte, und der Guide sagt es ganz oben.
+Verfehlt ein Build einen davon, steht es im Guide ganz oben.

@@ -242,13 +242,13 @@ def plausible_ehp(facts: Facts) -> float:
     return min(facts.ehp, 6 * mean)
 
 
-def defence_value(ehp: float) -> float:
-    """Square root of effective HP, and much flatter above what strong real builds
-    have. Otherwise the search stacks avoidance to 120k while damage falls behind."""
+def defence_value(ehp: float, weight: float = 0.5) -> float:
+    """Square root of effective HP unless somebody wants more damage or more defence, and much flatter above what
+    strong real builds have. Otherwise the search stacks avoidance to 120k while damage falls behind."""
     ehp = max(ehp, 0.0)
     if ehp <= ENOUGH_EHP:
-        return math.sqrt(ehp)
-    return math.sqrt(ENOUGH_EHP) * (ehp / ENOUGH_EHP) ** 0.15
+        return ehp ** weight
+    return ENOUGH_EHP ** weight * (ehp / ENOUGH_EHP) ** (0.3 * weight)
 
 
 def problems(facts: Facts, goal: Goal) -> tuple[str, ...]:
@@ -291,9 +291,9 @@ def defence_factor(facts: Facts, goal: Goal, ehp: float = math.inf) -> float:
 DODGING = 0.3           # of a fight nobody attacks, estimated
 
 
-def with_breaks(facts: Facts, goal: Goal) -> Verdict:
+def with_breaks(facts: Facts, goal: Goal, share: float = DODGING) -> Verdict:
     """The same build in a fight where the player has to dodge. Minions go on, and so does what already burns."""
-    return judge(replace(facts, busy=1 - (1 - facts.busy) * (1 - DODGING)), goal)
+    return judge(replace(facts, busy=1 - (1 - facts.busy) * (1 - share)), goal)
 
 
 def judge(facts: Facts, goal: Goal) -> Verdict:
@@ -343,5 +343,5 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
         corrections.append(Correction("ehp", "effective HP", ehp / facts.ehp,
                                       "far above every hit it survives"))
     found = problems(facts, goal)
-    score = 0.0 if found else total * defence_value(ehp) * defence_factor(facts, goal, ehp)
+    score = 0.0 if found else total * defence_value(ehp, goal.weight) * defence_factor(facts, goal, ehp)
     return Verdict(total, ehp, score, raw, tuple(corrections), found, facts)

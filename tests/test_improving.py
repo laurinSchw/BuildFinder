@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import replace
+from dataclasses import asdict, replace
 from io import StringIO
 from pathlib import Path
 from unittest import mock
@@ -36,7 +36,7 @@ class Requests(unittest.TestCase):
         good = {"code": self.xml}
         for bad in ([], {}, {"code": " "}, {"code": 5}, {"code": "hello"}, {"code": "<html/>"},
                     {"code": "A" * 200_001}, {"code": "<PathOfBuilding2>" + os.urandom(250_000).hex()},
-                    {"code": '<!DOCTYPE x><PathOfBuilding2/>'}, {**good, "effort": "max"}, {**good, "budget": "any"},
+                    {"code": '<!DOCTYPE x><PathOfBuilding2/>'}, {**good, "effort": "max"}, {**good, "budget": "free"}, {**good, "min_ehp": -5},
                     {**good, "enemy": "me"}, {**good, "seed": -1}):
             with self.subTest(str(bad)[:60]), self.assertRaises(ValueError):
                 improving.Request.parse(bad)
@@ -54,9 +54,13 @@ class Requests(unittest.TestCase):
                 self.assertRegex(job, jobs.JOB_ID)
                 self.assertEqual((Path(root) / job / file).read_text(encoding="utf-8"), code)
                 asked = jobs.read(Path(root), job)["request"]
-                self.assertEqual(asked, {"kind": "improve", "skill": "Bolt", "level": 60, "budget": "high",
-                                         "effort": "normal", "enemy": "Pinnacle", "seed": 0,
-                                         "ascendancies": [], "banned": []})
+                usual = json.loads(json.dumps(asdict(jobs.Request("Bolt", 60, budget="high"))))
+                self.assertEqual(asked, {"kind": "improve", **usual})
+
+    def test_what_somebody_chose_counts_here_too(self):
+        request = improving.Request.parse({"code": self.xml, "price": 3, "focus": "survival", "min_ehp": 31_000, "uniques": False})
+        goal = request.goal()
+        self.assertEqual((goal.price, goal.weight, goal.min_ehp, goal.uniques), (3.0, 1.0, 31_000, False))
 
 
 class Jobs(unittest.TestCase):

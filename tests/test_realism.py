@@ -122,6 +122,12 @@ class Damage(unittest.TestCase):
         self.assertAlmostEqual(dps(few), 100 * (1 + 0.19 * 9) / (1 + sure * 9))
         self.assertAlmostEqual(dps(replace(many, hits_per_second=40)), 100, msg="never more than Path of Building says")
 
+    def test_everybody_decides_how_much_defence_counts(self):
+        hit = Source("hit", 100)
+        for weight, more in ((0.25, 2 ** 0.25), (0.5, 2 ** 0.5), (1.0, 2)):
+            thin, thick = (judge(Facts((hit,), ehp=ehp), replace(BOSS, weight=weight)).score for ehp in (10_000, 20_000))
+            self.assertAlmostEqual(thick / thin, more)
+
     def test_dodging_costs_time_but_not_for_minions(self):
         hit = Source("hit", 100)
         self.assertAlmostEqual(with_breaks(Facts((hit,), ehp=10_000), BOSS).dps, 70)

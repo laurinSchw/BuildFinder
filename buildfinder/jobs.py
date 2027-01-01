@@ -14,6 +14,7 @@ from .backend import load
 from .check import check
 from .evaluator import Evaluator
 from .files import patient, swap_in
+from .gamedata import CHEAP, limits
 from .model import Goal
 from .realism import judge, misses, with_breaks
 from .search import gear
@@ -22,6 +23,16 @@ from .search.finder import Effort, Finder
 
 JOB_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}$")
 STATES = ("waiting", "running", "done", "stopped", "failed", "interrupted")
+
+
+FOCUS = {"damage": 0.25, "balanced": 0.5, "survival": 1.0}        # how much effective HP counts beside damage
+# What a search asks for beside skill, level and class. The same for a new build and for improving one.
+SHARED = ("effort", "enemy", "budget", "seed", "price", "good", "uniques", "listed", "min_resist", "min_chaos", "min_ehp", "focus")
+
+
+def usual_ehp(level: int) -> int:
+    """20,000 from level 90, less before. Ten of fifteen high characters we looked at had more, none of them by design."""
+    return round(20_000 * min(1.0, level / 90) ** 3, -2)
 
 
 @dataclass(frozen=True)
@@ -34,6 +45,15 @@ class Request:
     budget: str = "medium"
     banned: tuple[str, ...] = ()
     seed: int = 0
+    price: float | None = None          # divine orbs, instead of the budget's own number
+    good: int | None = None             # good affixes on a rare item, the same
+    uniques: bool = True
+    listed: bool = True                 # only uniques that enough people sell
+    min_resist: int = 75                # fire, cold and lightning. 75 is the most a character has without special gear
+    min_chaos: int = 0
+    min_ehp: int | None = None          # None: what fits the level
+    focus: str = "balanced"
+    dodging: int = 30                   # percent of a fight, for the cautious value
 
     @classmethod
     def parse(cls, raw: dict, skills=None, ascendancies=None) -> "Request":
@@ -53,8 +73,20 @@ class Request:
                 raise ValueError(f"{key} has to be one of {', '.join(options)}")
             return value
 
-        def number(key, low, high, default):
+        def switch(key):
+            value = raw.get(key, True)
+            if not isinstance(value, bool):
+                raise ValueError(f"{key} has to be true or false")
+            return value
+
+        def number(key, low, high, default, kind=int):
             value = raw.get(key, default)
+            if value is None and default is None:
+                return None
+            if kind is float and isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high:
+                return float(value)
+            if kind is float:
+                raise ValueError(f"{key} has to be a number from {low} to {high}")
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise ValueError(f"{key} has to be a whole number from {low} to {high}")
             return value
@@ -64,8 +96,13 @@ class Request:
             level=number("level", 20, 100, 90), ascendancies=names("ascendancies"),
             effort=one_of("effort", ("quick", "normal", "deep"), "normal"),
             enemy=one_of("enemy", ("Pinnacle", "Uber", "None"), "Pinnacle"),
-            budget=one_of("budget", ("cheap", "medium", "high", "none"), "medium"),
+            budget=one_of("budget", ("cheap", "medium", "high", "any", "none"), "medium"),
             banned=names("banned"), seed=number("seed", 0, 10 ** 6, 0),
+            price=number("price", 0, 1_000_000, None, float), good=number("good", 0, 5, None),
+            uniques=switch("uniques"), listed=switch("listed"),
+            min_resist=number("min_resist", 0, 75, 75), min_chaos=number("min_chaos", -60, 75, 0),
+            min_ehp=number("min_ehp", 0, 200_000, None), focus=one_of("focus", tuple(FOCUS), "balanced"),
+            dodging=number("dodging", 0, 90, 30),
         )
         if skills is not None and request.skill not in skills:
             raise ValueError("please pick a skill from the list")
@@ -74,10 +111,10 @@ class Request:
         return request
 
     def goal(self) -> Goal:
-        """Minimum values: 70 % resistances, 30 % against chaos and, at level 90, 20,000 effective HP."""
-        share = min(1.0, self.level / 90) ** 3
-        return Goal(enemy=self.enemy, budget=self.budget, banned=frozenset(self.banned), must_resist=70,
-                    min_chaos_resist=30 if self.level >= 65 else 0, min_ehp=round(20_000 * share, -2))
+        return Goal(enemy=self.enemy, budget=self.budget, banned=frozenset(self.banned), price=self.price, good=self.good,
+                    uniques=self.uniques, listed=self.listed, min_resist=self.min_resist, must_resist=self.min_resist,
+                    min_chaos_resist=self.min_chaos, weight=FOCUS[self.focus],
+                    min_ehp=usual_ehp(self.level) if self.min_ehp is None else self.min_ehp)
 
 
 def write_json(path: Path, value) -> None:
@@ -154,27 +191,35 @@ def view(folder: Path, picture) -> str:
 
 def cheaper(data, evaluate: Evaluator, best) -> list:
     """What to wear instead of the uniques that are not cheap."""
-    if not data.prices_from or evaluate.goal.budget in ("cheap", "none"):
+    if not frugal_goal(data, evaluate.goal) or not evaluate.goal.uniques or evaluate.goal.budget == "none":
         return []
-    aim = Evaluator(evaluate.engines, replace(evaluate.goal, budget="cheap"))
+    aim = Evaluator(evaluate.engines, frugal_goal(data, evaluate.goal))
     try:
         return gear.cheaper(best, Search(data, aim))
     finally:
         aim.release()
 
 
+def frugal_goal(data, goal: Goal) -> Goal | None:
+    """The same aim with cheap things only. None if the search was that frugal itself, or nobody knows a price."""
+    most = limits(goal)
+    if not data.prices_from or most and most.price <= CHEAP:
+        return None
+    return replace(goal, budget="cheap", price=None, good=None, uniques=goal.uniques and goal.budget != "none")
+
+
 def cautious(data, evaluate: Evaluator, best, request: "Request", stopped):
     """The best build again with cheap items, and its damage if the player has to dodge. Nothing if that is no build."""
-    if not data.prices_from or evaluate.goal.budget not in ("medium", "high"):
+    if not frugal_goal(data, evaluate.goal):
         return None
-    aim = Evaluator(evaluate.engines, replace(evaluate.goal, budget="cheap"))
+    aim = Evaluator(evaluate.engines, frugal_goal(data, evaluate.goal))
     try:
         finder = Finder(data, aim, request.skill, request.level, ascendancies=[best.build.ascendancy],
                         effort=Effort.named(request.effort), seed=request.seed, stopped=stopped)
         state = finder.frugal(best.build)
         if state is None or check(data, state.build, aim.goal):
             return None
-        return state, with_breaks(state.verdict.facts, aim.goal)
+        return state, with_breaks(state.verdict.facts, aim.goal, request.dodging / 100)
     finally:
         aim.release()
 
@@ -244,7 +289,7 @@ def run(folder: Path) -> str:
             modest = cautious(backend.data, evaluate, best, request, (folder / "stop").exists) if result.complete else None
             text = guide.write(backend.data, evaluate, result, code=code, problems=problems, rows=rows,
                                instead=cheaper(backend.data, evaluate, best),
-                               modest=modest and (*modest, backend.export(modest[0].build, replace(evaluate.goal, budget="cheap"))))
+                               modest=modest and (*modest, backend.export(modest[0].build, evaluate.goal), request.dodging))
             (folder / "guide.md").write_text(text, encoding="utf-8", newline="\n")
             write_json(folder / "build.json", best.build.to_json())
             draw(folder, backend, say)
