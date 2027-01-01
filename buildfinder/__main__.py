@@ -31,8 +31,8 @@ def run(argv=None) -> int:
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--no-browser", action="store_true")
 
-    search = commands.add_parser("search", help="search for one skill and write a guide")
-    search.add_argument("skill")
+    search = commands.add_parser("search", help="search for one skill, or for the best one of a class, and write a guide")
+    search.add_argument("skill", nargs="?", default="", help="leave it out to find the best skill for the classes")
     search.add_argument("--level", type=int, default=90)
     search.add_argument("--classes", default="", help="ascendancies, separated by commas (default: all)")
     search.add_argument("--dodging", type=int, default=30, help="percent of a fight without attacking, for the cautious value")
@@ -107,6 +107,8 @@ def run(argv=None) -> int:
             "dodging": options.dodging,
             "ascendancies": [c.strip() for c in options.classes.split(",") if c.strip()],
             "banned": options.without})
+        if not request.skill and not request.ascendancies:
+            raise ValueError("please name a skill, or --classes to find the best skill for them")
     except ValueError as error:
         parser.error(str(error))
     return work_out(options.folder / jobs.create(options.folder, request))

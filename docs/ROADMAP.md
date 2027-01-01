@@ -10,7 +10,7 @@ A step counts as done when it has a test of its own and all others still pass.
 
 ## Later
 
-- [ ] The best skill for a class, and the best class for a player who does not care.
+- [ ] The best class for a player who does not care.
 - [ ] Maps: explosions of heralds and killed monsters, charges for kills, and one build for bosses and maps.
 - [ ] Passives of ascendancies that are marked *Open* in [ASCENDANCIES.md](ASCENDANCIES.md).
 - [ ] Mechanics that are still missing, see [MECHANICS.md](MECHANICS.md).
@@ -21,6 +21,7 @@ A step counts as done when it has a test of its own and all others still pass.
 - [x] Rules against numbers that nobody reaches in the game, and a rule check that shares no code with the search
 - [x] Page in the browser with the finished build, import codes for Path of Building, a guide with prices
 - [x] Improve a build that somebody already has
+- [x] The best skill for a class: all of them are compared, the winner gets a search
 - [x] A cautious value beside the best one
 - [x] Every ascendancy, passive by passive: what counts, by which rule, and what stays open, see [ASCENDANCIES.md](ASCENDANCIES.md)
 - [x] The way from level 1 to the finished build, and from which level a skill can be used

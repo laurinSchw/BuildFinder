@@ -77,6 +77,15 @@ Every search also gets its own folder in `guides`, with the whole guide as `guid
 
 You can look at finished guides for eight skills in [docs/guides](docs/guides). How they compare with real characters is in [docs/VALIDATION.md](docs/VALIDATION.md).
 
+## Find the best skill for a class
+
+You know which class you want to play, but not with which skill? Tick **Any skill: find the best for this class** instead of typing one, and choose one ascendancy or all of a class. Every skill that the class can have gets a short look, the better ones get more, and the winner gets the same search as if you had typed its name. With **Quick** the whole thing takes a little longer than two quick searches.
+
+The result names the next best skills, too. They got far less work than the winner, so their numbers are much too low. If you like one of them better, search for it by name. Two things to keep in mind:
+
+- The comparison only looks at how a player uses a skill directly. A skill that is only strong when something else triggers it can be missed.
+- Whatever Path of Building counts too high wins more easily here than in a search for one skill. Look at a surprising winner twice.
+
 ## Improve your own build
 
 1. In Path of Building 2, open your character, then **Import/Export Build**, press **Generate** and **Copy**.
@@ -191,7 +200,7 @@ py -3 -m buildfinder search "Comet" --level 90 --effort quick --budget medium
 
 `--total 50` is the most the whole build may cost, and `--league "Standard"` takes the prices of another league. `py -3 -m buildfinder leagues` lists them.
 
-`--classes "Titan,Lich"` searches only these classes, `--without "Mageblood"` leaves out a unique. Every option of the page has a switch of its own, `py -3 -m buildfinder search --help` lists them. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
+`--classes "Titan,Lich"` searches only these classes. Leave the skill out to find the best one for them: `py -3 -m buildfinder search --classes "Titan" --effort quick`. `--without "Mageblood"` leaves out a unique. Every option of the page has a switch of its own, `py -3 -m buildfinder search --help` lists them. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
 
 List all skills it can search:
 
@@ -211,6 +220,8 @@ py -3 -m buildfinder measure build.txt
 2. The better half gets twice the time, again and again, until only a few are left.
 3. For these, it tears out a part or forces something in (a unique, a keystone, a buff, another weapon) and fits the rest around it again. The best build so far is always kept.
 4. At the end it goes through every slot, support, aura and passive of the best build in order, until nothing gets better.
+
+Without a skill, all skills are compared first. Each of them gets a weapon and supports. The best ones of every kind of weapon and damage also get auras and passives, and all others try those on. The best 60 get auras and passives of their own, the best 12 of these an ascendancy and gear, and the best 3 the moves of step 3. The winner gets the whole search above. Those numbers are in `Looks` in `search/skills.py`.
 
 A build scores its damage, or for maps its useful DPS, times the square root of its effective HP. If damage or survival matters more to you, effective HP counts less or more. Missing attributes cost points, and so does every point below the minimum values from the [options](#options). A build that misses one of them says so at the top.
 

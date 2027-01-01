@@ -331,3 +331,46 @@ Boneshatter is an old and weak build. Nobody has measured a real map with a cloc
 
 Two short searches for Lightning Arrow, Deadeye, equally long: the one for maps needs 2.1 seconds for a pack and deals 32k to a boss, the one for
 a boss needs 2.7 seconds and deals 108k.
+
+## Does the comparison of skills find the strong ones?
+
+*New on 2027-01-01.* A request without a skill compares all skills with little work and searches only for the winner. So the comparison has to put them
+in roughly the order that full searches found. Tried with 22 skills, all for the Gemling Legionnaire at level 90. Full searches had other classes for most of them, so
+only the large differences say something. "Alone" is round 1, with a weapon and supports. "Whole build" is round 3, with passives, auras and clothes
+that a pioneer lent. "Own passives" is round 4, "own gear" round 5.
+
+| Skill | Full search | Alone | Whole build | Own passives | Own gear |
+|---|---|---|---|---|---|
+| Flameblast | 7.9M | 37k | 233k | 233k | 1.74M |
+| Viper Strike | 2 to 3M, Assassin | 10k | 178k | 178k | 692k |
+| Comet | 2.5 to 3.3M, Infernalist | 15k | 30k | 53k | not reached |
+| Summon Spectre | 596k, Infernalist | 32k | 90k | 90k | 433k |
+| Ice Nova | 273k, Disciple of Varashta | 5k | 11k | 17k | not reached |
+| Shattering Palm | 90 to 288k, Martial Artist | 5k | 17k | 20k | not reached |
+| Tornado | 165k, Shaman | 8k | 8k | 10k | not reached |
+| Earthquake | never searched | 44k | 694k | 694k | 1.07M |
+
+- **The order fits except for Comet.** It lives from an ignite, and its passives came from a pioneer with other damage.
+- **Nobody may be sent home after round 1.** Viper Strike was behind Earthquake, Spectres and Essence Drain there, and third after the whole build.
+- **Three banners at a time** were on Viper Strike and some others in this try. Only one can stand, so their numbers are a bit too high. That is corrected and has a test.
+
+Then once with every skill, for the Infernalist at level 96: 235 skills, of which 230 dealt damage. Rounds 1 to 4 measured about 95,000 builds and took 30 minutes with
+one process, beside other work on the PC. It was stopped in round 5, so it does not say which skill is the best one. In front were Supercharged Slam (2.16M after
+round 5), Bonestorm (1.71M) and Earthquake (1.15M). The build of Supercharged Slam passed the rule check, and its import code gave the same numbers. Nobody has checked
+yet whether Path of Building counts these three too high.
+
+That run also showed a mistake: one physical spell was the pioneer for all 50 spells. Comet came 81st, Viper Strike 54th and Flameblast 48th, and only 50 went on. Now
+every large group with the same kind of damage has a pioneer of its own. The same class with 18 of the skills, after round 3:
+
+| Skill | One pioneer for each weapon | Also one for each kind of damage |
+|---|---|---|
+| Supercharged Slam | 1.47M | 1.23M |
+| Bonestorm | 937k | 340k |
+| Flameblast | 73k | 404k |
+| Comet | 45k | 249k |
+| Viper Strike | 72k | 189k |
+| Ice Nova | 15k | 41k |
+| Tornado | 14k | 12k |
+
+Level 96 on the left and 90 on the right, and a pioneer has fewer builds now, so the first two are lower. All skills were not compared again with this version.
+Its plan is about 160,000 builds for the comparison. A quick search for one class is planned with 120,000, so both together cost a little more than two of them.

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import improving, jobs, pobcode
 from .backend import Backend, load, workers
+from .search import skills
 from .search.finder import Effort
 
 PAGE = Path(__file__).with_name("page.html")
@@ -102,6 +103,8 @@ def choices(backend: Backend) -> dict:
                           if s.shown and not s.buff), key=lambda s: s["name"]),
         "classes": classes,
         "leagues": backend.leagues(),
+        # how much longer it takes without a skill
+        "comparing": round(sum(skills.LOOKS.work(len(skills.offered(data, data.classes, 100)))) / (SPEED * workers()) / 60, 1),
         # minutes for 1, 2, 3 ... classes
         "minutes": {name: [round(Effort.named(name).measures(n, sum(not (p.weapons or p.single) for p in data.plans)) / (SPEED * workers()) / 60, 1)
                            for n in range(1, len(data.classes) + 1)] for name in ("quick", "normal", "deep")},

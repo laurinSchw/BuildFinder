@@ -42,6 +42,16 @@ python -m buildfinder measure build.txt
 
 Der Reiter **Levelling** zeigt, ab welchem Level der Skill überhaupt benutzbar ist, was man bis dahin spielt und wann man wechselt. Für etwa acht Level stehen dort die Gems, die Passives in der Reihenfolge, in der man sie nimmt, und worauf man bei der Ausrüstung achtet, jeweils mit eigenem Import-Code.
 
+## Den besten Skill für eine Klasse finden
+
+Auf der Seite „Any skill: find the best for this class“ ankreuzen und nur die Klasse wählen. Oder in PowerShell den Skill weglassen:
+
+```powershell
+python -m buildfinder search --classes "Titan" --effort quick
+```
+
+Erst bekommen alle Skills der Klasse einen kurzen Blick, die besseren mehr Arbeit, und der Sieger eine normale Suche. Der Guide nennt auch die nächstbesten. Die haben viel weniger Arbeit bekommen, ihre Zahlen sind deshalb zu niedrig. Skills, die nur stark sind, wenn etwas anderes sie auslöst, können durchfallen.
+
 ## Eigenen Build verbessern
 
 Auf der Seite „Improve mine“ wählen, den Import-Code aus Path of Building einfügen und „Improve my build“ drücken. Oder in PowerShell, mit einer Datei, in der der Code steht, oder einem gespeicherten Build:

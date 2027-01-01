@@ -18,6 +18,7 @@ from .search.finder import Result
 from .search.improve import Improvement
 
 
+OTHERS = 10                 # so many of the next best skills are named
 ENEMIES = {"Pinnacle": "a pinnacle boss", "Uber": "an uber boss", "None": "normal monsters"}
 
 
@@ -221,7 +222,7 @@ def how_to_charge(build, facts) -> str:
 
 
 def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = "",
-          problems=(), rows=None, instead=(), modest=None, there=None) -> str:
+          problems=(), rows=None, instead=(), modest=None, there=None, ranking=()) -> str:
     build, verdict = result.best.build, result.best.verdict
     facts, goal = verdict.facts, evaluate.goal
     enemy = against(goal)
@@ -321,6 +322,8 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
                 f"| Effective HP | {short(verdict.ehp)} | {short(state.verdict.ehp)} | {short(slow.ehp)} |", "",
                 "Minions, and what already burns or bleeds, go on while you dodge.", "",
                 "Import code of the cheap version, on the page it has a button of its own:", "", "```", simple, "```"]
+    if ranking:
+        out += _ranking(build.main.skill, ranking)
     if len(result.finals) > 1:
         top = result.best.score or 1
         out += ["", "## Other finished builds", "", "| Class / starting plan | DPS | EHP | Score |", "|---|---|---|---|"]
@@ -460,6 +463,23 @@ def on_the_way(data: GameData, final: Build, way, codes, early) -> list[str]:
     rest = [data.tree.nodes[n].name for n in sorted(final.nodes - last) if data.tree.nodes[n].kind in ("notable", "keystone")]
     return [*out, "", f"### Level {final.level}: the finished build", "",
             f"{_points(data, final.nodes - last)} are left" + (f", among them {listed(rest)}" if rest else "") + ". The gear is the one at the top of this guide."]
+
+
+def _ranking(skill: str, ranking) -> list[str]:
+    """How the other skills did, if nobody asked for one by name."""
+    top, searched = ranking[0].score or 1, [p.skill for p in ranking if p.searched]
+    after = (f"Then {listed(searched)} got a search like one by name, and the build above is the result. The others got far less work, so their "
+             "numbers are too low, those with the fewest builds most of all. All numbers here are from before that search, "
+             "so they can be compared with each other, but not with the build above." if searched else
+             "It was stopped before the winner got a search of its own, so all numbers are too low, also those of the build above.")
+    out = ["", "## The next best skills", "",
+           f"You left the skill open, so {len(ranking)} of them were compared. All got the same short look first, and only the best went on. "
+           f"{after} Search for a skill by name to see what it can really do.", "",
+           "| Skill | Class | DPS | Effective HP | Score | Builds tried |", "|---|---|---|---|---|---|"]
+    rows = ranking[:OTHERS + 1]
+    rows = [*rows, *(p for p in ranking if p.skill == skill and p not in rows)]
+    return out + [f"| {f'**{p.skill}**' if p.skill == skill else p.skill} | {p.ascendancy} | {short(p.dps)} | {short(p.ehp)} | "
+                  f"{p.score / top:.0%} | {p.measured:,} |" for p in rows]
 
 
 # -- improving a build the player has already -------------------------------------
