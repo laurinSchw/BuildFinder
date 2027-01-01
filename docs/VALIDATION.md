@@ -326,7 +326,7 @@ them made for a boss, measured both ways:
 | Boneshatter | 29k | 11.1 | 1.9 |
 | Tornado with Hourglass | 165k | 14.7, most of it waiting | 8.8 |
 
-The order is what players would expect, apart from two: Flameblast is held until it is full although a tenth of it would do, and
+The order looks plausible, apart from two: Flameblast is held until it is full although a tenth of it would do, and
 Boneshatter is an old and weak build. Nobody has measured a real map with a clock.
 
 Two short searches for Lightning Arrow, Deadeye, equally long: the one for maps needs 2.1 seconds for a pack and deals 32k to a boss, the one for
