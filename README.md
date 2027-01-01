@@ -77,7 +77,7 @@ You can look at finished guides for eight skills in [docs/guides](docs/guides). 
 
 ## Find the best skill for a class
 
-You know which class you want to play, but not with which skill? Tick **Any skill: find the best for this class** instead of typing one, and choose one ascendancy or all of a class. Every skill that the class can have gets a short look, the better ones get more, and the winner gets the same search as if you had typed its name. With **Quick** the whole thing takes about as long as two quick searches.
+You know which class you want to play, but not with which skill? Tick **Any skill: find the best for this class** instead of typing one, and choose one ascendancy or all of a class. Every skill that the class can have gets a short look, the better ones get more, and the winner gets the same search as if you had typed its name. With **Quick** the whole thing takes a little longer than two quick searches.
 
 The result names the next best skills, too. They got far less work than the winner, so their numbers are much too low. If you like one of them better, search for it by name. Two things to keep in mind:
 
