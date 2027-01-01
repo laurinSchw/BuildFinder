@@ -291,8 +291,7 @@ class Guide(unittest.TestCase):
             self.assertIn(name, text)
         self.assertIn("eNabc", text)
         self.assertNotIn("Do not use", text)
-        for name, text in (("ascended", [{"from": "No Mercy", "says": "34% more Damage"}]), ("triggers", [{"name": "Hollow Focus", "dps": 8100}])):
-            result.best.verdict.facts.extra[name] = text
+        result.best.verdict.facts.extra.update(ascended=(("No Mercy", "34% more Damage"),), triggers=(("Hollow Focus", 8100),))
         told = guide.write(data, evaluate, result)
         self.assertIn("No Mercy: 34% more Damage", told)
         self.assertIn("Hollow Focus: 8.1k DPS", told)

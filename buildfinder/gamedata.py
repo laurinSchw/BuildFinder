@@ -221,6 +221,7 @@ class GameData:
     starts: dict[str, int]                  # class or ascendancy -> start node
     plans: tuple[Plan, ...] = (Plan("free"),)
     rewards: dict[int, dict[str, str]] = field(default_factory=dict)   # campaign reward -> choice -> what it says
+    answers: dict[str, str] = field(default_factory=dict)  # choice on a passive of an ascendancy -> its name
     monsters: dict[str, str] = field(default_factory=dict)  # id -> name in the game
     grip: frozenset[int] = frozenset()      # passives that let one hand hold a two-handed weapon
     pairs: tuple[tuple[frozenset[int], str, str], ...] = ()     # passives, weapon and what they allow beside it

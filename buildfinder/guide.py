@@ -246,15 +246,15 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
         out.append(f"- {group.skill}{inside}{extra}")
     nodes = [data.tree.nodes[n] for n in sorted(build.nodes)]
     options = dict(build.options)
-    ascended = [n.name + (f" ({options[n.id]})" if n.id in options else "")
-                for n in nodes if n.ascendancy and n.kind == "notable"]
+    ascended = [n.name + (f" ({data.answers.get(options[n.id], options[n.id])})" if n.id in options else "")
+                for n in nodes if n.ascendancy and (n.kind == "notable" or n.parent)]
     out += ["", "## Passives", "", f"- **Ascendancy:** {', '.join(ascended) or 'none'}"]
     if won := facts.extra.get("ascended"):
         out += ["", "  Path of Building has no number for these effects, because they depend on the fight. We count them like this on average:", "",
-                *(f"  - {one['from']}: {one['says']}" for one in won), ""]
+                *(f"  - {name}: {says}" for name, says in won), ""]
     if hits := facts.extra.get("triggers"):
         out += ["", "  These hit by themselves, as often as you set them off:", "",
-                *(f"  - {one['name']}: {short(one['dps'])} DPS" for one in hits), ""]
+                *(f"  - {name}: {short(dps)} DPS" for name, dps in hits), ""]
     left = [total - data.tree.cost(part) for total, part in zip(data.points_of(build), data.split(build))]
     for count, name in zip(left, ("passive", "ascendancy")):
         if count > 0:
@@ -497,7 +497,7 @@ def _passive_changes(data: GameData, old: Build, new: Build) -> list[Change]:
 def _passive_names(data: GameData, some, choices) -> tuple[list[str], list[str]]:
     """The ones worth a headline, and a count of the others."""
     known = [data.tree.nodes[n] for n in some if n in data.tree.nodes]
-    names = [n.name + (f" ({choices[n.id]})" if choices.get(n.id) else "")
+    names = [n.name + (f" ({data.answers.get(choices[n.id], choices[n.id])})" if choices.get(n.id) else "")
              for n in known if n.kind in ("notable", "keystone") or n.options and n.kind != "attribute"]
     sockets = sum(n.kind == "socket" for n in known)
     small = len(some) - len(names) - sockets

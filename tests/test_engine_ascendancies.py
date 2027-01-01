@@ -125,6 +125,17 @@ class Rules(Ascendancies):
         self.assertEqual(self.engine.measure(build, self.goal).extra["ascended"],
                          [{"from": "Judge, Jury, and Executioner", "says": "21% more Damage", "text": "21% more Damage"}])
 
+        # and it is still there when the search is over
+        kept = Evaluator([self.engine], self.goal)(build).facts.extra
+        self.assertEqual(kept["ascended"], (("Judge, Jury, and Executioner", "21% more Damage"),))
+        bells = self.having(self.user("Shattering Palm", ascendancy="Martial Artist"), "Hollow Focus Technique")
+        self.assertEqual([name for name, _ in Evaluator([self.engine], self.goal)(bells).facts.extra["triggers"]], ["Hollow Focus"])
+
+    def test_choices_have_names(self):
+        names = [self.data.answers[o] for n in ("Infernal Covenant", "Target: Cadigan's Forge") for o in self.data.tree.nodes[self.node(n)].options]
+        self.assertEqual(names[0], "Surrender to Beidat")
+        self.assertIn("Leylines", names)
+
     def test_the_next_build_starts_without(self):
         plain = self.user("Comet", ascendancy="Witchhunter")
         before = self.engine.measure(plain, self.goal).extra

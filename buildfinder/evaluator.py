@@ -51,6 +51,8 @@ class Evaluator:
                 self._lock.notify()
         # A million verdicts are remembered. With all the raw numbers they would need 8 GB.
         kept = {name: facts.extra[name] for name in FOR_THE_GUIDE if name in facts.extra} if build.main.skill in SPENDS else {}
+        kept |= {name: tuple((one.get("from") or one["name"], one.get("says") or one["dps"]) for one in facts.extra[name])
+                 for name in ("ascended", "triggers") if facts.extra.get(name)}
         return judge(replace(facts, extra=kept), self.goal)
 
     def __call__(self, build: Build) -> Verdict:

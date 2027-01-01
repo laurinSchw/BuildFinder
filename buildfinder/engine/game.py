@@ -226,6 +226,7 @@ def game_data(raw: dict) -> GameData:
         near={n["name"]: frozenset(n["near"]) & usable for n in raw["nodes"] if n["near"]},
         rings={(n["id"], name): frozenset(ring) & usable for n in raw["nodes"] for name, ring in zip(RINGS, n["rings"])},
         monsters={m["id"]: m["name"] for m in raw["monsters"]},
+        answers={o: _answer(n["name"], text) for n in raw["nodes"] if n["ascendancy"] for o, text in zip(n["options"], n["labels"])},
         rewards={n["id"]: dict(zip(n["options"], n["labels"])) for n in raw["nodes"] if n["id"] in CAMPAIGN and n["options"]},
         grip=frozenset(n["id"] for n in raw["nodes"] if GRIP.search("\n".join(n["stats"]))),
         pairs=tuple((frozenset({n["id"]}), found[2], found[1]) for n in raw["nodes"]
@@ -243,6 +244,14 @@ def game_data(raw: dict) -> GameData:
                               and not n["ascendancy"]})),
         recipes={n["name"]: tuple(n["anoint"]) for n in raw["nodes"] if n["anoint"]},
     )
+
+
+def _answer(name: str, text: str) -> str:
+    """A short name for one choice. If it is called like the passive, the skill that comes with it says more."""
+    short, _, rest = text.partition(": ")
+    if name.startswith(short):
+        short = ", ".join(GRANTED.findall(text)) or rest
+    return short
 
 
 def _supports(raw) -> dict[str, Support]:
