@@ -11,7 +11,8 @@ from . import uniques
 from .engine.text import RARE
 from .evaluator import Evaluator
 from .gamedata import BUDGETS, NEED_CHARGES, SPENDS, GameData, limits
-from .model import BODY_RUNES, Build, Goal, Item
+from .model import Build, Goal, Item
+from .money import bare, costs, rares
 from .realism import misses
 from .search.finder import Result
 from .search.improve import Improvement
@@ -66,27 +67,6 @@ def about(price: float) -> str:
     return text if text.startswith("under") else f"about {text}"
 
 
-def costs(data: GameData, build: Build, start: Build | None = None) -> list[tuple[str, float | None]]:
-    """Everything in a build that has a price of its own and that the player does not have yet.
-    ``start`` is what the player has, for a build that was improved."""
-    parts, had = [], {bare(i): i for _, i in start.all_items()} if start else {}
-    for where, item in build.all_items():
-        old = had.get(bare(item), item) if item.own else None
-        if where in BODY_RUNES:
-            parts += [(item.base, data.rune_prices.get(item.base))] if not item.own else []
-            continue
-        if item.unique and not old:
-            parts.append((item.unique, data.uniques[item.unique].price))
-        new = Counter(item.runes) - Counter(old.runes if old else ())
-        parts += [(rune, data.rune_prices.get(rune)) for rune in new.elements()]
-        if item.anoint and not (old and old.anoint == item.anoint):
-            parts.append((f"Anoint {item.anoint}", data.anoint_prices.get(item.anoint)))
-    have = {s for g in start.groups for s in g.supports} if start else set()
-    parts += [(s, data.supports[s].price) for g in build.groups for s in g.supports
-              if s in data.supports and data.supports[s].lineage and s not in have]
-    return sorted(parts, key=lambda p: (-(p[1] if p[1] is not None else float("inf")), p[0]))
-
-
 def _price_list(data: GameData, build: Build, parts) -> list[str]:
     out, dear = [], [(n, p) for n, p in parts if p is None or p >= 0.1]
     if dear:
@@ -99,6 +79,16 @@ def _price_list(data: GameData, build: Build, parts) -> list[str]:
     return out
 
 
+def _whole(known, made, goal: Goal, which: str, everything: str) -> list[str]:
+    """Everything together. ``known`` are prices, ``made`` the estimates for rare items."""
+    made = [p for p in made if p]               # a plain base costs nothing
+    text = f"**{everything}: {about(math.fsum([*known, *made]))}**" + (f", at most {goal.total:g} divine were allowed." if goal.total is not None else ".")
+    if made:
+        text = (f"The {f'{len(made)} {which}items come' if len(made) > 1 else f'{which}item comes'} to {about(math.fsum(made))}. "
+                "This part is our estimate, made from how many good affixes an item has. Nobody knows the real price of a rare item. ") + text
+    return ["", text]
+
+
 def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
     if not data.prices_from:
         return []
@@ -108,8 +98,8 @@ def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
     out = ["", "## What it costs", "",
            (f"No unique, lineage support, rune or anoint costs more than {budget.price:g} divine. "
             if budget and budget.price < float("inf") else "")
-           + f"Together they cost {about(sum(known))}. Rare items are not included, nobody knows their price. "
-           f"Prices: poe.ninja, {data.prices_from}."]
+           + f"Together they cost {about(sum(known))}. Prices: poe.ninja, {data.prices_from}."]
+    out += _whole(known, rares(data, build), goal, "rare ", "The whole build")
     out += _price_list(data, build, parts)
     if instead:
         full = instead[0]
@@ -122,11 +112,6 @@ def _budget(data: GameData, build: Build, goal, instead) -> list[str]:
             out.append(f"| {old.unique} | {describe_item(data, new)} | {state.verdict.dps / full.dps - 1:+.0%} | "
                        f"{state.verdict.ehp / full.ehp - 1:+.0%} |")
     return out
-
-
-def bare(item: Item) -> Item:
-    """The item without what can be exchanged on it."""
-    return replace(item, runes=(), anoint="")
 
 
 def own_name(item: Item) -> str:
@@ -657,15 +642,12 @@ def _new_parts(data: GameData, start: Build, build: Build, goal: Goal) -> list[s
     if not data.prices_from:
         return []
     parts = costs(data, build, start)
-    had = {bare(i) for _, i in start.all_items()}
-    rare = sum(1 for _, i in build.all_items() if not i.own and not i.unique and bare(i) not in had)
     out = ["", "## What the new parts cost", ""]
     known = [p for _, p in parts if p is not None]
     line = f"Without what you have already: {about(sum(known))}." if known else \
         "None of the new parts has a price of its own."
-    if rare:
-        line += f" {rare} new rare item{'s are' if rare > 1 else ' is'} not included, nobody knows the price."
-    return out + [f"{line} Prices: poe.ninja, {data.prices_from}."] + _price_list(data, build, parts)
+    return out + [f"{line} Prices: poe.ninja, {data.prices_from}.", *_whole(known, rares(data, build), goal, "new rare ", "All new parts together"),
+                  *_price_list(data, build, parts)]
 
 
 def match(drift, allowed: float = 0.01) -> str:

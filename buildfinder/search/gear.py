@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from ..gamedata import CHEAP, FREEING, OFFERS, RADIUS, for_sale, limits
 from ..model import BODY_RUNES, Item
+from ..realism import price_factor
 from .core import Search, State, better, gain
 from .home import corrupted, mirrored
 
@@ -179,8 +180,7 @@ def _affixes(search: Search, state: State, where, mods, order):
     total, _ = data.affix_room(item.base)
 
     def add(current: State, group: str):
-        new = _with_affix(search, worn(current.build, where), mods[group], state.build.level)
-        return place(search, current.build, where, new) if data.item_allowed(new) else None
+        return _one_more(search, current.build, where, worn(current.build, where), mods[group])
 
     key = "affixes", slot_name(where) if not isinstance(where, int) else RADIUS if RADIUS in data.bases[item.base].tags else "Jewel"
     if order is None:
@@ -219,6 +219,20 @@ def _with_affix(search: Search, item: Item, mod, level: int) -> Item:
     return replace(item, affixes=item.affixes + (data.affix(mod),))
 
 
+def _one_more(search: Search, build, where, item: Item, mod):
+    """The build with one affix more on this item, or None if the item cannot have it. Once the money for the
+    whole build is gone it is an affix of an ordinary tier."""
+    data = search.data
+    new = _with_affix(search, item, mod, build.level)
+    if not data.item_allowed(new):
+        return None
+    made = place(search, build, where, new)
+    if search.evaluate.too_dear(made):
+        plain = data.affix(data.ordinary(item.base, mod, build.level))
+        made = place(search, build, where, replace(item, affixes=item.affixes + (plain,)))
+    return made
+
+
 def _other_tiers(search: Search, item: Item, mods, fixed, level: int) -> list[Item]:
     """The same affixes, but others of them are the good ones."""
     data, found = search.data, []
@@ -247,10 +261,7 @@ def _exchange(search: Search, state: State, where, mods, queue) -> State:
             if old in fixed:
                 continue
             rest = replace(item, affixes=tuple(a for a in item.affixes if a is not old))
-            for group in queue:
-                new = _with_affix(search, rest, mods[group], state.build.level)
-                if data.item_allowed(new):
-                    ideas.append(place(search, state.build, where, new))
+            ideas += [b for group in queue if (b := _one_more(search, state.build, where, rest, mods[group])) is not None]
         new_state = search.best(state, ideas)
         if new_state is state:
             return state
@@ -377,6 +388,68 @@ def uniques(search: Search, state: State, where) -> tuple[State, list[tuple[floa
     if best is not state:
         best = _same_anoint(search, runes(search, best, where), where, worn(state.build, where))
     return best, ranked
+
+
+def _savings(search: Search, build) -> list[tuple[object, object]]:
+    """(what it is about, a way to change a build) for everything that could be had for less."""
+    data, home, found = search.data, search.home, []
+
+    def put(where, new):
+        found.append((where, lambda b: place(search, b, where, new(worn(b, where)))))
+
+    for where, item in (*build.items, *build.jewels):
+        if where in search.locks.slots:
+            continue
+        spare = home.spare(build, where) if home else []
+        if spare:
+            put(where, lambda _, i=spare[0]: i)
+        if item.anoint:
+            put(where, lambda i: replace(i, anoint=""))
+        if item.runes:
+            put(where, lambda i: replace(i, runes=()))
+        if item.own:
+            continue
+        if item.unique or isinstance(where, int) or where in BODY_RUNES:
+            base = data.bases[item.base]
+            new = data.plain(item.base, search.item_level(build)) if base.craftable and not isinstance(where, int) and where not in BODY_RUNES else None
+            put(where, lambda _, new=new: new)
+            continue
+        fixed = data.plain(item.base, search.item_level(build)).affixes
+        for affix in item.affixes:
+            mod = data.mods[affix.mod]
+            if affix not in fixed and data.is_good(item.base, mod):
+                plain = data.affix(data.ordinary(item.base, mod, build.level))
+                put(where, lambda i, old=affix, new=plain: replace(i, affixes=tuple(new if a == old else a for a in i.affixes)))
+    for index, group in enumerate(build.groups):
+        for name in group.supports if not group.raw else ():
+            if name in data.supports and data.supports[name].lineage and name not in search.locks.supports:
+                found.append((group.skill, lambda b, n=index, s=name: b.with_group(
+                    n, b.groups[n].with_supports(o for o in b.groups[n].supports if o != s))))
+    return found
+
+
+def save(search: Search, state: State, limit: float | None = None) -> State:
+    """Down to what the whole build may cost, or to less. What brings least for its money goes first."""
+    evaluate = search.evaluate
+    limit = evaluate.goal.total if limit is None else limit
+    while limit is not None and (now := evaluate.cost(state.build)) > limit:
+        ways = [(where, way, new) for where, way in _savings(search, state.build) if evaluate.cost(new := way(state.build)) < now]
+        worth = state.score / price_factor(now, evaluate.goal)
+        rated = []
+        for (where, way, new), after in zip(ways, search.states([new for *_, new in ways])):
+            if after.score > 0 and worth > 0:
+                cost = evaluate.cost(new)
+                loss = 1 - after.score / price_factor(cost, evaluate.goal) / worth
+                rated.append((loss / (now - cost), str(where), where, way))
+        if not rated:
+            break
+        build, done = state.build, set()
+        for *_, where, way in sorted(rated, key=lambda r: r[:2]):
+            if where not in done and evaluate.cost(build) > limit:      # two things on one item do not save twice as much
+                done.add(where)
+                build = way(build)
+        state = search.state(build)
+    return state
 
 
 def with_radius(search: Search, state: State, node: int) -> State:

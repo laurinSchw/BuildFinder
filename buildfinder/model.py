@@ -236,6 +236,7 @@ class Goal:
     budget: str = "any"           # cheap | medium | high | none, see gamedata.BUDGETS. any = no limits at all
     price: float | None = None    # most divine orbs for one thing, instead of what the budget says
     good: int | None = None       # affixes of a good tier on one rare item, the same
+    total: float | None = None    # most divine orbs for everything the player does not have yet, see money.py
     uniques: bool = True
     listed: bool = True           # leave out what hardly anybody sells
     weight: float = 0.5           # how much effective HP counts beside damage, as a power of it

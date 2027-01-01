@@ -28,9 +28,13 @@ class Evaluator:
     engine measures from a clean state and answers come back in input order.
     """
 
-    def __init__(self, engines, goal: Goal, *, on_measure=None):
+    def __init__(self, engines, goal: Goal, *, on_measure=None, cost=None):
+        """``cost`` tells what a build costs. Only a goal with a limit for the whole build needs it."""
+        if goal.total is not None and cost is None:
+            raise ValueError("a limit for the whole build needs something that knows the prices")
         self.engines = list(engines)
         self.goal = goal
+        self.cost = cost
         self.known: dict[str, Verdict] = {}
         self.measured = 0
         self.on_measure = on_measure
@@ -53,7 +57,14 @@ class Evaluator:
         kept = {name: facts.extra[name] for name in FOR_THE_GUIDE if name in facts.extra} if build.main.skill in SPENDS else {}
         kept |= {name: tuple((one.get("from") or one["name"], one.get("says") or one["dps"]) for one in facts.extra[name])
                  for name in ("ascended", "triggers") if facts.extra.get(name)}
-        return judge(replace(facts, extra=kept), self.goal)
+        facts = replace(facts, extra=kept)
+        if self.goal.total is not None:             # what an engine measures does not depend on prices
+            facts = replace(facts, cost=self.cost(build))
+        return judge(facts, self.goal)
+
+    def too_dear(self, build: Build) -> bool:
+        """Is the whole build above the limit?"""
+        return self.goal.total is not None and self.cost(build) > self.goal.total
 
     def __call__(self, build: Build) -> Verdict:
         return self.many([build])[0]

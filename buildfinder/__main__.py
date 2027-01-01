@@ -1,4 +1,4 @@
-"""Command line: python -m buildfinder serve | search | improve | measure | watch | skills | work"""
+"""Command line: python -m buildfinder serve | search | improve | measure | watch | skills | leagues | work"""
 from __future__ import annotations
 
 import argparse
@@ -45,6 +45,8 @@ def run(argv=None) -> int:
         command.add_argument("--budget", default="medium", choices=("cheap", "medium", "high", "any", "none"),
                              help="most a single item may cost: cheap 1, medium 10, high 100 divine, any = no limit; none = no uniques")
         command.add_argument("--price", type=float, help="your own limit for a single item in divine orbs")
+        command.add_argument("--total", type=float, help="most the whole build may cost in divine orbs, rare items by estimate (default: no limit)")
+        command.add_argument("--league", default="", help="whose prices count, see the command leagues (default: the current softcore league)")
         command.add_argument("--good", type=int, help="good affixes on each rare item, 0 to 5 (default: what fits the budget)")
         command.add_argument("--no-uniques", dest="uniques", action="store_false")
         command.add_argument("--hard-to-buy", dest="listed", action="store_false", help="also uniques that hardly anybody sells")
@@ -59,6 +61,7 @@ def run(argv=None) -> int:
     view.add_argument("--waiting", type=Path, help="text file with one skill per line that comes later")
     view.add_argument("--once", action="store_true", help="print it once and stop")
     commands.add_parser("skills", help="list the skills that can be searched")
+    commands.add_parser("leagues", help="list the leagues that have prices of their own")
     measure = commands.add_parser("measure", help="measure any build under the same rules as ours")
     measure.add_argument("file", type=Path, help="text file with an import code, or a saved build (.xml)")
     measure.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
@@ -80,6 +83,12 @@ def run(argv=None) -> int:
             print(name)
         for engine in backend.engines:
             engine.close()
+        return 0
+    if options.command == "leagues":
+        backend = load(1)
+        for engine in backend.engines:
+            engine.close()
+        print(*backend.leagues(), sep="\n")
         return 0
     if options.command == "measure":
         return measure_file(options.file, options.enemy)

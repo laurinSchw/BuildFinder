@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from . import guide, jobs, pobcode
+from . import guide, jobs, money, pobcode
 from .backend import load
 from .check import check
 from .evaluator import Evaluator
@@ -100,9 +100,9 @@ def run(folder: Path) -> str:
     raw = jobs.read_json(folder / "request.json")
     asked = options(raw)
     jobs.set_state(folder, "running")
-    backend = load()
+    backend = load(league=asked.league) if asked.league else load()
     try:
-        jobs.need_prices(backend.data)
+        jobs.need_prices(backend.data, asked.league)
         with jobs.progress(folder) as say:
             say("reading your build")
             imported = read(backend, _code(folder))
@@ -120,7 +120,7 @@ def run(folder: Path) -> str:
                 notes = (*notes, f"The file reserves {debt:.0f} more Spirit than your character has, so some of these skills are "
                                  "switched off in the game. The file does not say which, so all of them count. "
                                  "No change makes this worse.")
-            evaluate = Evaluator(backend.engines, goal)
+            evaluate = Evaluator(backend.engines, goal, cost=lambda build: money.total(backend.data, build, own))
             try:
                 result = search.improve(backend.data, evaluate, own, effort=asked.effort, seed=asked.seed, log=say,
                                         stopped=(folder / "stop").exists)

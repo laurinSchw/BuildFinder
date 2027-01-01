@@ -34,6 +34,9 @@ FLASK_BOOST = 1.2 * 1.4
 # A life flask has to heal as well, so only a part of it pays for skills that cost life.
 LIFE_FLASK_FOR_SKILLS = 0.5
 ENOUGH_EHP = 40_000
+# A build above the price limit loses this at once, so that no winner is a little too dear, and more the dearer
+# it is, so that a search finds its way down.
+TOO_DEAR = 0.5
 
 
 @dataclass(frozen=True)
@@ -106,6 +109,7 @@ class Facts:
     infused: float = 0.0                   # share of the casts that find an infusion
     charged: float = 0.0                   # share of the uses that find a charge to spend
     busy: float = 0.0                      # share of the time that goes into warcries and the like
+    cost: float = 0.0                      # divine orbs for everything the player does not have yet, only if there is a limit
     extra: dict = field(default_factory=dict)
 
 
@@ -273,9 +277,17 @@ def misses(facts: Facts, ehp: float, goal: Goal) -> tuple[str, ...]:
     return tuple(found)
 
 
+def price_factor(cost: float, goal: Goal) -> float:
+    """Score of a build that is above the limit for everything together."""
+    if goal.total is None or cost <= goal.total:
+        return 1.0
+    return TOO_DEAR * ((1 + goal.total) / (1 + cost)) ** 2
+
+
 def defence_factor(facts: Facts, goal: Goal, ehp: float = math.inf) -> float:
     """Every missing point costs score, so that the search is pulled towards
-    capped resistances and met requirements instead of running into a wall."""
+    capped resistances and met requirements instead of running into a wall.
+    Every divine orb above the limit for the whole build does as well."""
     missing = sum(max(0.0, goal.min_resist - r) for r in facts.resists)
     factor = 0.985 ** missing * 0.97 ** facts.missing_attributes
     factor *= 0.92 ** sum(max(0.0, goal.must_resist - r) for r in facts.resists)
@@ -285,6 +297,7 @@ def defence_factor(facts: Facts, goal: Goal, ehp: float = math.inf) -> float:
         factor *= (max(ehp, 1.0) / goal.min_ehp) ** 1.5
     if goal.min_life and facts.life + facts.energy_shield < goal.min_life:
         factor *= (facts.life + facts.energy_shield) / goal.min_life
+    factor *= price_factor(facts.cost, goal)
     return max(factor, 1e-60)       # never zero, so that the first steps still show a direction
 
 
