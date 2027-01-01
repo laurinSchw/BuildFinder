@@ -80,11 +80,10 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 
 | Order | Mechanic | Why it matters |
 |---|---|---|
-| 1 | Unbound Avatar | How fast it fills up is nowhere written |
-| 2 | Damage that a support adds to the main skill | For example Living Lightning or Volcanic Eruption. On finished builds it was 15 % at most, less than any ordinary support brings in its place |
-| 3 | Open Weaknesses of the Amazon, Critical Weakness, Frenzy Charges from Sniper's Mark | How long a weakness stays open and how many charges a boss gives is nowhere written |
-| 4 | Marks and curses from Hand of Chayula, Pounce and the Ezomyte Standard, Exposure from other skills | They cost no time of their own. Marks last for one critical hit |
-| 5 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
+| 1 | Damage that a support adds to the main skill | For example Living Lightning or Volcanic Eruption. On finished builds it was 15 % at most, less than any ordinary support brings in its place |
+| 2 | Frenzy Charges from Sniper's Mark | How many charges a boss gives is nowhere written |
+| 3 | Marks and curses from Hand of Chayula, Pounce and the Ezomyte Standard, Exposure from other skills | They cost no time of their own. Marks last for one critical hit |
+| 4 | Other warcries, offerings and Invocations | Path of Building calculates only a part of them, or nothing |
 
 ## Stays out, and why
 

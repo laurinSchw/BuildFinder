@@ -966,6 +966,13 @@ class SupportsWithAPrice(Helpers):
         kept = self.measure(self.user("Boneshatter", supports=("Rage I",)))
         self.assertLess(sum(s.dps for s in poor.sources), 1.35 * sum(s.dps for s in kept.sources))
 
+    def test_rage_comes_twice_a_second_at_most(self):
+        quick = {n.id for n in self.data.tree.nodes.values() if n.name == "Attack Speed"}
+        fast = self.measure(self.user("Viper Strike", supports=("Rageforged I", "Rage I")).with_nodes(quick))
+        speed = fast.extra["speed"]
+        self.assertGreater(speed, 2.2)
+        self.assertAlmostEqual(fast.extra["rage"], 5 + 5 * 2 * 3 / (10 * speed), 1)       # 3 Rage from two hits, 10 for every use
+
     def test_medveds_felling_costs_life(self):
         facts = self.measure(self.user("Boneshatter", supports=("Medved's Felling",)))
         self.assertAlmostEqual(facts.life_cost, 0.06 * facts.life * facts.extra["speed"], 1)

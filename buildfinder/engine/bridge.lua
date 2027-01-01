@@ -1886,10 +1886,11 @@ local function rageOf(env)
 		local o, skill = one[1].player.output, one[1].player.mainSkill
 		if not skill.activeEffect.statSet.skillFlags.totem then
 			local rate = hitsPerSecond(o)
+			local often = m_min(rate, 2)		-- only one hit every half second can bring Rage
 			if skill.skillTypes[SkillType.Melee] and skill.skillTypes[SkillType.Attack] and rate > 0 then
 				local each = perHit
 				for _, support in ipairs(supportsIn(one[2], RAGE_SUPPORTS)) do each = each + (support.gain or support.part * most) end
-				if each > 0 then hits, gained = hits + rate, gained + each * rate end
+				if each > 0 then hits, gained = hits + often, gained + each * often end
 			end
 			local lit = ignites > 0 and rate * m_min(tonumber(o.IgniteChancePerHit) or tonumber(o.IgniteChance) or 0, 100) / 100 or 0
 			if lit > 0 then hits, gained = hits + lit, gained + ignites * lit end
@@ -1903,8 +1904,9 @@ local function rageOf(env)
 		if spent > gained + regenerates then return 10, (gained + regenerates) / spent end		-- only just enough, and only sometimes
 	end
 	if regenerates > 0 or mods:Flag(nil, "InherentRageLossIsPrevented") then return most end
-	local pause, delay = 1 / hits, 2 + mods:Sum("BASE", nil, "InherentRageLossDelay")
-	local lost, each = 10 * calcLib.mod(mods, nil, "InherentRageLoss") * m_max(pause - delay, 0), gained / hits
+	-- The game's own constants, 5 a second after 4 seconds. PoB still has 10 after 2.
+	local pause, delay = 1 / hits, d.gameConstants["BaseRageLossDelayMs"] / 1000 + mods:Sum("BASE", nil, "InherentRageLossDelay")
+	local lost, each = d.gameConstants["BaseRageLossPerMinute"] / 60 * calcLib.mod(mods, nil, "InherentRageLoss") * m_max(pause - delay, 0), gained / hits
 	return math.floor(each > lost and most - lost / 2 or m_min(each, most) / 2)
 end
 
