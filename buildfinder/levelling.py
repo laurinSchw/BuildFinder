@@ -332,7 +332,7 @@ class Planner:
     def beside(self, state: State) -> State:
         """Auras, curses and other minions of the finished build, as far as they are there and can be paid for."""
         for group in self.final.buffs:
-            if group.role == "source" or self.data.usable_from(group.skill) > state.build.level or self.data.usable_from(group.trigger) > state.build.level:
+            if group.role == "source" or group.skill == state.build.main.skill or self.data.usable_from(group.skill) > state.build.level or self.data.usable_from(group.trigger) > state.build.level:
                 continue
             counts = sorted({group.count, max(1, group.count // 2), 1}) if group.role == "minion" else [group.count]
             there = tuple(s for s in group.supports if s in self.data.supports and not self.data.supports[s].lineage

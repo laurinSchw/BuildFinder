@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import Path
 from unittest import mock
 
-from buildfinder import guide, jobs, levelling
+from buildfinder import guide, jobs, levelling, server
 from buildfinder.check import check
 from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import Skill
@@ -195,6 +195,14 @@ class Job(unittest.TestCase):
         about, there = text.split(f"\n{guide.THE_WAY}\n")
         self.assertEqual(len(re.findall(r"^```\n\S+\n```", about, re.M)), 2, "the best build and the cheap one come first, the page counts on it")
         self.assertEqual(len(re.findall(r"^```\n\S+\n```", there, re.M)), len(re.findall(r"^### Level", there, re.M)) - 1)
+
+    def test_the_page_finds_it_and_knows_the_levels(self):
+        page = server.PAGE.read_text(encoding="utf-8")
+        self.assertIn(f'text.split("\\n{guide.THE_WAY}\\n")', page)
+        self.assertIn('wayPane: "Levelling"', page)
+        backend = world.backend(1)
+        backend.data.skills["Bolt"] = replace(backend.data.skills["Bolt"], level_req=41)
+        self.assertEqual({s["name"]: s["level"] for s in server.choices(backend)["skills"]}, {"Bolt": 41, "Smash": 0})
 
     def test_a_mistake_here_never_costs_the_finished_build(self):
         for error in (RuntimeError("broken"), Stop()):

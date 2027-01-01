@@ -406,6 +406,8 @@ def on_the_way(data: GameData, final: Build, way, codes, early) -> list[str]:
         beside = [(f"{g.count} x " if g.role == "minion" else "") + g.skill + (f" with {listed(g.supports)}" if g.supports else "") for g in build.buffs]
         side = build.item("Weapon 2")
         rows = [("Gem level", str(build.main.level) if data.gem_levels else ""), ("Supports", ", ".join(build.main.supports) or "none yet"),
+                ("Monster", f"{kind}, or another one until you meet it" if (kind := data.monsters.get(build.main.monster)) else ""),
+                ("Number", "as many as your Spirit pays for" if data.skills[build.main.skill].minion and not build.main.count else ""),
                 ("Also use", ", ".join(beside)),
                 ("Ascendancy, in this order", _path(data, stage.ascended)), ("Passives, in this order", _path(data, stage.steps)),
                 ("Weapon", data.bases[held.base].weapon + (f" with {look}" if (look := _look_for(data, stage, True, 3)) else "") if held else ""),
