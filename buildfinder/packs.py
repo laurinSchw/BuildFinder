@@ -93,9 +93,14 @@ def needed(life: float, blow: float, after: float = 0.0) -> float:
     return max(1.0, (life - after) / blow + 0.5) if blow > 0 else math.inf
 
 
+def _far(blow: Blow) -> float:
+    """So many monsters take part of it, counted from the one it is aimed at."""
+    return reached(blow.reach) + blow.reach.others
+
+
 def _kills(blows: list[Blow], uses: float, life: float) -> float:
     """Monsters that one use of a skill kills. Some of its parts reach further than others."""
-    ends = [(reached(b.reach) + b.reach.others, b) for b in blows]
+    ends = [(_far(b), b) for b in blows]
     total, begin = 0.0, 0.0
     for end in sorted({1.0, *(far for far, _ in ends)}):
         here = [b for far, b in ends if far >= end and (end > 1 or not b.reach.others)]
@@ -120,7 +125,7 @@ def clear(blows, life: float, *, pace: float = 0.0, free: float = 1.0, paid: flo
     way = GAP / (SPEED * max(speed, 0.1))
     if rate <= 0 or life <= 0:
         return Clear(0.0, 0.0, math.inf, way, 0.0, single, life)
-    hits = sum(uses[by] * max(reached(b.reach) for b in group) for by, group in groups.items()) / sum(uses.values())
+    hits = sum(uses[by] * max(map(_far, group)) for by, group in groups.items()) / sum(uses.values())
     once = 1 / sum(uses.values())
     pack = max(MONSTERS / rate, once)
     rare = RARE_LIFE * life / single + once / 2 if single > 0 else math.inf
