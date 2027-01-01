@@ -74,6 +74,81 @@ class Prices(unittest.TestCase):
         os.utime(self.file, (old, old))
         self.assertEqual(self.load(site).league, "Toy")
 
+    def age(self, file, days=3):
+        old = time.time() - days * prices.MAX_AGE
+        os.utime(file, (old, old))
+
+    def test_every_league_has_a_file_of_its_own(self):
+        asked = []
+
+        def two(path, **query):
+            asked.append(query.get("league", path))
+            return site(path, **{**query, "league": "Toy"}) if query else site(path)
+
+        def load(league=""):
+            with redirect_stdout(StringIO()):
+                return prices.load(self.file, two, league)
+
+        folder = self.file.parent
+        self.assertEqual((load("HC Toy").league, load("HC Toy").league), ("HC Toy", "HC Toy"))
+        self.assertEqual((set(asked), asked.count("economy/leagues")), ({"economy/leagues", "HC Toy"}, 1), "the second time from the file")
+        self.assertEqual(load().league, "Toy")
+        asked.clear()
+        self.assertEqual([load(name).league for name in ("Toy", "", "HC Toy")], ["Toy", "Toy", "HC Toy"], "chosen by name or not, it is the same file")
+        self.assertEqual(asked, [])
+        self.assertEqual(sorted(f.name for f in folder.iterdir()), ["leagues.json", "prices HC Toy.json", "prices.json"])
+        self.age(self.file)
+        load("Toy")
+        self.assertIn("Toy", asked)
+        self.assertNotIn("HC Toy", asked)
+        self.assertEqual(len(list(folder.iterdir())), 3)
+
+    def test_a_new_league_does_not_get_the_file_of_the_old_one(self):
+        """Somebody who chose the old league by its name still gets it, and everybody else the new one."""
+        self.load(site)
+        self.age(self.file)
+
+        def later(path, **query):
+            return [{"id": "New"}, {"id": "Toy"}] if path == "economy/leagues" else site(path, **{**query, "league": "Toy"})
+
+        with redirect_stdout(StringIO()):
+            self.assertEqual(prices.load(self.file, later, "Toy").league, "Toy")
+            self.assertEqual(prices.load(self.file, later).league, "New")
+            self.assertEqual(prices.load(self.file, offline, "Toy").league, "Toy")
+            over = lambda path, **query: [{"id": "New"}]
+            self.age(self.file.with_name("prices Toy.json"))
+            self.assertEqual(prices.load(self.file, over, "Toy").league, "Toy", "it is over, its last prices are still there")
+            with self.assertRaisesRegex(prices.UnknownLeague, "no league called HC Toy. There are: New"):
+                prices.load(self.file, over, "HC Toy")
+            self.assertEqual(prices.load(self.file, offline, "HC Toy").date, "", "nobody knows whether it exists")
+
+    def test_the_list_of_leagues_is_kept_for_a_day(self):
+        def leagues(get):
+            with redirect_stdout(StringIO()):
+                return prices.leagues(self.file, get)
+
+        self.assertEqual(leagues(offline), [])
+        self.assertEqual(leagues(site), ["Toy", "HC Toy"])
+        self.assertEqual(leagues(offline), ["Toy", "HC Toy"])
+        self.age(self.file.with_name(prices.LEAGUES))
+        for get in (offline, lambda path: {}, lambda path: None):
+            self.assertEqual(leagues(get), ["Toy", "HC Toy"])
+        self.assertEqual(leagues(lambda path: [{"id": "New"}]), ["New"])
+
+    def test_a_page_that_counts_in_exalted_orbs(self):
+        """Seen for a league that hardly anybody plays. Read as divine orbs everything would cost 200 times as much."""
+        for core, price in (({"primary": "exalted", "rates": {"divine": 0.005}}, 0.035), ({"primary": "exalted", "rates": {}}, None),
+                            ({"primary": "divine", "rates": {"exalted": 200}}, 7)):
+            self.file.unlink(missing_ok=True)
+
+            def other(path, core=core, **query):
+                page = site(path, **query)
+                return {**page, "core": core} if "exchange" in path else page
+
+            found = self.load(other)
+            self.assertEqual(found.unique("Rich Belt", "Sash"), 300.5)
+            self.assertEqual(found.support("Lonely Star"), price)
+
     def test_nonsense_from_the_site_changes_nothing(self):
         for answer in ({}, [], [{"id": "Toy"}], {0: {"id": "Toy"}, "lines": [], "items": []}, None):
             self.assertEqual(self.load(lambda path, **query: answer).date, "")

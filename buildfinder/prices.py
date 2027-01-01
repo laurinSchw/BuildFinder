@@ -149,8 +149,9 @@ def _kept(file: Path) -> tuple[dict | None, bool]:
 
 def _ask_for_leagues(file: Path, get) -> list[str]:
     names = _names(get)
-    if names:
-        swap_in(file, json.dumps({"leagues": names, "format": FORMAT}))
+    if not names:
+        raise ValueError("poe.ninja named no league")
+    swap_in(file, json.dumps({"leagues": names, "format": FORMAT}))
     return names
 
 

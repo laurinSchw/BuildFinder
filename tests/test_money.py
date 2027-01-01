@@ -20,8 +20,8 @@ from buildfinder.evaluator import Evaluator
 from buildfinder.gamedata import BUDGETS, RADIUS, Base, Mod, limits
 from buildfinder.model import Affix, Build, Goal, Group, Item
 from buildfinder.search import gear, improve
-from buildfinder.search.core import Search
-from buildfinder.search.finder import Effort, Finder
+from buildfinder.search.core import Locks, Search
+from buildfinder.search.finder import Effort, Finder, Moves
 
 from . import player, world
 
@@ -216,6 +216,20 @@ class Limit(unittest.TestCase):
         search = self.search(None)
         state = search.state(world.fit_by_hand())
         self.assertIs(gear.save(search, state), state)
+
+    def test_something_dear_that_is_forced_in_gets_its_money_from_the_rest(self):
+        """Three slots are fitted again after that. If the others kept their good affixes, no dear unique had a chance."""
+        data = world.make_data()
+        data.uniques["Rich Belt"] = replace(data.uniques["Rich Belt"], price=15.0)
+        search = self.search(20.0, data)
+        rich = gear.save(search, search.state(world.fit_by_hand().with_item("Belt", None)))
+        self.assertGreater(money.total(data, rich.build), 10)
+        forced = search.state(rich.build.with_item("Belt", Item("Sash", "UNIQUE", "Rich Belt")))
+        self.assertGreater(money.total(data, forced.build), 20)
+        moves = Moves(data, search)
+        after = moves.repair(search.with_locks(Locks(slots=frozenset({"Belt"}))), forced)
+        self.assertEqual(after.build.item("Belt").unique, "Rich Belt")
+        self.assertLessEqual(money.total(data, after.build), 20)
 
     def test_the_cheap_version_keeps_it_too(self):
         data, evaluate, _, result = searched(2.0)

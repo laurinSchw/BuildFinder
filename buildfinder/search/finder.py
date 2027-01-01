@@ -329,7 +329,6 @@ class Finder:
 
     def settle(self, search: Search, state: State, little: float = 0.05) -> State:
         """Go through everything in a fixed order until a round brings little."""
-        state = gear.save(search, state)
         for _ in range(6):
             before = state
             for where in gear.places(search, state.build):
