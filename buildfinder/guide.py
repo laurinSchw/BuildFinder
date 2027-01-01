@@ -7,7 +7,7 @@ from collections import Counter, deque
 from dataclasses import dataclass, replace
 from itertools import zip_longest
 
-from . import uniques
+from . import packs, uniques
 from .engine.text import RARE
 from .evaluator import Evaluator
 from .gamedata import BUDGETS, NEED_CHARGES, SPENDS, GameData, limits
@@ -18,6 +18,30 @@ from .search.improve import Improvement
 
 
 ENEMIES = {"Pinnacle": "a pinnacle boss", "Uber": "an uber boss", "None": "normal monsters"}
+
+
+def against(goal: Goal) -> str:
+    return "packs of normal monsters, for maps" if goal.purpose == "maps" else ENEMIES[goal.enemy]
+
+
+def dps_name(goal: Goal) -> str:
+    """In maps the number is another one than against a boss, so it has another name."""
+    return "Useful DPS in maps" if goal.purpose == "maps" else "DPS"
+
+
+def about_packs(clear: packs.Clear) -> list[str]:
+    """What the number for maps means."""
+    return ["**Useful DPS in maps** is the life that monsters in packs really lose per second, with the way to the next pack. Damage "
+            "beyond the life of a monster is lost. So it says how fast a build clears, and cannot be compared with DPS to a boss. "
+            f"A pack here is {packs.MONSTERS} monsters with {short(clear.life)} life each within {packs.PACK:g} metres, the next one is "
+            f"{packs.GAP:g} metres away, and one in {packs.RARE_EVERY} has a rare monster with {packs.RARE_LIFE:g} times the life. "
+            "These packs are estimated.", ""]
+
+
+def pack_rows(clear: packs.Clear) -> list[tuple[str, str]]:
+    wait = f", {clear.wait:.1f} waiting for the skill or for mana" if clear.wait >= 0.05 else ""
+    return [("Time for a pack", f"{clear.seconds:.1f} seconds: {clear.fight:.1f} fighting, {clear.walk:.1f} walking{wait}"),
+            ("Monsters that one use hits", f"{clear.reached:.1f} of {packs.MONSTERS}"), ("DPS to one monster", short(clear.single))]
 
 
 def short(value: float) -> str:
@@ -195,7 +219,7 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
           problems=(), rows=None, instead=(), modest=None) -> str:
     build, verdict = result.best.build, result.best.verdict
     facts, goal = verdict.facts, evaluate.goal
-    enemy = ENEMIES[goal.enemy]
+    enemy = against(goal)
     out = [f"# {build.main.skill}: {build.ascendancy} ({build.character})", "",
            f"Level {build.level}, calculated in Path of Building against {enemy}. "
            "Items have middle rolls and no best-tier affixes."
@@ -207,8 +231,11 @@ def write(data: GameData, evaluate: Evaluator, result: Result, *, code: str = ""
         out += ["> **Below our minimum:** " + ", ".join(below) + ".", ""]
     if not result.complete:
         out += ["> The search was stopped early, so this is only the best build so far.", ""]
-    out += ["| | |", "|---|---|", f"| DPS | {short(verdict.dps)} |"]
-    if verdict.raw_dps > verdict.dps * 1.005:
+    out += about_packs(verdict.clear) if verdict.clear else []
+    out += ["| | |", "|---|---|", f"| {dps_name(goal)} | {short(verdict.dps)} |"]
+    if verdict.clear:
+        out += [f"| {name} | {value} |" for name, value in pack_rows(verdict.clear)]
+    elif verdict.raw_dps > verdict.dps * 1.005:
         out.append(f"| DPS before our corrections | {short(verdict.raw_dps)} |")
     if modest:
         out.append(f"| Cautious DPS, with cheap items and time to dodge | {short(modest[1].dps)} |")
@@ -685,7 +712,7 @@ def write_improvement(data: GameData, goal: Goal, result: Improvement, *, notes=
     better = bool(result.steps)
     out = [f"# Your {build.main.skill} build{', improved' * better}: {build.ascendancy or 'no ascendancy'} "
            f"({build.character})", "",
-           f"Level {build.level}, calculated in Path of Building against {ENEMIES[goal.enemy]}."
+           f"Level {build.level}, calculated in Path of Building against {against(goal)}."
            + (" New items have middle rolls and no best-tier affixes, your own keep their real ones." * better), ""]
     if problems:
         out += [f"> **{'Do not use the improved build.' if better else 'Do not trust these numbers.'}** "
@@ -699,8 +726,10 @@ def write_improvement(data: GameData, goal: Goal, result: Improvement, *, notes=
     if not result.complete:
         out += ["> The search was stopped early, there may be more to gain.", ""]
     if better:
+        out += about_packs(b.clear) if b.clear else []
         out += ["| | Before | After | |", "|---|---|---|---|",
-                f"| DPS | {short(a.dps)} | {short(b.dps)} | {percent(b.dps, a.dps)} |",
+                f"| {dps_name(goal)} | {short(a.dps)} | {short(b.dps)} | {percent(b.dps, a.dps)} |",
+                *([f"| {name} | {x} | {y} | |" for (name, x), (_, y) in zip(pack_rows(a.clear), pack_rows(b.clear))] if b.clear else []),
                 f"| Effective HP | {short(a.ehp)} | {short(b.ehp)} | {percent(b.ehp, a.ehp)} |",
                 "| Resistances (fire / cold / lightning / chaos) | "
                 f"{resistances(a.facts)} | {resistances(b.facts)} | |",
@@ -711,7 +740,8 @@ def write_improvement(data: GameData, goal: Goal, result: Improvement, *, notes=
             out += ["", f"**{number}. {told.title}**", ""]
             out += [f"- {line}" for line in (*_gain(step.before, step.after, goal), *told.lines)]
     else:
-        out += ["| | |", "|---|---|", f"| DPS | {short(a.dps)} |", f"| Effective HP | {short(a.ehp)} |",
+        out += about_packs(a.clear) if a.clear else []
+        out += ["| | |", "|---|---|", f"| {dps_name(goal)} | {short(a.dps)} |", f"| Effective HP | {short(a.ehp)} |",
                 f"| Resistances (fire / cold / lightning / chaos) | {resistances(a.facts)} |",
                 "", "## What to change", "",
                 "Nothing. We found no change within your budget that makes this build better."
@@ -733,5 +763,5 @@ def _why_different(shown: dict[str, float], goal: Goal) -> str:
     dps = next((shown[k] for k in ("FullDPS", "CombinedDPS", "TotalDPS") if shown.get(k, 0) >= 1), 0)
     there = f" ({short(dps)} DPS)" if dps else ""
     return (f"**Why your own Path of Building shows other numbers{there}:** we always calculate against "
-            f"{ENEMIES[goal.enemy]}, without conditions that are only there for a while, and take off what a player "
+            f"{against(goal)}, without conditions that are only there for a while, and take off what a player "
             "cannot reach.")

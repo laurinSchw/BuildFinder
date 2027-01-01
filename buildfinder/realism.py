@@ -14,6 +14,7 @@ import math
 from dataclasses import dataclass, field, replace
 
 from .model import Goal
+from .packs import BESIDE, LIFE, SIZE, WAIT, Blow, Clear, Reach, clear
 
 # Things a lone boss never delivers, however good the build is.
 NEVER_ON_BOSS = {
@@ -70,6 +71,10 @@ class Source:
     count: int = 1
     melee_minion: bool = False
     crowd: int = 0                    # short-range minions of all kinds together
+    # only for packs, see packs.py
+    reach: Reach | None = None        # None: nothing is known, so it hits one monster
+    uses: float = 0.0                 # per second, as often as it really can be used. Of all minions together
+    by: str = ""                      # the kind of minion
 
 
 @dataclass(frozen=True)
@@ -106,6 +111,12 @@ class Facts:
     infused: float = 0.0                   # share of the casts that find an infusion
     charged: float = 0.0                   # share of the uses that find a charge to spend
     busy: float = 0.0                      # share of the time that goes into warcries and the like
+    # only for packs, see packs.py
+    monster: float = 0.0                   # life of an ordinary monster
+    pace: float = 0.0                      # uses per second while the skill is ready
+    movement: float = 1.0                  # speed, 1 = no bonus
+    walking: float = 0.0                   # part of it that is left while the skill is used
+    ready: float = 0.0                     # seconds until the first totems stand
     extra: dict = field(default_factory=dict)
 
 
@@ -126,6 +137,7 @@ class Verdict:
     corrections: tuple[Correction, ...] = ()
     problems: tuple[str, ...] = ()
     facts: Facts | None = None
+    clear: Clear | None = None      # packs, if the build is for maps. Then dps is what it says
 
     @property
     def valid(self) -> bool:
@@ -148,12 +160,15 @@ def rule_uptime(s: Source, goal: Goal):
 
 
 def rule_rain(s: Source, goal: Goal):
-    """Bolts land anywhere in the area, only some of them touch the boss."""
+    """Bolts land anywhere in the area, only some of them touch the boss. An ordinary monster is smaller."""
     if s.area_radius and s.bolt_radius is not None:
-        touch = goal.boss_radius + s.bolt_radius
+        packs = goal.purpose == "maps"
+        if packs and s.reach and s.reach.shape == "each":
+            return None
+        touch = (SIZE if packs else goal.boss_radius) + s.bolt_radius
         share = min(1.0, (touch / s.area_radius) ** 2)
         if share < 1:
-            return share, f"{share:.0%} of the bolts hit one boss"
+            return share, f"{share:.0%} of the bolts hit one {'monster' if packs else 'boss'}"
 
 
 def rule_luck(s: Source, goal: Goal):
@@ -296,9 +311,20 @@ def with_breaks(facts: Facts, goal: Goal, share: float = DODGING) -> Verdict:
     return judge(replace(facts, busy=1 - (1 - facts.busy) * (1 - share)), goal)
 
 
-def judge(facts: Facts, goal: Goal) -> Verdict:
+def _known(facts: Facts) -> list[Correction]:
+    """Already part of the numbers, but a player should know it."""
+    found = []
+    if facts.infused:
+        found.append(Correction("infused", "the infused version", facts.infused, "casts that find an infusion"))
+    if facts.charged:
+        found.append(Correction("charged", "the version that spends charges", facts.charged, "uses that find a charge"))
+    return found + [Correction("helper", name, share, "works that share of the time")
+                    for name, share in facts.helpers if share < 0.995]
+
+
+def one_enemy(facts: Facts, goal: Goal) -> tuple[float, list[Correction]]:
+    """Damage per second to an enemy that stays alive, a boss."""
     total, corrections = 0.0, []
-    raw = sum(s.dps for s in facts.sources)
     free = 1.0 if facts.minions else 1 - facts.busy         # minions do not wait for the player
     waiting = 0.0
     for source in facts.sources:
@@ -306,28 +332,11 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
         goes_on = source.roll and source.hits_per_second and source.duration
         if goes_on:
             source = replace(source, hits_per_second=source.hits_per_second * free)
-        dps = source.dps
-        if not math.isfinite(dps) or dps < 0:
-            corrections.append(Correction("broken number", source.name, 0.0, "not a finite number"))
-            continue
-        for rule in SOURCE_RULES:
-            result = rule(source, goal)
-            if result is None or dps == 0:
-                continue
-            factor, why = result
-            corrections.append(Correction(rule.__name__[5:], source.name, factor, why))
-            dps *= factor
+        dps = _after_rules(source, goal, corrections)
         if not goes_on:
             waiting += dps * (1 - free)
         total += dps
-    # Already part of the numbers, but a player should know it.
-    if facts.infused:
-        corrections.append(Correction("infused", "the infused version", facts.infused, "casts that find an infusion"))
-    if facts.charged:
-        corrections.append(Correction("charged", "the version that spends charges", facts.charged, "uses that find a charge"))
-    corrections += [Correction("helper", name, share, "works that share of the time")
-                    for name, share in facts.helpers if share < 0.995]
-
+    corrections += _known(facts)
     if free < 1:
         corrections.append(Correction("busy", "all damage" if waiting >= 0.999 * (1 - free) * total else "everything but ailments", free,
                                       "the rest of the time goes into curses, warcries, collecting infusions and the like"))
@@ -337,11 +346,64 @@ def judge(facts: Facts, goal: Goal) -> Verdict:
     if share < 1:
         corrections.append(Correction("sustain", "all damage", share, why))
         total *= share
+    return total, corrections
 
+
+def _after_rules(source: Source, goal: Goal, corrections: list[Correction]) -> float:
+    """What is left of one source. Everything that was taken off goes on the list."""
+    dps = source.dps
+    if not math.isfinite(dps) or dps < 0:
+        corrections.append(Correction("broken number", source.name, 0.0, "not a finite number"))
+        return 0.0
+    for rule in SOURCE_RULES:
+        result = rule(source, goal)
+        if result is None or dps == 0:
+            continue
+        factor, why = result
+        corrections.append(Correction(rule.__name__[5:], source.name, factor, why))
+        dps *= factor
+    return dps
+
+
+def packs(facts: Facts, goal: Goal) -> tuple[Clear, list[Correction]]:
+    """Time for a pack and for the way to the next one. The rules are the same, but monsters do not live long enough for
+    ailments to pile up, what burns goes on while the player walks on, and the way is a break for mana and cooldowns."""
+    blows, corrections = [], []
+    for source in facts.sources:
+        uses, lasts, after = source.uses or 1.0, source.duration or 0.0, 0.0
+        strongest = source.kind == "ailment" and source.roll        # of many on one monster only one counts
+        dps = _after_rules(replace(source, duration=min(lasts, WAIT)) if strongest else source, goal, corrections)
+        if strongest or source.counted_as_lasting:
+            after = dps * max(0.0, min(lasts, WAIT) - 1 / uses)
+        elif source.kind == "ailment" and lasts > WAIT and dps:     # these add up, and each needs its time
+            corrections.append(Correction("wait", source.name, WAIT / lasts, f"nobody waits longer than {WAIT:g} seconds for it"))
+            dps *= WAIT / lasts
+        blows.append(Blow(dps, uses, source.reach or Reach(), after, source.by))
+    corrections += _known(facts)
+    share, why = sustain(facts)
+    alone = bool(facts.minions)                 # they fight, the player does something else
+    result = clear(blows, facts.monster or LIFE, pace=facts.pace, free=1.0 if alone else 1 - facts.busy, paid=share,
+                   speed=facts.movement, walking=BESIDE if alone else facts.walking, ready=facts.ready)
+    if facts.busy and not alone:
+        corrections.append(Correction("busy", "the time for fighting", 1 - facts.busy,
+                                      "the rest of it goes into curses, warcries, collecting infusions and the like"))
+    if result.wait > 0.005 * result.seconds:
+        corrections.append(Correction("sustain", "all damage", 1 - result.wait / result.seconds,
+                                      why or "the skill is not ready again at the next pack"))
+    return result, corrections
+
+
+def judge(facts: Facts, goal: Goal) -> Verdict:
+    raw, clearing = sum(s.dps for s in facts.sources), None
+    if goal.purpose == "maps":
+        clearing, corrections = packs(facts, goal)
+        total = clearing.dps
+    else:
+        total, corrections = one_enemy(facts, goal)
     ehp = plausible_ehp(facts)
     if ehp < facts.ehp:
         corrections.append(Correction("ehp", "effective HP", ehp / facts.ehp,
                                       "far above every hit it survives"))
     found = problems(facts, goal)
     score = 0.0 if found else total * defence_value(ehp, goal.weight) * defence_factor(facts, goal, ehp)
-    return Verdict(total, ehp, score, raw, tuple(corrections), found, facts)
+    return Verdict(total, ehp, score, raw, tuple(corrections), found, facts, clearing)

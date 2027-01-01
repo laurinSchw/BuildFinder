@@ -225,6 +225,7 @@ class Goal:
     """What the search aims for. Equal for every build that is compared."""
 
     enemy: str = "Pinnacle"       # Pinnacle | Uber | None (maps)
+    purpose: str = "boss"         # boss | maps: packs of ordinary monsters, see packs.py. Goes with enemy None
     boss_radius: float = 1.0      # metres, decides how much of a storm hits
     min_resist: int = 75          # what the search aims for
     must_resist: int = -200       # fire, cold and lightning, a build below this is not accepted

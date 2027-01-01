@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..gamedata import RADIUS, GameData
 from ..model import Build, Goal, Item
 from ..uniques import resolved
+from .reach import OTHERS
 
 
 RARE = "Build Finder"       # the name of every rare item we make
@@ -61,12 +62,15 @@ def goal_table(goal: Goal) -> str:
     return f"{{enemy={quote(goal.enemy)}}}"
 
 
-def blend_table(data: GameData, name: str) -> str:
+def blend_table(data: GameData, name: str, goal: Goal) -> str:
     """The parts of a skill that count together, nothing if it is only one."""
     skill = data.skills.get(name)
-    if not skill or not skill.blend:
+    blend = skill.blend if skill else ()
+    if skill and goal.purpose == "maps" and OTHERS.get(name) in skill.parts:       # those that only hit other monsters, too
+        blend = (*(blend or ((skill.usable[0], 1),)), (skill.parts.index(OTHERS[name]) + 1, 1))
+    if not blend:
         return ""
-    parts = ",".join(f"[{part}]={times:g}" for part, times in skill.blend)
+    parts = ",".join(f"[{part}]={times:g}" for part, times in blend)
     return f"{{turn={'true' if skill.in_turn else 'false'},parts={{{parts}}}}}"
 
 
@@ -83,7 +87,7 @@ def build_table(data: GameData, build: Build, goal: Goal, campaign=()) -> str:
     items = [f"[{quote(slot)}]={item_table(data, item)}" for slot, item in build.items]
     items += [f"[{quote(f'Jewel {node}')}]={item_table(data, item)}" for node, item in build.jewels]
     nodes = sorted(build.nodes | set(campaign))
-    blend = blend_table(data, build.main.skill)
+    blend = blend_table(data, build.main.skill, goal)
     return (f"return {{class={quote(build.character)},ascendancy={quote(build.ascendancy)},level={build.level},"
             f"goal={goal_table(goal)},nodes={numbers(nodes)},choices={{{choices}}},"
             f"items={{{','.join(items)}}},groups={{{','.join(groups)}}}"

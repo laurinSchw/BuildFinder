@@ -1156,12 +1156,13 @@ local function facts(env)
 	end
 	local onlyAverage = data.showAverage and not ownPace(skill.activeEffect.statSet.statSet or skill.activeEffect.statSet, skill.skillTypes, o) or false
 	-- The damage of one actor, the character or one of its minions.
-	local function deals(o, data, count, more)
+	local function deals(o, data, count, more, used)
 		local n = function(name) return tonumber(o[name]) or 0 end
 		local function add(name, dps, source)
 			if dps and dps > 0 then
 				for key, value in pairs(more or {}) do if source[key] == nil then source[key] = value end end
 				source.name, source.dps, source.average = name, dps, onlyAverage
+				source.reach = BF_REACH(o, used or skill)
 				source.uses = o.HitSpeed and not (o.Duration and o.Speed) and o.HitSpeed or o.Speed or 0
 				t_insert(sources, source)
 			end
@@ -1206,7 +1207,7 @@ local function facts(env)
 			later = (skill.activeEffect.srcInstance.skillMinionSkill or 1) > 1, noAttackTime = minion.minionData.attackTime == 0 }
 		if used.activeEffect.statSet.skillFlags.disable then t_insert(problems, used.disableReason or "the minion cannot use its skill") end
 		-- With no known number the damage of one shows what is left out.
-		deals(out, used.skillData, need and m_max(count, 1) or count, { minion = true })
+		deals(out, used.skillData, need and m_max(count, 1) or count, { minion = true }, used)
 	end
 	local reasons = list()
 	for _, name in ipairs({ "Str", "Dex", "Int" }) do
@@ -1242,6 +1243,7 @@ local function facts(env)
 		local paid = source and source.output or {}
 		trigger = { used = effect.name, works = data.triggered and true or false, rate = tonumber(o.SkillTriggerRate) or 0,
 			source = source and source.mainSkill.activeEffect.grantedEffect.name or "", message = skill.infoMessage or "",
+			reach = source and BF_REACH(paid, source.mainSkill),
 			mana = (tonumber(paid.ManaPerSecondCost) or 0) + (tonumber(paid.ManaPercentPerSecondCost) or 0) / 100 * n("Mana"),
 			life = (tonumber(paid.LifePerSecondCost) or 0) + (tonumber(paid.LifePercentPerSecondCost) or 0) / 100 * n("Life"),
 			speed = tonumber(paid.Speed) or 0, energy = tonumber(o.EnergyPerSecond) or 0, most = tonumber(o.MaxEnergy) or 0 }
@@ -1419,7 +1421,7 @@ local function facts(env)
 		area2 = tonumber(o.AreaOfEffectRadiusSecondaryMetres) or 0, combined = n("CombinedDPS"),
 		movement = n("EffectiveMovementSpeedMod"), minions = minions,
 		freezes = freezes, electrocutes = electrocutes, placed = placed, rage = o.Rage,
-		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower,
+		stuns = eventRate(o, "HeavyStun", hitsPerSecond(o)), empower = empower, pack = BF_PACK(env),
 		trigger = trigger,
 		busy = m_min(busy, 0.9), beside = beside, trapCooldown = trapCooldown,
 	}

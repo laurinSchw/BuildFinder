@@ -42,6 +42,8 @@ def run(argv=None) -> int:
     for command in (search, improve):
         command.add_argument("--effort", default="normal", choices=("quick", "normal", "deep"))
         command.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
+        command.add_argument("--for", dest="purpose", default="boss", choices=jobs.PURPOSES,
+                             help="maps: how fast it clears packs of ordinary monsters counts, and --enemy does not")
         command.add_argument("--budget", default="medium", choices=("cheap", "medium", "high", "any", "none"),
                              help="most a single item may cost: cheap 1, medium 10, high 100 divine, any = no limit; none = no uniques")
         command.add_argument("--price", type=float, help="your own limit for a single item in divine orbs")
@@ -62,6 +64,7 @@ def run(argv=None) -> int:
     measure = commands.add_parser("measure", help="measure any build under the same rules as ours")
     measure.add_argument("file", type=Path, help="text file with an import code, or a saved build (.xml)")
     measure.add_argument("--enemy", default="Pinnacle", choices=("Pinnacle", "Uber", "None"))
+    measure.add_argument("--for", dest="purpose", default="boss", choices=jobs.PURPOSES, help="maps: how fast it clears packs")
     work = commands.add_parser("work", help=argparse.SUPPRESS)
     work.add_argument("folder", type=Path)
     for command in (serve, search, improve):
@@ -82,7 +85,7 @@ def run(argv=None) -> int:
             engine.close()
         return 0
     if options.command == "measure":
-        return measure_file(options.file, options.enemy)
+        return measure_file(options.file, options.enemy, options.purpose)
     if options.command == "work":
         return work_on(options.folder)
     if options.command == "improve":
@@ -116,9 +119,9 @@ def work_out(folder: Path) -> int:
     return code
 
 
-def measure_file(file: Path, enemy: str) -> int:
+def measure_file(file: Path, enemy: str, purpose: str = "boss") -> int:
     from . import pobcode
-    from .guide import short
+    from .guide import dps_name, pack_rows, short
     from .model import Goal
     from .realism import judge
 
@@ -134,13 +137,16 @@ def measure_file(file: Path, enemy: str) -> int:
     gem = groups[number - 1].find("Gem") if 0 < number <= len(groups) else None
     skill = gem.get("nameSpec") if gem is not None else ""
     backend = load(1)
-    goal = Goal(enemy=enemy)
+    goal = Goal(enemy="None" if purpose == "maps" else enemy, purpose=purpose)
     try:
         verdict = judge(backend.engines[0].measure_xml(xml, goal, skill), goal)
     finally:
         backend.engines[0].close()
-    print(f"{skill}: {short(verdict.dps)} DPS, {short(verdict.ehp)} EHP, score {short(verdict.score)}")
-    if verdict.raw_dps > verdict.dps * 1.005:
+    print(f"{skill}: {short(verdict.dps)} {dps_name(goal)}, {short(verdict.ehp)} EHP, score {short(verdict.score)}")
+    if verdict.clear:
+        for name, value in pack_rows(verdict.clear):
+            print(f"  {name}: {value}")
+    elif verdict.raw_dps > verdict.dps * 1.005:
         print(f"  before our corrections: {short(verdict.raw_dps)} DPS")
     for c in verdict.corrections:
         print(f"  {c.target} counts {c.factor:.0%}: {c.why}")
