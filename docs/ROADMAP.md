@@ -9,6 +9,7 @@ A step counts as done when it has a test of its own and all others still pass.
   Tried with Comet on 2027-01-01, and none of it helped for sure: three orderly rounds in turns with the free search (1.77M and 1.14M DPS, one round at the
   end reached 2.31M and 2.16M), every keystone forced into a finished build with 600 builds of work each (none got better than what was there), and
   Avatar of Fire as a starting plan of its own (left behind in the first look).
+  Three quick Comet searches with the version of that day ended at 2.53M, 2.46M and 2.16M, 15 % apart. Flameblast has not been measured again.
 - [ ] **A build tested in the game.** Nobody has done that yet.
 
 ## Later
