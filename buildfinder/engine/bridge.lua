@@ -260,11 +260,12 @@ local function itemData()
 	for _, pool in ipairs({ "Item", "Jewel" }) do
 		for id, mod in pairs(d.itemMods[pool]) do
 			if mod.type == "Prefix" or mod.type == "Suffix" then
-				local lines, keys, weights = list(), list(), list()
+				local lines, keys, weights, tags = list(), list(), list(), list()
 				for _, line in ipairs(mod) do t_insert(lines, line) end
+				for _, tag in ipairs(mod.tags or {}) do t_insert(tags, tag) end
 				for i, key in ipairs(mod.weightKey or {}) do t_insert(keys, key); t_insert(weights, mod.weightVal[i]) end
 				mods[pool .. ":" .. id] = { pool = pool, type = mod.type, group = mod.group, level = mod.level or 1,
-					lines = lines, keys = keys, weights = weights }
+					lines = lines, keys = keys, weights = weights, tags = tags }
 			end
 		end
 	end

@@ -119,3 +119,5 @@
 | Skills, die Stufen aufladen, zählten mit einer Stufe (Flameblast mit 1 von 10) | Alle Stufen, dazu die Zeit nach dem Loslassen, Test dazu |
 | Dem Import-Code fehlten Rage, Withered, Ladungen und Infusions. Path of Building zeigte dann viel weniger als wir | Sie stehen als Einstellungen im Code, Test dazu |
 | Ein Gem, für den Attribute fehlten, flog sofort raus. Ein Build endete mit einem einzigen Gem und 213 freiem Spirit | Attribute werden umgestellt, bevor der Gem bewertet wird, Test dazu |
+| Ein Stab hatte +4 auf Feuer- und +4 auf Kälte-Zauber. Zauber-Affixe zweier Elemente schließen sich im Spiel aus. Betraf von allen fertigen Builds nur Tornado | Regel in Suche und Regelprüfung, Test dazu |
+| Die Suche endete mitten im Umbauen, einzelne Plätze waren nicht auf dem besten Stand. Ein geordneter Durchgang brachte bei vier fertigen Builds 33 bis 96 % mehr Punkte | Jede Suche endet jetzt mit diesem Durchgang |

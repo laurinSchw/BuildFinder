@@ -407,6 +407,10 @@ def _affixes(data: GameData, where, item, base, level, goal):
         yield f"{where}: an affix that cannot roll on {item.base}"
     if len({m.group for m in known}) < len(known):
         yield f"{where}: the same affix twice"
+    for first in known:
+        if any(first is not m and first.brings & m.barred and m.brings & first.barred for m in known):
+            yield f"{where}: affixes that exclude each other"
+            break
     total, side = (3, 2) if base.slot == "Jewel" else (rules.max_affixes, rules.per_side)
     before = sum(1 for m in known if m.prefix)
     if len(known) > total or before > side or len(known) - before > side:

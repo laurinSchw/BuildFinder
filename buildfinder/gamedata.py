@@ -101,6 +101,12 @@ class Mod:
     prefix: bool
     level: int
     lines: tuple[str, ...] = ()
+    brings: frozenset[str] = frozenset()    # an item with this affix has these tags too
+    barred: frozenset[str] = frozenset()    # and with one of these it cannot get this affix
+
+    def clashes(self, other: "Mod") -> bool:
+        """Spell affixes of two elements never meet on one item, whichever comes first."""
+        return not self.brings.isdisjoint(other.barred) and not other.brings.isdisjoint(self.barred)
 
     @property
     def family(self) -> tuple[str, str]:
@@ -449,7 +455,8 @@ class GameData:
         total, side = self.affix_room(item.base)
         prefixes = sum(m.prefix for m in mods)
         return (len({m.group for m in mods}) == len(mods) and len(mods) <= total
-                and prefixes <= side and len(mods) - prefixes <= side)
+                and prefixes <= side and len(mods) - prefixes <= side
+                and not any(m.clashes(other) for i, m in enumerate(mods) for other in mods[:i]))
 
     def uniques_for(self, slot: str, build: Build, goal) -> list[Item]:
         """Uniques that may be worn there, once per fixed variant."""

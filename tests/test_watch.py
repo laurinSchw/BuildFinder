@@ -36,7 +36,7 @@ class Watch(unittest.TestCase):
         effort = Effort.named("quick")
         for classes, plans in ((27, 4), (6, 7), (1, 1)):
             arms = classes * plans
-            total = arms * effort.first + plans * watch.TEMPLATES + sum(watch.rounds(arms, classes, effort)) + effort.finalists * effort.final
+            total = arms * effort.first + plans * watch.TEMPLATES + sum(watch.rounds(arms, classes, effort)) + effort.finalists * effort.last
             self.assertEqual(total, effort.measures(classes, plans))
 
     def test_the_best_build_and_the_end(self):

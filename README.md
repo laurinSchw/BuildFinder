@@ -173,6 +173,7 @@ py -3 -m buildfinder measure build.txt
 1. The class you chose is tried briefly with every starting plan. If you chose several, each of them is.
 2. The better half gets twice the time, again and again, until only a few are left.
 3. For these, it tears out a part or forces something in (a unique, a keystone, a buff, another weapon) and fits the rest around it again. The best build so far is always kept.
+4. At the end it goes through every slot, support, aura and passive of the best build in order, until nothing gets better.
 
 A build scores its damage times the square root of its effective HP. Missing attributes cost points, and there are minimum values:
 

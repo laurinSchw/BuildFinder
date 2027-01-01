@@ -27,6 +27,7 @@ from .home import loose
 HOPELESS = 0.02      # of the best starting plan
 FAR_OFF = 0.5        # of the score, another way to use the skill below that is not worth the work
 PAIR = 0.03          # how much more two things have to be worth together
+POLISH = 0.4         # more on top of the last effort, to go through every slot again: chance alone leaves some out
 WANDER = 0.06        # how much weaker a build may be to go on from it, at the start
 
 
@@ -68,6 +69,10 @@ class Effort:
             "deep": cls(4000, 8000, 400_000, 3),
         }[name]
 
+    @property
+    def last(self) -> int:
+        """What one finalist gets: the free search, and the orderly round after it."""
+        return self.final + round(self.final * POLISH)
 
     def measures(self, classes: int, plans: int) -> int:
         """About how many builds a search will measure, to tell people how long it takes."""
@@ -77,7 +82,7 @@ class Effort:
             arms = min(max(self.finalists, math.ceil(arms / 2)), arms - 1, 2 * classes)
             total += arms * rung
             rung *= 2
-        return total + min(arms, self.finalists) * self.final
+        return total + min(arms, self.finalists) * self.last
 
 
 @dataclass
@@ -315,10 +320,14 @@ class Finder:
         for arm in arms:
             arm.locks = Locks()            # a plan is a start, not a duty
             self.improve(arm, self.effort.final)
+            search = self._for(arm, round(self.effort.final * POLISH))
+            arm.state = self._within(search, arm.state, lambda s, st: self.settle(s, st, 0.01))
+            self.search.say(f"{arm.name}: last round -> {describe(arm.state)}")
             arm.state = self.tidy(arm.state)
+            self._secure(arm.state)
             self.search.say(f"finished  {arm.name}: {describe(arm.state)}")
 
-    def settle(self, search: Search, state: State) -> State:
+    def settle(self, search: Search, state: State, little: float = 0.05) -> State:
         """Go through everything in a fixed order until a round brings little."""
         for _ in range(6):
             before = state
@@ -333,7 +342,7 @@ class Finder:
             state = max(before, state, key=lambda s: s.score)
             state = tree.grow(search, state, ascendancy=True)
             state = tree.choose_rewards(search, gear.anoint(search, state))
-            if gain(state, before) < 0.05:
+            if gain(state, before) < little:
                 break
         return state
 

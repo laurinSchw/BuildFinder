@@ -69,13 +69,13 @@ def read(folder: Path, classes_there_are: int = 27, now: float | None = None) ->
         plans = max(plans, USUAL_PLANS)
     arms = len(first) if second else max(classes * plans, len(first))
     later = rounds(arms, classes, effort)
-    total = plans * TEMPLATES + arms * effort.first + sum(later) + effort.finalists * effort.final
+    total = plans * TEMPLATES + arms * effort.first + sum(later) + effort.finalists * effort.last
     measured = (plans * TEMPLATES if first else 0) + len(first) * effort.first + sum(later[:second])
     ran, since = _times(lines, folder, now)
     last = bool(second) and second >= len(later)
     if last:                                # this part says nothing about how far it is, the time has to do
         before = max(ran - since, 1.0)
-        measured += min(measured / before * since, 0.95 * effort.finalists * effort.final)
+        measured += min(measured / before * since, 0.95 * effort.finalists * effort.last)
         phase = "polishing the best build"
     elif second:
         phase = f"second look {second} of {len(later)}"

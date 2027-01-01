@@ -107,6 +107,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 1. Die gewählte Klasse wird mit jedem Startplan kurz probiert. Hast du mehrere gewählt, gilt das für jede.
 2. Die bessere Hälfte bekommt doppelt so viel Rechenzeit, immer wieder, bis wenige übrig sind.
 3. Bei den Finalisten wird ein Teil herausgerissen oder etwas erzwungen (Unique, Keystone, Buff, andere Waffe) und der Rest darum herum neu angepasst. Am Anfang darf er von einem etwas schwächeren Build aus weitersuchen, der beste bleibt immer gespeichert.
+4. Zum Schluss geht er beim besten Build der Reihe nach durch alle Plätze, Supports, Auren und Passives, bis nichts mehr besser wird.
 
 Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Fehlende Attribute kosten Punkte, und es gibt Mindestwerte:
 

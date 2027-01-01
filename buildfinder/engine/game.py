@@ -401,8 +401,19 @@ def _mods(raw, bases):
         for mod_id in by_tags[key]:
             if mod_id not in mods:
                 m = raw["mods"][mod_id]
-                mods[mod_id] = Mod(mod_id, m["group"], m["type"] == "Prefix", m["level"], tuple(m["lines"]))
+                mods[mod_id] = Mod(mod_id, m["group"], m["type"] == "Prefix", m["level"], tuple(m["lines"]),
+                                   frozenset(m.get("tags") or ()), _barred(m))
     return mods, base_mods
+
+
+def _barred(mod) -> frozenset[str]:
+    """What keeps an affix away: the first key that fits decides, and here it says zero."""
+    keys = []
+    for key, weight in zip(mod["keys"], mod["weights"]):
+        if weight:
+            break
+        keys.append(key)
+    return frozenset(keys)
 
 
 def _runes(raw, bases) -> dict[str, tuple[tuple[str, ...], ...]]:

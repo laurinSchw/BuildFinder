@@ -507,6 +507,21 @@ class NoFreeLunch(Engine):
 
 
 class GameRules(Engine):
+    def test_spell_affixes_of_two_elements_never_share_an_item(self):
+        """A staff for Tornado once had +4 to Fire Spells and +4 to Cold Spells."""
+        staff, pick = "Chiming Staff", lambda *names: Item("Chiming Staff", affixes=tuple(
+            self.data.affix(next(m for m in self.data.rollable("Chiming Staff", 96).values() if m.id.startswith("Item:" + n))) for n in names))
+        fire, cold = "GlobalFireSpellGemsLevelTwoHandWeaponPrefix", "GlobalColdSpellGemsLevelTwoHandWeaponPrefix"
+        free = "GlobalSpellGemsLevelTwoHandWeaponPrefix", "MoreSpellDamageOnTwoHandWeapon"
+        self.assertIn(staff, self.data.bases)
+        complaint = "affixes that exclude each other"
+        for names, fine in (((fire, *free), True), ((cold, *free), True), ((fire, cold), False), ((cold, fire, free[0]), False)):
+            with self.subTest(names):
+                item = pick(*names)
+                self.assertEqual(self.data.item_allowed(item), fine)
+                build = Build("Sorceress", "Stormweaver", 96, (Group("Comet"),)).with_item("Weapon 1", item)
+                self.assertEqual(any(complaint in p for p in check(self.data, build, self.goal)), not fine)
+
     def test_made_items_give_what_they_say(self):
         ring = Item("Ruby Ring", affixes=(Affix("Item:IncreasedLife5"),))
         base = self.raw(self.comet())
