@@ -4,7 +4,7 @@
 
 - **No build was tried in the game.** All numbers come from Path of Building 2 (version 0.28.0), our corrections and our own rules.
 - **"Best" means the best that was found.** The search does not try everything. In the made-up test game one of 32 seeds got stuck at about half of the best score. In the real game the same Flameblast search ended a third lower with another seed. For a skill that matters it pays to search more than once (`--seed 1`, `--seed 2`).
-- **The new numbers cannot be compared with the old guides.** Those used rings from the Genesis tree and Runeforged weapons, which are not allowed here.
+- **The new numbers cannot be compared with the old guides.** Those used rings from the Genesis tree and Runeforged weapons, which are not allowed here without the option for them.
 - **Surprising winners have to be checked by hand.** The search also finds the mistakes of Path of Building. That is why the table below keeps growing.
 - **The comparison with real players is small.** Eight skills, one search each ([VALIDATION.md](VALIDATION.md)).
 - **Very high values are not proven.** Flameblast (7.9M DPS) comes mostly from one ignite and Viper Strike (2.8M) from poison. No mistake was found in the calculation, but nobody has tried them.
@@ -18,7 +18,9 @@
 | Radius of a boss | 1 m | At 0.5 m, skills that rain down lose about half |
 | Rolls on items | Middle | Perfect gear of real players stays stronger |
 | Affixes on an item | 5, of these 1 to 3 good ones depending on the budget, never the best tier if there are 3 or more, boots always with movement speed | Estimated. Path of Building knows no chances for affixes |
-| Runeforged bases and properties from the Genesis tree | Not allowed | Whoever has such items can reach more. Will become an option |
+| Runeforged bases and properties from the Genesis tree | Not allowed, an option allows them (`--exotic`) | Whoever has such items can reach more |
+| The same with the option | A ring or belt gets caster or minion affixes of the Genesis tree, never both. The 35 affixes that single passives of that tree can give with a chance of 5 % stay out, and so do rare weapons with a Runeforged base | No source says whether both branches go together or how many of the 35 fit on one item. All but two of the Runeforged weapons belong to a unique |
+| Prices of Runeforged and Runemastered uniques | Those of poe.ninja for that base. Nobody has to sell 50 of them, only of the ordinary unique | If there is no price, a budget leaves them out. Forging one yourself can be cheaper |
 | Uniques with random properties | At least 10 matching offers, all properties equally likely | poe.ninja counts 10,000 offers at most, so for very common ones the limit is a bit strict |
 | Skills that need a Frenzy Charge (Eviscerate, Wind Serpent's Fury) | One charge every 4 seconds from parrying (Frenzied Riposte), three hits per charge for Eviscerate. Bleeding runs out between two uses | Estimated. If the weapon cannot parry, one that can goes into the second weapon set, the guide says so |
 | The strongest ignite and the strongest bleeding go on while the player curses or collects infusions | They lose no time, there are only fewer hits to choose from | Estimated. Before, the lost time counted for all damage, which was too little for Comet with ignite |

@@ -12,7 +12,6 @@ A step counts as done when it has a test of its own and all others still pass.
 ## Later
 
 - [ ] The best skill for a class, and the best class for a player who does not care.
-- [ ] Runeforged bases and properties from the Genesis tree as an option.
 - [ ] Prices of other leagues, such as hardcore.
 - [ ] A score for maps with many enemies. So far only a single boss counts.
 - [ ] The way from level 1 to the finished build.
@@ -29,3 +28,4 @@ A step counts as done when it has a test of its own and all others still pass.
 - [x] Every ascendancy, passive by passive: what counts, by which rule, and what stays open, see [ASCENDANCIES.md](ASCENDANCIES.md)
 - [x] Budget, minimum values and what matters more are options
 - [x] New builds from level 20 on, with the runes, affixes, campaign rewards and resistances of that level
+- [x] Runeforged bases and properties from the Genesis tree as an option

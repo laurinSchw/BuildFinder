@@ -67,7 +67,7 @@ Heraus kommt eine kurze Liste von Änderungen, die beste zuerst, jeweils mit dem
 | `any` | Keine Grenze, auch Dinge ohne bekannten Preis | 5 |
 | `--price 25` | Eine eigene Grenze | 2, oder mit `--good` eine eigene Zahl |
 
-`--no-uniques` lässt Uniques ganz weg, `--hard-to-buy` erlaubt auch solche, die kaum jemand verkauft. Alle Schalter zeigt `py -3 -m buildfinder search --help`. Auf der Seite stehen sie unter „Options“, der Browser merkt sich deine Wahl.
+`--no-uniques` lässt Uniques ganz weg, `--hard-to-buy` erlaubt auch solche, die kaum jemand verkauft. `--exotic` erlaubt auch Runeforged- und Runemastered-Basen sowie Ringe und Gürtel aus dem Genesis-Baum, die schwer zu bekommen sind. Alle Schalter zeigt `py -3 -m buildfinder search --help`. Auf der Seite stehen sie unter „Options“, der Browser merkt sich deine Wahl.
 
 Sonst gilt:
 

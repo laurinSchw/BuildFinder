@@ -238,5 +238,6 @@ class Goal:
     good: int | None = None       # affixes of a good tier on one rare item, the same
     uniques: bool = True
     listed: bool = True           # leave out what hardly anybody sells
+    exotic: bool = False          # also Runeforged and Runemastered bases, and affixes from the Genesis tree
     weight: float = 0.5           # how much effective HP counts beside damage, as a power of it
     banned: frozenset[str] = field(default_factory=frozenset)

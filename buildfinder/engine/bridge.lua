@@ -258,12 +258,18 @@ end
 
 local function itemData()
 	local bases, mods, runes, uniques = list(), {}, list(), list()
+	local forged = {}		-- base that somebody makes with Verisium -> what it is made from, the first name if there are several
+	for from, crafts in pairs(d.runeforgingCrafts) do
+		for _, craft in ipairs(crafts) do
+			if not forged[craft.baseTypeId] or from < forged[craft.baseTypeId] then forged[craft.baseTypeId] = from end
+		end
+	end
 	for id, base in pairs(d.itemBases) do
 		local tags = list()
 		for tag, on in pairs(base.tags or {}) do if on then t_insert(tags, tag) end end
 		table.sort(tags)
 		t_insert(bases, { id = id, name = base.name, type = base.type, subType = base.subType or "", tags = tags,
-			level = base.req and base.req.level or 0, implicit = base.implicit or "", hidden = base.hidden and true or false,
+			level = base.req and base.req.level or 0, implicit = base.implicit or "", hidden = base.hidden and true or false, forgedFrom = forged[id] or "",
 			weapon = base.weapon and { aps = base.weapon.AttackRateBase, crit = base.weapon.CritChanceBase,
 				min = base.weapon.PhysicalMin, max = base.weapon.PhysicalMax } or nil })
 	end

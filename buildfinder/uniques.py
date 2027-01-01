@@ -19,13 +19,21 @@ def _marked(kind: str, line: str) -> set[int]:
     return {int(n) for n in found[1].split(",")} if found else set()
 
 
-def resolved(unique, choices: tuple[str, ...]) -> str:
-    """A unique's text with only the chosen properties left in it.
+def _on(raw: str, number: int) -> str:
+    """The text with another base. What that base brings is written with its best roll there, here it gets the middle one."""
+    raw = re.sub(r"^Selected Base Variant: \d+", f"Selected Base Variant: {number}", raw, flags=re.M)
+    return "\n".join(line.replace("{range:1}", "{range:0.5}") if number in _marked("base", line) else line for line in raw.split("\n"))
+
+
+def resolved(unique, choices: tuple[str, ...], base: int = 0) -> str:
+    """A unique's text with only the chosen properties left in it. ``base`` is the number of a
+    Runeforged or Runemastered base, 0 = the ordinary one.
 
     Some uniques list up to 961 possible properties, and Path of Building needs
     longer to read that than to calculate the whole build.
     """
     raw = unique.raw if unique.raw.startswith("Rarity") else "Rarity: UNIQUE\n" + unique.raw
+    raw = _on(raw, base) if base else raw
     if not choices:
         return raw
     wanted = {unique.variants.index(c) + 1 for c in choices}
@@ -55,23 +63,24 @@ def resolved(unique, choices: tuple[str, ...]) -> str:
     return "\n".join(lines)
 
 
-def lines(unique, choices: tuple[str, ...]) -> list[str]:
+def lines(unique, choices: tuple[str, ...], base: int = 0) -> list[str]:
     """What the item says today, without the notes that only Path of Building needs."""
     if not unique.raw:
         return [unique.text, *choices] if unique.text else list(choices)
-    text = resolved(unique, choices)
+    text = resolved(unique, choices, base)
     selected = re.search(r"^Selected Variant: (\d+)", text, re.M)
     # Old versions of a unique are variants too ("Pre 0.2.0", "Current"), again the last one counts.
     last = 0 if "{group:" in text else len(re.findall(r"^Variant:", text, re.M))
     keep, version, result = int(selected[1]) if selected else last, newest(text), []
     ground = re.search(r"^Selected Base Variant: (\d+)", text, re.M)       # the plain base or a runeforged one
-    base = int(ground[1]) if ground else 1
+    kind = int(ground[1]) if ground else 1
+    names = {re.sub(r"\{[^}]*\}", "", n) for n in text.partition("\nImplicits:")[0].split("\n") if n.startswith("{base:")}
     for line in text.split("\n")[3:]:
-        marks = ((_marked("variant", line), keep), (_marked("version", line), version), (_marked("base", line), base))
+        marks = ((_marked("variant", line), keep), (_marked("version", line), version), (_marked("base", line), kind))
         if any(meant and now and now not in meant for meant, now in marks):
             continue
         line = re.sub(r"\{[^}]*\}", "", line).strip()
-        if line and not NOTE.match(line) and line != unique.base:
+        if line and not NOTE.match(line) and line != unique.base and line not in names:
             result.append(f"{line} (not counted)" if line in unique.ignored else line)
     return result
 

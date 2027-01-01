@@ -48,6 +48,8 @@ def run(argv=None) -> int:
         command.add_argument("--good", type=int, help="good affixes on each rare item, 0 to 5 (default: what fits the budget)")
         command.add_argument("--no-uniques", dest="uniques", action="store_false")
         command.add_argument("--hard-to-buy", dest="listed", action="store_false", help="also uniques that hardly anybody sells")
+        command.add_argument("--exotic", action="store_true",
+                             help="also what is hard to get: Runeforged and Runemastered bases, rings and belts from the Genesis tree")
         command.add_argument("--focus", default="balanced", choices=tuple(jobs.FOCUS), help="what matters more")
         command.add_argument("--min-ehp", type=int, help="effective HP a build has to have (default: 20000 at level 90, less before)")
         command.add_argument("--min-resist", type=int, default=75, help="fire, cold and lightning resistance it has to have")

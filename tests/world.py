@@ -9,7 +9,7 @@ import math
 import random
 from dataclasses import replace
 
-from buildfinder.gamedata import Base, GameData, Mod, Plan, Skill, Support, Unique
+from buildfinder.gamedata import Base, Forged, GameData, Mod, Plan, Skill, Support, Unique
 from buildfinder.model import Affix, Build, Goal, Group, Item
 from buildfinder.realism import Facts, Source
 from buildfinder.treegraph import Node, TreeGraph
@@ -94,6 +94,9 @@ def make_data() -> GameData:
         Base("Mitts", "Gloves"), Base("Shoes", "Boots"), Base("Pendant", "Amulet"),
         Base("Band", "Ring"), Base("Late Band", "Ring", level_req=95), Base("Sash", "Belt"),
         Base("Gem", "Jewel"),
+        # hard to get, so only offered to somebody who allows it
+        Base("Runeforged Cap", "Helmet", sockets=1, forged_from="Cap"),
+        Base("Runemastered Sash", "Belt", craftable=False, forged_from="Sash"),
     )}
     mods, base_mods = {}, {b: [] for b in bases}
 
@@ -118,17 +121,22 @@ def make_data() -> GameData:
     mod("Attr", False, (30, 20), everywhere)
     mod("JewelInc", True, (12, 8), ["Gem"])
     mod("JewelLife", False, (8, 5), ["Gem"])
+    base_mods["Runemastered Sash"] = []
+    mod("Grown", True, (90, 80), ["Band"])
+    mod("Called", False, (90, 80), ["Band"])
+    born = {"Band": {m: branch for group, branch in (("Grown", "caster"), ("Called", "minion")) for m in base_mods["Band"] if m.startswith(group)}}
+    base_mods["Band"] = [m for m in base_mods["Band"] if m not in born["Band"]]
     uniques = {u.name: u for u in (
         Unique("Frozen Heart", "Pendant", price=2.0, listings=900,         # halves damage without cold passives
                text="Much stronger with enough cold passives"),
-        Unique("Rich Belt", "Sash", price=300.0, listings=900),
+        Unique("Rich Belt", "Sash", price=300.0, listings=900, forged=(Forged("Runemastered Sash", 2, 400.0),)),
         Unique("Twin Band", "Band", limit=1, choices=(("a",), ("b",)), price=0.1, listings=900),
     )}
     return GameData(
         tree=tree, skills=skills, supports=supports,
         fits={"Bolt": tuple(SUPPORT_EFFECTS),
               "Smash": tuple(s for s in SUPPORT_EFFECTS if s != "Chill Focus")},
-        bases=bases, mods=mods, base_mods={k: tuple(v) for k, v in base_mods.items()},
+        bases=bases, mods=mods, base_mods={k: tuple(v) for k, v in base_mods.items()}, born=born,
         uniques=uniques, runes={"Weapon": (("Iron",),), "Helmet": (("Iron",), ("Mind",)),
                                 "Body Armour": (("Iron",), ("Mind",))},
         rune_prices={"Iron": 0.0, "Mind": 0.0}, prices_from="Toy League, 2026-01-01",
@@ -174,7 +182,7 @@ class ToyEngine:
                     res[group] += value
                 elif group in ("Life", "Mana", "Inc", "Crit", "Flat"):
                     t[group.lower()] += value
-                elif group == "JewelInc":
+                elif group in ("JewelInc", "Grown", "Called"):
                     t["inc"] += value
             t["inc"] += 10 * item.runes.count("Iron")
             t["mana"] += 40 * item.runes.count("Mind")
@@ -182,6 +190,8 @@ class ToyEngine:
                 more *= 0.5 if t["cold"] < 80 else 2.2
             if item.unique == "Rich Belt":
                 more *= 1.3
+            if item.base.startswith("Rune"):
+                more *= 1.2
         weapon = build.item("Weapon 1")
         usable = weapon and self.data.bases[weapon.base].weapon in self.data.skills[build.main.skill].weapons
         if weapon and weapon.base == "Old Staff":

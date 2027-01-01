@@ -294,6 +294,8 @@ def _items(data: GameData, build: Build, goal, own: Build | None):
                 yield f"{where}: {item.base} does not go there"
             if base.level_req > build.level:
                 yield f"{where}: {item.base} needs level {base.level_req}"
+            if base.forged_from and not item.raw and not (goal and goal.exotic):
+                yield f"{where}: {item.base} is too hard to get"
         if where in BODY_RUNES and not item.raw:
             kinds_there = [r for kind in data.body_runes.get(where, ()) for r in kind]
             if item.base not in kinds_there or item.runes or item.affixes:
@@ -333,7 +335,7 @@ def _made(data: GameData, where, item: Item, base, level, goal):
             yield from _affixes(data, where, item, base, level, goal)
         return
     unique = data.uniques.get(item.unique)
-    if unique is None or unique.base != item.base:
+    if unique is None or item.base not in (unique.base, *(f.base for f in unique.forged)):
         yield f"{where}: there is no {item.unique} on {item.base}"
         return
     if unique.level_req > level:
@@ -353,7 +355,8 @@ def _made(data: GameData, where, item: Item, base, level, goal):
         yield f"{where}: {unique.name} is a unique"
     if _allowed(goal) and goal.listed and _hard_to_find(unique, item):
         yield f"{where}: hardly anyone sells {unique.name} like this"
-    if _too_expensive(unique.price, goal):
+    prices = {f.base: f.price for f in unique.forged} | {unique.base: unique.price}
+    if _too_expensive(prices[item.base], goal):
         yield f"{where}: {unique.name} is too expensive"
 
 
@@ -436,8 +439,11 @@ def _weapons(data: GameData, build: Build):
 def _affixes(data: GameData, where, item, base, level, goal):
     rules, good = data.rules, 0
     known = [data.mods[a.mod] for a in item.affixes if a.mod in data.mods]
-    if len(known) < len(item.affixes) or any(m.id not in data.base_mods.get(item.base, ()) for m in known):
+    grown = data.born.get(item.base, {}) if goal and goal.exotic else {}
+    if len(known) < len(item.affixes) or any(m.id not in data.base_mods.get(item.base, ()) and m.id not in grown for m in known):
         yield f"{where}: an affix that cannot roll on {item.base}"
+    if len({grown[m.id] for m in known if m.id in grown}) > 1:
+        yield f"{where}: affixes from two branches of the Genesis tree"
     if len({m.group for m in known}) < len(known):
         yield f"{where}: the same affix twice"
     for first in known:
@@ -459,7 +465,7 @@ def _affixes(data: GameData, where, item, base, level, goal):
             yield f"{where}: affix needs item level {mod.level}"
         if int(mod.level * 0.8) > level:
             yield f"{where}: affix needs level {int(mod.level * 0.8)}"
-        tiers = [data.mods[i].level for i in data.base_mods.get(item.base, ())
+        tiers = [data.mods[i].level for i in (*data.base_mods.get(item.base, ()), *grown)
                  if data.mods[i].family == mod.family]
         if len(tiers) >= rules.skip_best_tier_from and mod.level == max(tiers):
             yield f"{where}: best tier affix"

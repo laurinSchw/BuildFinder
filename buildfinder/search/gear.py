@@ -40,7 +40,7 @@ def worn(build, where) -> Item | None:
 def places(search: Search, build) -> list:
     sockets = [n for n in sorted(build.nodes) if search.data.tree.nodes[n].kind == "socket"]
     return [s for s in search.data.slots(build)
-            if s in BODY_RUNES or search.data.bases_for(s, build) or search.data.givers(s, build)] + sockets
+            if s in BODY_RUNES or search.data.bases_for(s, build, search.evaluate.goal) or search.data.givers(s, build)] + sockets
 
 
 def fit(search: Search, state: State, where) -> State:
@@ -81,8 +81,11 @@ def stripped(search: Search, build, where):
     """A plain item in place of the one that is worn, to start over from there. It is of
     a base that can be made, an own item or a unique may be of another."""
     if not search.home:
-        return build.with_item(where, search.data.plain(build.item(where).base, build.level))
-    old, bases = build.item(where), [b.name for b in search.data.bases_for(where, build)]
+        base = search.data.bases[build.item(where).base]
+        # A base that only uniques have is no start for a rare item. For the ordinary ones that is as it always was.
+        name = base.forged_from if base.forged_from and not base.craftable else base.name
+        return build.with_item(where, search.data.plain(name, build.level))
+    old, bases = build.item(where), [b.name for b in search.data.bases_for(where, build, search.evaluate.goal)]
     if old is None or not bases:
         return build
     new = search.data.plain(old.base if old.base in bases else bases[0], build.level)
@@ -118,7 +121,7 @@ def craft(search: Search, state: State, where, only=None) -> State:
     data = search.data
     if where in BODY_RUNES:
         return body_rune(search, state, where)
-    bases = [b for b in data.bases_for(slot_name(where), state.build) if not only or b.name in only]
+    bases = [b for b in data.bases_for(slot_name(where), state.build, search.evaluate.goal) if not only or b.name in only]
     if not only:                # jewels with a radius have a move of their own, but one that is there gets its chance
         now = worn(state.build, where)
         bases = [b for b in bases if RADIUS not in b.tags or now and now.base == b.name]
@@ -131,7 +134,7 @@ def craft(search: Search, state: State, where, only=None) -> State:
     best = state
     pools: dict[tuple, list[str]] = {}
     for start, (base, _) in rated[:BASES] + [r for r in rated[BASES:] if RADIUS in r[1][0].tags]:
-        mods = data.rollable(base.name, level)
+        mods = data.rollable(base.name, level, search.evaluate.goal)
         pool = pools.get(tuple(sorted(mods)))
         new, order = _affixes(search, start, where, mods, pool)
         pools[tuple(sorted(mods))] = order
@@ -148,7 +151,7 @@ def weapon_kinds(search: Search, state: State) -> list[tuple[str, State]]:
     data, now = search.data, state.build.item("Weapon 1")
     worn_kind = data.bases[now.base].weapon if now else ""
     kinds: dict[str, list[State]] = {}
-    bases = [b for b in data.bases_for("Weapon 1", state.build) if b.weapon != worn_kind]
+    bases = [b for b in data.bases_for("Weapon 1", state.build, search.evaluate.goal) if b.weapon != worn_kind]
     for base, new in zip(bases, search.states([place(search, state.build, "Weapon 1", data.plain(b.name, state.build.level)) for b in bases])):
         if new.verdict.dps > 0:
             kinds.setdefault(base.weapon, []).append(new)
@@ -157,7 +160,7 @@ def weapon_kinds(search: Search, state: State) -> list[tuple[str, State]]:
         start = max(kinds[kind], key=lambda s: (s.verdict.dps, s.score))
         item = start.build.item("Weapon 1")
         made = [_with_affix(search, item, mod, state.build.level) for _, mod in sorted(data.rollable(item.base, state.build.level).items())]
-        looks = search.states([place(search, start.build, "Weapon 1", i) for i in made if data.item_allowed(i)])
+        looks = search.states([place(search, start.build, "Weapon 1", i) for i in made if data.item_allowed(i, search.evaluate.goal)])
         ranked.append((max([start, *looks], key=lambda s: s.verdict.dps).verdict.dps, kind, start))
     ranked.sort(key=lambda r: (-r[0], r[1]))
     return [(kind, start) for _, kind, start in ranked]
@@ -180,7 +183,7 @@ def _affixes(search: Search, state: State, where, mods, order):
 
     def add(current: State, group: str):
         new = _with_affix(search, worn(current.build, where), mods[group], state.build.level)
-        return place(search, current.build, where, new) if data.item_allowed(new) else None
+        return place(search, current.build, where, new) if data.item_allowed(new, search.evaluate.goal) else None
 
     key = "affixes", slot_name(where) if not isinstance(where, int) else RADIUS if RADIUS in data.bases[item.base].tags else "Jewel"
     if order is None:
@@ -249,7 +252,7 @@ def _exchange(search: Search, state: State, where, mods, queue) -> State:
             rest = replace(item, affixes=tuple(a for a in item.affixes if a is not old))
             for group in queue:
                 new = _with_affix(search, rest, mods[group], state.build.level)
-                if data.item_allowed(new):
+                if data.item_allowed(new, search.evaluate.goal):
                     ideas.append(place(search, state.build, where, new))
         new_state = search.best(state, ideas)
         if new_state is state:
@@ -381,7 +384,7 @@ def uniques(search: Search, state: State, where) -> tuple[State, list[tuple[floa
 
 def with_radius(search: Search, state: State, node: int) -> State:
     """A jewel that makes the passives around it stronger. Nobody finds one for a few exalted orbs."""
-    names = {b.name for b in search.data.bases_for(slot_name(node), state.build) if RADIUS in b.tags}
+    names = {b.name for b in search.data.bases_for(slot_name(node), state.build, search.evaluate.goal) if RADIUS in b.tags}
     budget = limits(search.evaluate.goal)
     return craft(search, state, node, names) if names and (budget is None or budget.price > CHEAP) else state
 
@@ -410,7 +413,7 @@ def cheaper(state: State, search: Search) -> list[tuple[object, State]]:
         item = worn(state.build, where)
         if item is None or not item.unique or item.own:
             continue
-        if search.data.affordable(search.data.uniques[item.unique].price, search.evaluate.goal):
+        if search.data.affordable(search.data.price_of(item), search.evaluate.goal):
             continue
         bare = search.state(place(search, state.build, where, None))
         new = fit(search, bare, where)

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from ..gamedata import GRIPPED, Base, GameData, Mod, Plan, Skill, Support, Unique
+from ..gamedata import GRIPPED, Base, Forged, GameData, Mod, Plan, Skill, Support, Unique
 from ..model import BODY_RUNES
 from ..treegraph import Node, TreeGraph
 
@@ -220,15 +220,16 @@ def game_data(raw: dict) -> GameData:
     supports = _supports(raw)
     usable = {n.id for n in nodes.values() if not n.ascendancy and n.kind not in ("socket", "start")}
     bases = _bases(raw)
+    bases |= _forged(raw, bases)
     uniques = _uniques(raw, bases)
     skills = _skills(raw, _givers(raw, bases, uniques), _granting(raw))
     # All tiers: a higher one is often better, but some also bring a new drawback.
     fits = {skill: tuple(n for n in names if n in supports) for skill, names in raw["fits"].items()}
 
-    mods, base_mods = _mods(raw, bases)
+    mods, base_mods, born = _mods(raw, bases)
     return GameData(
         tree=TreeGraph(nodes), skills=skills, supports=supports, fits=fits,
-        bases={n: b for n, (b, _) in bases.items()} | {r["name"]: Base(r["name"], "Rune", level_req=r["level"]) for r in raw["runes"] if r["body"]}, mods=mods, base_mods=base_mods,
+        bases={n: b for n, (b, _) in bases.items()} | {r["name"]: Base(r["name"], "Rune", level_req=r["level"]) for r in raw["runes"] if r["body"]}, mods=mods, base_mods=base_mods, born=born,
         uniques=uniques, runes=_runes(raw, bases), classes=classes, starts=starts,
         worlds=worlds, plans=PLANS,
         near={n["name"]: frozenset(n["near"]) & usable for n in raw["nodes"] if n["near"]},
@@ -368,6 +369,7 @@ def _parts(s: dict) -> dict:
     return {"usable": tuple(number[label] for label in OTHER_PARTS.get(s["name"], s["parts"][:1])) or (1,)}
 
 
+BRANCH = "genesis_tree_"                    # tags of rings and belts, for affixes that only the Genesis tree gives
 NOT_A_BASE = re.compile(r"Runeforged|Runemastered|^Runefather|^Random|Energy Blade")
 ONLY_UNIQUE = {"Ring", "Garment"}
 
@@ -401,7 +403,7 @@ def _bases(raw) -> dict[str, tuple[Base, dict]]:
             slot, weapon, sockets = "Jewel", "", 0
         else:
             continue
-        tags = frozenset(t for t in b["tags"] if not t.startswith("genesis_tree"))
+        tags = frozenset(t for t in b["tags"] if not t.startswith(BRANCH))
         # every colour of jewel has affixes of its own
         kinship = f"{kind}|{b['subType']}|{b['name'] if kind == 'Jewel' else ''}|{re.sub(r'[0-9.]+', '#', b['implicit'])}"
         name = b["name"] if b["name"] not in result else _variant(b, result[b["name"]][1], result)
@@ -419,6 +421,44 @@ def _bases(raw) -> dict[str, tuple[Base, dict]]:
     return result
 
 
+WORK = ("Runeforged ", "Runemastered ")
+
+
+def _forged(raw, bases) -> dict[str, tuple[Base, dict]]:
+    """Bases that somebody made out of others with Verisium, for searches that allow what is hard to get.
+
+    Path of Building knows what can become what. Armour, shields and foci can be Runeforged and still get any
+    affix. Weapons with that name and everything Runemastered have numbers that only fit a unique, and nearly all
+    of them belong to one, so they are offered for uniques alone."""
+    result, names = {}, {}
+    for b in raw["bases"]:
+        before, kind = b["name"].partition(" ")[2], b["type"]
+        known = bases.get(b["forgedFrom"]) or bases.get(before)
+        if not b["name"].startswith(WORK) or known is None or known[1]["type"] != kind:
+            continue
+        old, number = known[0], names.get(b["name"], 0) + 1
+        names[b["name"]] = number
+        for_rares = b["forgedFrom"] in bases and not b["hidden"] and b["name"].startswith(WORK[0]) and kind not in WEAPONS
+        name = b["name"] if number == 1 else f"{b['name']} ({number})"
+        result[name] = Base(
+            name, old.slot, old.weapon, old.two_handed, b["level"], old.sockets, frozenset(t for t in b["tags"] if not t.startswith(BRANCH)),
+            f"forged|{number}|{kind}|{b['subType']}|{re.sub(r'[0-9.]+', '#', b['implicit'])}", b["implicit"],
+            for_rares and old.craftable, b["name"], b["id"], old.called or old.name), b
+    return result
+
+
+def _forged_versions(u, bases) -> tuple[Forged, ...]:
+    """The other bases that the text of a unique lists. They are numbered, the ordinary one is the first."""
+    names, ids = {}, dict(re.findall(r"^Base Type Id: (\d+)=(\S+)", u["raw"], re.M))
+    for numbers, name in re.findall(r"^\{base:([\d,]+)\}(Rune(?:forged|mastered) .+)$", u["raw"], re.M):
+        names |= dict.fromkeys(numbers.split(","), name)
+    found = []
+    for number, name in sorted(names.items(), key=lambda n: int(n[0])):
+        ours = [n for n, (b, info) in bases.items() if b.forged_from and (info["id"] == ids[number] if number in ids else b.called == name)]
+        found += [Forged(n, int(number)) for n in ours[:1]]
+    return tuple(found)
+
+
 def _can_roll(mod, tags) -> bool:
     for key, weight in zip(mod["keys"], mod["weights"]):
         if key in tags:
@@ -427,20 +467,30 @@ def _can_roll(mod, tags) -> bool:
 
 
 def _mods(raw, bases):
-    mods, base_mods, by_tags = {}, {}, {}
-    for name, (base, _) in bases.items():
+    """All affixes, those of every base, and those that a base only gets on the Genesis tree."""
+    mods, base_mods, by_tags, born = {}, {}, {}, {}
+    for name, (base, info) in bases.items():
         pool = "Jewel" if base.slot == "Jewel" else "Item"
         key = (pool, base.tags | {"default"})
         if key not in by_tags:
             by_tags[key] = tuple(sorted(i for i, m in raw["mods"].items()
                                         if m["pool"] == pool and _can_roll(m, key[1])))
         base_mods[name] = by_tags[key]
-        for mod_id in by_tags[key]:
+        # Only rings and belts grow there. Other bases can have the tag, because they roll the affixes of rings.
+        branches = [t for t in info["tags"] if t.startswith(BRANCH)] if base.slot in ("Ring", "Belt") and base.craftable else ()
+        for branch in branches:
+            more = (pool, key[1] | {branch})
+            if more not in by_tags:
+                by_tags[more] = tuple(sorted(i for i, m in raw["mods"].items() if m["pool"] == pool and _can_roll(m, more[1])))
+            for mod_id in by_tags[more]:
+                if mod_id not in by_tags[key]:
+                    born.setdefault(name, {}).setdefault(mod_id, branch.removeprefix(BRANCH))
+        for mod_id in (*by_tags[key], *born.get(name, ())):
             if mod_id not in mods:
                 m = raw["mods"][mod_id]
                 mods[mod_id] = Mod(mod_id, m["group"], m["type"] == "Prefix", m["level"], tuple(m["lines"]),
                                    frozenset(m.get("tags") or ()), _barred(m))
-    return mods, base_mods
+    return mods, base_mods, born
 
 
 def _barred(mod) -> frozenset[str]:
@@ -527,5 +577,5 @@ def _uniques(raw, bases) -> dict[str, Unique]:
             u["name"], u["base"], u["level"], u["limit"] or (1 if bases[u["base"]][0].slot == "Jewel" else 99),
             choices, None, u["grants"][0] if u["grants"] else "", "; ".join(u["lines"][:8]), u["raw"],
             tuple(variants), slots, tuple(variants[i - 1] for i in real) if slots else (), tuple(u["unknown"]),
-            "Allow Duplicate Variants: true" in u["raw"], groups)
+            "Allow Duplicate Variants: true" in u["raw"], groups, forged=_forged_versions(u, bases))
     return result

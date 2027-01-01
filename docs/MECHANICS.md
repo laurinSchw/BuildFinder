@@ -39,6 +39,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Time-Lost Jewels | With the affixes that strengthen passives in a radius. Not with the smallest budget |
 | From Nothing and Controlled Metamorphosis | They allow passives around a keystone or in a ring without a path to them. The search looks where several good ones lie together |
 | Uniques on a base of their own | 28 of them, like Sable Edge or Liminal Coil. That wand knows no limit for curses, and each curse costs time |
+| Runeforged and Runemastered items, rings and belts from the Genesis tree | Only if somebody allows them, they are hard to get. Armour, shields and foci can be Runeforged and get affixes, 294 uniques have other bases, and the guide marks each of them |
 | Supports with a price | Rageforged takes 10 Rage for every use. Extraction, Medved's Felling, Sacrificial Offering, Guatelitzi's Ablation and Atziri's Impatience take life. Who has none, like with Chaos Inoculation, cannot use them |
 | Skills from ascendancies | The five concoctions of the Pathfinder, with as many throws as the charges of a mana flask allow, the Infernal Hound, the Wild Protector and Manifest Weapon |
 | Dark Consequences from the support Doedre's Undoing | Toads from two cursed areas, eight explosions a second. The enemy stands in both 75 % of the time, estimated |
@@ -104,7 +105,8 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 - **Charms and unique flasks.** They work for a moment when something happens, not all the time.
 - **The second weapon set.** It does not make one skill stronger, because both sets share the same passive points.
 - **24 uniques** with a drawback that Path of Building ignores, for example Hateforge or Indigon.
-- **Runeforged bases and properties from the Genesis tree.** Hardly anybody can get them. They may become an option, see [ROADMAP.md](ROADMAP.md).
+- **Rare weapons with a Runeforged base.** Path of Building has such bases, but nearly all of them belong to a unique. Uniques can have them.
+- **Affixes that a single passive of the Genesis tree gives**, like more Archon effect. Nobody says how many fit on one item.
 
 ## Minions
 

@@ -46,6 +46,10 @@ class Prices:
     def unique(self, name: str, base: str) -> float | None:
         return self._offer(name, base)[0]
 
+    def exactly(self, name: str, base: str) -> float | None:
+        """Only if somebody sells it with this base."""
+        return (self.uniques.get(plain(name), {}).get(plain(base)) or [None])[0]
+
     def listings(self, name: str, base: str) -> int | None:
         return self._offer(name, base)[1]
 
@@ -75,7 +79,8 @@ def apply(data: GameData, prices: Prices) -> GameData:
     runes = {r for kinds in data.runes.values() for kind in kinds for r in kind}
     return replace(
         data, prices_from=f"{prices.league}, {prices.date}" if prices.date else "",
-        uniques={n: replace(u, price=prices.unique(n, u.base), listings=prices.listings(n, u.base))
+        uniques={n: replace(u, price=prices.unique(n, u.base), listings=prices.listings(n, u.base),
+                            forged=tuple(replace(f, price=prices.exactly(n, data.bases[f.base].called)) for f in u.forged))
                  for n, u in data.uniques.items()},
         anoint_prices={n: p for n, r in data.recipes.items() if (p := prices.anoint(r)) is not None},
         supports={n: replace(s, price=prices.support(n)) for n, s in data.supports.items()},
