@@ -373,5 +373,21 @@ every large group with the same kind of damage has a pioneer of its own. The sam
 | Ice Nova | 15k | 41k |
 | Tornado | 14k | 12k |
 
-Level 96 on the left and 90 on the right, and a pioneer has fewer builds now, so the first two are lower. All skills were not compared again with this version.
+Level 96 on the left and 90 on the right, and a pioneer has fewer builds now, so the first two are lower. How that version did with all skills is further down.
 Its plan is about 160,000 builds for the comparison. A quick search for one class is planned with 120,000, so both together cost a little more than two of them.
+
+**The first complete run** (commit `33f5674`, Infernalist, level 96, quick): 230 skills in 25 minutes with twelve processes, 286,008 builds, no rule broken.
+
+| Place | Skill | DPS in the comparison | EHP |
+|---|---|---|---|
+| 1 | Bonestorm | 1.73M | 15.9k |
+| 2 | Perfect Strike | 1.50M | 11.2k |
+| 3 | Earthquake | 1.24M | 12.4k |
+| 4 | Supercharged Slam | 894k | 13.0k |
+| 5 | Flameblast | 887k | 11.6k |
+| 12 | Comet | 468k | 13.1k |
+
+- **It finds a strong skill, not surely the best one.** Bonestorm ended at 1.50M with 25k effective HP. Three searches for Comet by name, for the same class, reached 2.2 to
+  2.5M. Comet lives from one big ignite, and that only pays off after a long search. So the page says "a strong one" now.
+- **The first three were checked against the game's data.** Bonestorm: 20 spikes, each hits once. Perfect Strike: one perfect strike every two seconds, and three of four
+  succeed. Earthquake: 1.5 aftershocks a second at most, as the number of patches allows. No mistake was found.

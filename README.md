@@ -79,7 +79,7 @@ You can look at finished guides for eight skills in [docs/guides](docs/guides). 
 
 ## Find the best skill for a class
 
-You know which class you want to play, but not with which skill? Tick **Any skill: find the best for this class** instead of typing one, and choose one ascendancy or all of a class. Every skill that the class can have gets a short look, the better ones get more, and the winner gets the same search as if you had typed its name. With **Quick** the whole thing takes a little longer than two quick searches.
+You know which class you want to play, but not with which skill? Tick **Any skill: find a strong one for this class** instead of typing one, and choose one ascendancy or all of a class. Every skill that the class can have gets a short look, the better ones get more, and the winner gets the same search as if you had typed its name. With **Quick** the whole thing takes a little longer than two quick searches.
 
 The result names the next best skills, too. They got far less work than the winner, so their numbers are much too low. If you like one of them better, search for it by name. Two things to keep in mind:
 
@@ -200,7 +200,7 @@ py -3 -m buildfinder search "Comet" --level 90 --effort quick --budget medium
 
 `--total 50` is the most the whole build may cost, and `--league "Standard"` takes the prices of another league. `py -3 -m buildfinder leagues` lists them.
 
-`--classes "Titan,Lich"` searches only these classes. Leave the skill out to find the best one for them: `py -3 -m buildfinder search --classes "Titan" --effort quick`. `--without "Mageblood"` leaves out a unique. Every option of the page has a switch of its own, `py -3 -m buildfinder search --help` lists them. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
+`--classes "Titan,Lich"` searches only these classes. Leave the skill out to find a strong one for them: `py -3 -m buildfinder search --classes "Titan" --effort quick`. `--without "Mageblood"` leaves out a unique. Every option of the page has a switch of its own, `py -3 -m buildfinder search --help` lists them. For skills that matter to you, search more than once with `--seed 1`, `--seed 2` and so on, because the results differ.
 
 List all skills it can search:
 

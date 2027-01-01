@@ -44,7 +44,7 @@ Der Reiter **Levelling** zeigt, ab welchem Level der Skill überhaupt benutzbar 
 
 ## Den besten Skill für eine Klasse finden
 
-Auf der Seite „Any skill: find the best for this class“ ankreuzen und nur die Klasse wählen. Oder in PowerShell den Skill weglassen:
+Auf der Seite „Any skill: find a strong one for this class“ ankreuzen und nur die Klasse wählen. Oder in PowerShell den Skill weglassen:
 
 ```powershell
 python -m buildfinder search --classes "Titan" --effort quick
