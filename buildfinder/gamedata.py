@@ -359,7 +359,7 @@ class GameData:
         if body is None:
             return build
         plain = not self.plain_only.isdisjoint(build.nodes)
-        if plain and body.rarity != "NORMAL":
+        if plain and (body.rarity != "NORMAL" or body.affixes):         # an affix put on it would make it another item
             base = self.bases[body.base]
             if not base.craftable:
                 base = max(self.bases_for("Body Armour", build), key=lambda b: (b.level_req, b.name), default=None)

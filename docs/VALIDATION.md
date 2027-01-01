@@ -278,3 +278,33 @@ rare item. The last column takes off 30 % of the time for dodging, which is an e
   mirrored item with the best tier of nearly every affix. Before the last round existed, the high budget (100 divine) brought our build from 72k to 125k.
 - **Chance still decides much.** From the same Flameblast build the last round led to 7.9M once and to 11.2M another time.
 - **No build was tried in the game.**
+
+## After every ascendancy was checked
+
+*New on 2027-01-01 (commits `659ddad` and the three after it):* 47 big passives have a rule of ours, third rings, runes in the body and hidden passives can be
+used, see [ASCENDANCIES.md](ASCENDANCIES.md). Before that went out, 26 real characters were measured with the old and the new rules. 21 did not change.
+Two gained a lot, both from skills that passives trigger:
+
+| Character | Before | After | From |
+|---|---|---|---|
+| Shred, Invoker | 84k | 419k | Elemental Expression with every critical hit, 2.3 to 3 times the base damage by the game's data, for a lot of mana |
+| Shattering Palm, Martial Artist | 420k | 759k | Hollow Resonance and Hollow Focus |
+| Lightning Spear, Amazon | 183k | 226k | An open weakness |
+| Oil Barrage, Martial Artist | 235k | 246k | Way of the Mountain |
+| Thrashing Vines, Oracle | 265k | 271k | Align Fate |
+
+Quick searches with the same settings as above, except that every elemental resistance now has to be 75 % and not 70 %:
+
+| Skill | Class | Before | After | With cheap items and dodging |
+|---|---|---|---|---|
+| Shattering Palm | Martial Artist | 90k | 288k, 147k of it from the bells | 129k |
+| Shattering Palm | Deadeye | not searched | 159k | 77.8k |
+| Viper Strike | Assassin | 2.17M | 2.83M | 1.18M |
+| Viper Strike | Pathfinder | not searched | 3.37M | 1.49M |
+| Viper Strike | Ritualist | not searched | 3.34M, with a third ring | 1.21M |
+| Comet | Infernalist | 3.34M | 2.53M | 1.28M |
+
+- **Comet got weaker.** The rules did not change for that build, so it is most likely the luck of the search, which is the next thing on the [roadmap](ROADMAP.md).
+- **The build of the Smith of Kitava was refused.** The search had put affixes on the normal body armour, and the rule check, which shares no code with
+  the search, found it. That is corrected and has a test.
+- **The old winners measured with the new rules** have the same damage as before. What the others gained is something the search could not use until now.

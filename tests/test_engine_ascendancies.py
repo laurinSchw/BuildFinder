@@ -220,6 +220,13 @@ class Places(Ascendancies):
         build = self.data.fitting(build)
         self.assertEqual((build.item("Body Armour").rarity, build.item("Body Armour").affixes), ("NORMAL", ()))
         self.assertFalse(any("normal" in e for e in check(self.data, build, self.goal)))
+        # a search tried to put affixes on it, and nothing stopped it
+        affix = build.with_item("Body Armour", replace(build.item("Body Armour"), affixes=(self.data.affix(life),)))
+        self.assertEqual(self.data.fitting(affix), build)
+        self.assertIn("Body Armour: affixes on a normal item", check(self.data, affix, self.goal))
+        search = self.search()
+        fitted = gear.fit(search, search.state(build), "Body Armour").build.item("Body Armour")
+        self.assertEqual((fitted.rarity, fitted.affixes), ("NORMAL", ()))
         self.assertGreater(self.judge(self.having(build, "Kitavan Engraving")).ehp, 1.05 * self.judge(build).ehp)
         # back to an armour that affixes can go on
         self.assertEqual(self.data.fitting(build.with_nodes(())).item("Body Armour").rarity, "RARE")
