@@ -207,7 +207,7 @@ class Infusions(Helpers):
         """With Runic Ward from runes in the armour."""
         build = self.user(skill, *helpers, ascendancy="Stormweaver")
         for slot in ("Helmet", "Body Armour", "Gloves", "Boots"):
-            base = max((b for b in self.data.bases.values() if b.slot == slot and b.craftable and b.level_req <= 90),
+            base = max((b for b in self.data.bases.values() if b.slot == slot and b.craftable and not b.forged_from and b.level_req <= 90),
                        key=lambda b: (b.level_req, b.name))
             build = build.with_item(slot, Item(base.name, runes=(self.RUNE,) * base.sockets))
         return build.with_nodes({n.id for n in self.data.tree.nodes.values() if n.name in nodes})
@@ -398,7 +398,7 @@ class States(Helpers):
         self.assertEqual((dict(weak.helpers)["Demon Form"], round(weak.ehp)), (0, round(self.measure(witch).ehp)))
         # with a lot of energy shield the life does not matter much
         for slot in ("Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2"):
-            bases = [b for b in self.data.bases.values() if b.slot == slot.split(" 1")[0].split(" 2")[0] and b.craftable
+            bases = [b for b in self.data.bases.values() if b.slot == slot.split(" 1")[0].split(" 2")[0] and b.craftable and not b.forged_from
                      and b.level_req <= 90 and ("int_armour" in b.tags or slot[0] in "AR")]
             base = max(bases, key=lambda b: b.level_req)
             shield = [m for m in self.data.rollable(base.name, 90).values() if "Energy Shield" in "".join(m.lines)]

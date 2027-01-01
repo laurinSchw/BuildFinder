@@ -53,7 +53,7 @@ class Ascendancies(Mechanics):
         return new.dps / old.dps, new.ehp / old.ehp
 
     def worn(self, slot, best="level_req"):
-        return max((b for b in self.data.bases.values() if b.slot == slot and b.craftable and b.level_req <= 90 and not b.called),
+        return max((b for b in self.data.bases.values() if b.slot == slot and b.craftable and not b.forged_from and b.level_req <= 90 and not b.called),
                    key=lambda b: (getattr(b, best), b.name)).name
 
     def search(self):

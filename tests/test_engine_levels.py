@@ -56,7 +56,7 @@ class LowLevels(unittest.TestCase):
 
     def test_a_search_at_level_40_keeps_all_rules(self):
         """Before, it put on runes for level 50 and boots for level 52."""
-        request = jobs.Request.parse({"skill": "Ice Nova", "level": 40}, self.data.skills)
+        request = jobs.Request.parse({"skill": "Ice Nova", "level": 40}, {name: skill.level_req for name, skill in self.data.skills.items()})
         evaluate = Evaluator([self.engine], request.goal())
         data = replace(self.data, plans=self.data.plans[:1])
         best = Finder(data, evaluate, "Ice Nova", 40, ascendancies=["Stormweaver"], effort=Effort(300, 300, 1500, 1)).run().best
