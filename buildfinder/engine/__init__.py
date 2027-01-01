@@ -22,9 +22,11 @@ from ..backend import Backend, BackendMissing
 from ..files import patient, swap_in
 from ..gamedata import SPENDS, GameData
 from ..model import Build, Goal
+from ..packs import reached
 from ..realism import Facts, Source
 from .game import BY_TOTEM, CAMPAIGN, game_data
 from . import view
+from .reach import pace_of, part_name, reach_of
 from .text import blend_table, build_table
 
 HOME = Path(__file__).resolve().parent.parent.parent
@@ -56,6 +58,7 @@ MILLISECONDS = {"Thunderstorm"}
 # Parts that only come when the enemy is stunned, as often as Path of Building's build-up says.
 ON_STUN = {("Boneshatter", "Shockwave"): "stuns", ("Tasalio's Charge", "Implosion"): "freezes",
            ("Tasalio's Charge", "Explosion"): "freezes"}
+BOSS_POWER = 20
 ONLY_AVERAGE = 0.5                         # PoB itself gives no damage per second here
 
 # Minions, uses per second. All of these are cautious estimates.
@@ -169,7 +172,7 @@ def army(kinds: list[tuple[dict, list[dict]]]) -> list[Source]:
         for s in parts:
             if s["dps"] <= 0:
                 continue
-            source = replace(minion_source(s, m, orders.get(i, 0.0)), crowd=crowd, by_minion=True)
+            source = replace(minion_source(s, m, orders.get(i, 0.0)), crowd=crowd, by_minion=True, by=f"{m['name']}: {m['skill']}")
             if s.get("kind") not in ("ailment", "dot"):
                 found.append(source)
             elif s["name"] not in strongest or source.dps > strongest[s["name"]].dps:
@@ -205,15 +208,16 @@ def minion_source(s: dict, m: dict, orders: float = COMMANDS) -> Source:
         most = min(most, orders)
     share = most / all_uses if all_uses else 1.0
     name, kind = f"{m['name']}: {s['name']}", s.get("kind", "minion")
+    packs = {"reach": reach_of(s["reach"], m["skill"]), "uses": min(most, all_uses)} if s.get("reach") else {}
     if kind == "ailment":                                       # fewer hits only make it less sure
         return Source(name, s["dps"], kind=kind, needs=needs, duration=s["duration"], chance=s["chance"],
-                      hits_per_second=s["hits"] * share)
+                      hits_per_second=s["hits"] * share, **packs)
     limited = share < 1 and kind == "minion"
     interval = s["interval"] / share if s.get("interval") else None
     return Source(name, s["dps"], kind=kind, needs=needs, duration=s.get("duration"), interval=interval,
                   counted_as_lasting=bool(s.get("lasting")), count=s.get("count", 1),
                   melee_minion=_short_range(m) and "count" in s,
-                  uses_per_second=all_uses if limited else None, max_uses_per_second=most if limited else None)
+                  uses_per_second=all_uses if limited else None, max_uses_per_second=most if limited else None, **packs)
 
 
 def _empowered(raw: dict, s: dict) -> tuple[float, float, float, float] | None:
@@ -221,13 +225,41 @@ def _empowered(raw: dict, s: dict) -> tuple[float, float, float, float] | None:
     return (e["more"], e["wait"], e["cast"], s["uses"]) if e and s["uses"] and s.get("kind", "hit") == "hit" else None
 
 
+def _for(goal: Goal, raw: dict) -> dict:
+    """Without what only matters for packs, like movement speed. When a build is improved, two equal measurements mean that a
+    part of it does nothing we can see, and then the player keeps it."""
+    if goal.purpose == "maps":
+        return raw
+    for s in [*raw["sources"], *(s for a in raw.get("allies") or () for s in a["sources"]), raw.get("trigger") or {}]:
+        s.pop("reach", None)
+    return {**raw, "pack": None}
+
+
+def _with_less_energy(raw: dict) -> dict:
+    """What fills a gem like Cast on Critical is the Power of the monsters that were hit. Path of Building always takes the
+    20 of a boss, ordinary monsters have one each, but there are more of them."""
+    trigger = raw.get("trigger")
+    if not raw.get("pack") or not trigger or not trigger.get("reach"):
+        return raw
+    share = min(1.0, reached(reach_of(trigger["reach"], trigger["source"])) / BOSS_POWER)
+
+    def less(s: dict) -> dict:
+        if s.get("lasting"):
+            return {**s, "interval": s["interval"] / share} if s.get("interval") else s
+        return {**s, "hits": s["hits"] * share} if "hits" in s else {**s, "dps": s["dps"] * share, "uses": s["uses"] * share}
+
+    return {**raw, "speed": raw["speed"] * share, "sources": [s if s.get("minion") else less(s) for s in raw["sources"]]}
+
+
 def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
+    raw = _with_less_energy(raw)
     skill = data.skills.get(build.main.skill)
     needs = []
     limits = []
     rain = None
     if build.main.skill in RAIN and raw["area"] and raw["area2"]:
         rain = max(raw["area"], raw["area2"]), min(raw["area"], raw["area2"])
+    pack = raw.get("pack") or {}                # only if the enemy is no boss
     if skill:
         if skill.name in NEEDS_CORPSE:
             needs.append("corpse")
@@ -251,13 +283,18 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
     allies = [a for a in raw.get("allies") or () if a.get("minions") and not a["problem"]]
     kinds = [(raw["minions"], [s for s in raw["sources"] if s.get("minion")])] if raw.get("minions") else []
     sources = []
+    totems = (raw.get("totems") or {}).get("count", 1)
+    acts, uses = pace_of(raw), 0.0              # while the skill is ready, and as often as that is really the case
     for s in raw["sources"]:
         if s.get("minion"):
             continue
         most = [*limits, *pace, *([ONLY_AVERAGE] if skill and s["average"] and s.get("kind") != "dot" else [])]
         if skill and s.get("part") and (skill.name, skill.parts[s["part"] - 1]) in ON_STUN:
-            most.append(raw[ON_STUN[skill.name, skill.parts[s["part"] - 1]]])
+            what = ON_STUN[skill.name, skill.parts[s["part"] - 1]]
+            # A boss gets used to it, but in maps there is always a monster that it has not happened to yet.
+            most.append(raw["speed"] * min(1.0, pack[what]) if pack else raw[what])
         limit = min(most) if most else None
+        uses = totems * min([raw["speed"], acts, *limits, *([ONLY_AVERAGE] if skill and s["average"] else [])]) if pack else 0.0
         if skill and skill.name in MILLISECONDS and s.get("lasting") and 0 < raw["hitSpeed"] < 0.1:
             s = {**s, "dps": 1000 * s["dps"]}
         interval, lasting = s.get("interval"), bool(s.get("lasting"))
@@ -274,14 +311,15 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
             crit=(s["crit"], s["critShare"], s["critWorth"]) if s.get("roll") and s.get("critShare") else None,
             burst=max(1.0, raw.get("burst", 0) * raw["hitChance"] / 100, s.get("together") or 1), spread=raw.get("spread", 0.0),
             uses_per_second=s["uses"] if limit is not None else None, max_uses_per_second=limit,
-            empowered=_empowered(raw, s)))
+            empowered=_empowered(raw, s), uses=uses,
+            reach=reach_of(s.get("reach"), build.main.skill, part_name(data, build.main.skill, s.get("part")), bool(rain))))
     sources += army(kinds + [(a["minions"], a["sources"]) for a in allies])
     if build.character and not data.granted(build):            # a foreign build is loaded as it is
         raw = {**raw, "problems": [*raw["problems"], f"nothing grants {skill.name}"]}
     problems, helpers = list(raw["problems"]), tuple((h["name"], h["share"]) for h in raw["helpers"])
     # Path of Building's costs are for using the skill without a pause.
     used = min(1.0, min(limits) / raw["speed"]) if limits and raw["speed"] else held
-    sources += [Source(t["name"], t["dps"] * used, area_radius=t.get("area"), bolt_radius=t.get("area2"))       # the main skill sets them off
+    sources += [Source(t["name"], t["dps"] * used, area_radius=t.get("area"), bolt_radius=t.get("area2"), uses=uses)        # the main skill sets them off
                 for t in raw.get("triggers") or ()]
     beside = min(raw.get("besideMana", 0), raw["manaCost"])             # goes on while the main skill waits
     mana, life, trigger = used * (raw["manaCost"] - beside) + beside, used * raw["lifeCost"], raw.get("trigger")
@@ -308,6 +346,8 @@ def to_facts(raw: dict, build: Build, data: GameData) -> Facts:
         problems=tuple(problems), helpers=helpers,
         minions=(raw.get("minions") or {}).get("count", 0),
         allies=tuple((a["minions"]["gem"], a["minions"]["count"]) for a in allies), infused=raw.get("infused", 0.0),
+        **({"monster": pack["life"], "pace": totems * acts, "movement": raw["movement"], "walking": pack["walking"],
+            "ready": raw["totems"]["place"] * (1 + totems) / 2 if totems and raw.get("totems") else 0.0} if pack else {}),
         charged=raw.get("charged", 0.0), busy=raw["busy"], charges=tuple(sorted((raw["charges"] or {}).items())), extra=raw)
 
 
@@ -319,7 +359,7 @@ class Engine:
     def measure(self, build: Build, goal: Goal, campaign=CAMPAIGN) -> Facts:
         """``campaign`` are the rewards the character has, normally all of them."""
         text = build_table(self.data, build, goal, campaign)
-        return to_facts(json.loads(self.worker.ask("measure", text)), build, self.data)
+        return to_facts(_for(goal, json.loads(self.worker.ask("measure", text))), build, self.data)
 
     def _foreign(self, command: str, text: str) -> dict:
         try:
@@ -336,10 +376,10 @@ class Engine:
         """A foreign build with its own items and tree, but our enemy and settings.
         ``main`` is the key of a gem group from ``read_xml``, "" = the one selected in the file.
         ``army`` are the skills whose minions count, too."""
-        how = f"{goal.enemy}|{','.join(army)}|{blend_table(self.data, skill)}|{main}"
+        how = f"{goal.enemy}|{','.join(army)}|{blend_table(self.data, skill, goal)}|{main}"
         raw = self._foreign("xml", f"{how}\n{xml}")
         from ..model import Group
-        return to_facts(raw, Build("", "", 0, (Group(skill),)), self.data)
+        return to_facts(_for(goal, raw), Build("", "", 0, (Group(skill),)), self.data)
 
     def save(self, build: Build, goal: Goal) -> str:
         return self.worker.ask("save", build_table(self.data, build, goal, CAMPAIGN))

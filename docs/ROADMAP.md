@@ -15,7 +15,7 @@ A step counts as done when it has a test of its own and all others still pass.
 - [ ] Runeforged bases and properties from the Genesis tree as an option.
 - [ ] Prices of other leagues, such as hardcore.
 - [ ] New builds below level 65: runes need a level, and boots get a movement speed there that the rule check refuses.
-- [ ] A score for maps with many enemies. So far only a single boss counts.
+- [ ] Maps: explosions of heralds and killed monsters, charges for kills, and one build for bosses and maps.
 - [ ] Passives of ascendancies that are marked *Open* in [ASCENDANCIES.md](ASCENDANCIES.md).
 - [ ] Mechanics that are still missing, see [MECHANICS.md](MECHANICS.md).
 
@@ -29,3 +29,4 @@ A step counts as done when it has a test of its own and all others still pass.
 - [x] Every ascendancy, passive by passive: what counts, by which rule, and what stays open, see [ASCENDANCIES.md](ASCENDANCIES.md)
 - [x] The way from level 1 to the finished build, and from which level a skill can be used
 - [x] Budget, minimum values and what matters more are options
+- [x] A score for maps: how fast a build clears packs of monsters

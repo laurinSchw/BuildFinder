@@ -103,7 +103,8 @@ Everybody plays differently, so nothing about taste is fixed. Your browser remem
 | Use unique items | Off: only rare items | On |
 | Only uniques that are easy to buy | Off: also those that hardly anybody sells | On |
 | How thorough | Quick, Normal or Deep. Deeper takes longer and usually finds more | Normal |
-| Enemy | Pinnacle boss, Uber boss or normal monsters | Pinnacle boss |
+| What the build is for | Bosses, or [maps](#builds-for-maps): then how fast it clears packs of monsters counts | Bosses |
+| Enemy | Pinnacle boss, Uber boss or normal monsters. For maps always normal monsters | Pinnacle boss |
 | What matters more | Damage, survival, or both balanced | Balanced |
 | Effective HP | A build below this loses many points | 20,000 at level 90, less before |
 | Fire, cold and lightning resistance | The same for resistances | 75 %, the normal maximum |
@@ -113,6 +114,12 @@ Everybody plays differently, so nothing about taste is fixed. Your browser remem
 | Time spent dodging | For the cautious DPS | 30 % |
 | Uniques you do not want | Names, separated by commas | None |
 | Class | One ascendancy, all of a class, or all classes | Your choice |
+
+### Builds for maps
+
+Against a boss only the damage to one enemy counts. With **What the build is for** on **Maps** the search looks for builds that clear packs quickly, so area, projectiles, chaining, attack speed and movement speed are worth something too. The number is then called **Useful DPS in maps**: the life that monsters in packs really lose per second, with the way to the next pack. Damage beyond the life of a monster is lost, so it is much smaller than DPS to a boss and cannot be compared with it. The guide also says how many seconds a pack takes, how many monsters one use hits and what a single monster suffers.
+
+The packs are simple and estimated: 12 equal monsters, now and then a rare one. Loot, map modifiers and explosions of heralds or dying monsters do not count. On the command line it is `--for maps`.
 
 ## If something does not work
 
@@ -203,7 +210,7 @@ py -3 -m buildfinder measure build.txt
 3. For these, it tears out a part or forces something in (a unique, a keystone, a buff, another weapon) and fits the rest around it again. The best build so far is always kept.
 4. At the end it goes through every slot, support, aura and passive of the best build in order, until nothing gets better.
 
-A build scores its damage times the square root of its effective HP. If damage or survival matters more to you, effective HP counts less or more. Missing attributes cost points, and so does every point below the minimum values from the [options](#options). A build that misses one of them says so at the top.
+A build scores its damage, or for maps its useful DPS, times the square root of its effective HP. If damage or survival matters more to you, effective HP counts less or more. Missing attributes cost points, and so does every point below the minimum values from the [options](#options). A build that misses one of them says so at the top.
 
 ## For developers
 
@@ -224,6 +231,7 @@ The first command checks everything against a small made-up game whose best solu
 | `model.py` | A build as an immutable value |
 | `treegraph.py` | Paths and connections in the passive tree |
 | `realism.py` | Rules against numbers that cannot be reached in the game |
+| `packs.py` | How fast a build clears packs of monsters, for maps |
 | `evaluator.py` | Scores builds, remembers results, uses several processes |
 | `prices.py` | Fetches the prices from poe.ninja, for each league |
 | `money.py` | What a whole build costs, with the estimate for rare items |

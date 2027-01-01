@@ -99,6 +99,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 | `model.py` | Ein Build als unveränderlicher Wert |
 | `treegraph.py` | Wege und Zusammenhang im Passivbaum |
 | `realism.py` | Regeln gegen Zahlen, die im Spiel nicht erreichbar sind |
+| `packs.py` | Wie schnell ein Build Gruppen von Monstern tötet, für Maps |
 | `evaluator.py` | Bewertet Builds, merkt sich Ergebnisse, nutzt mehrere Prozesse |
 | `prices.py` | Holt die Preise von poe.ninja und trägt sie in die Spieldaten ein |
 | `money.py` | Was ein ganzer Build kostet, mit der Schätzung für seltene Items |
@@ -120,7 +121,7 @@ Der erste Befehl prüft alles am kleinen erfundenen Spiel, dessen beste Lösung 
 3. Bei den Finalisten wird ein Teil herausgerissen oder etwas erzwungen (Unique, Keystone, Buff, andere Waffe) und der Rest darum herum neu angepasst. Am Anfang darf er von einem etwas schwächeren Build aus weitersuchen, der beste bleibt immer gespeichert.
 4. Zum Schluss geht er beim besten Build der Reihe nach durch alle Plätze, Supports, Auren und Passives, bis nichts mehr besser wird.
 
-Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Wem Schaden oder Überleben wichtiger ist, stellt das ein. Fehlende Attribute kosten Punkte, ebenso jeder Punkt unter den Mindestwerten. Die sind alle wählbar, voreingestellt sind:
+Die Wertung ist Schaden mal Wurzel aus effektivem Leben. Mit `--for maps` zählt statt des Schadens an einem Boss, wie viel Leben Gruppen von Monstern pro Sekunde wirklich verlieren, der Weg zur nächsten Gruppe eingerechnet. Wem Schaden oder Überleben wichtiger ist, stellt das ein. Fehlende Attribute kosten Punkte, ebenso jeder Punkt unter den Mindestwerten. Die sind alle wählbar, voreingestellt sind:
 
 - **Feuer, Kälte und Blitz:** 75 %, das normale Maximum.
 - **Chaosresistenz:** 0 %.

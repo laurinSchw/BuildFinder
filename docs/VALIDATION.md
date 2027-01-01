@@ -308,3 +308,26 @@ Quick searches with the same settings as above, except that every elemental resi
 - **The build of the Smith of Kitava was refused.** The search had put affixes on the normal body armour, and the rule check, which shares no code with
   the search, found it. That is corrected and has a test.
 - **The old winners measured with the new rules** have the same damage as before. What the others gained is something the search could not use until now.
+
+## Builds for maps
+
+The option **Maps** counts how fast a build clears packs, see [PROBLEMS.md](PROBLEMS.md) for the packs. The finished builds of the guides, all of
+them made for a boss, measured both ways:
+
+| Build | DPS to a boss | Seconds for a pack | Monsters that one use hits, of 12 |
+|---|---|---|---|
+| Infernal Hound with a swarm and archers | 408k | 2.5 | 1 by each of 25 attacks per second |
+| Vaal Guards | 596k | 2.6 | 1.7 |
+| Lightning Arrow | 121k | 2.7 | 8.8 |
+| Flameblast | 7.9M | 3.3 | 12 |
+| Ice Nova | 273k | 4.3 | 10 |
+| Viper Strike | 2.2M | 5.1 | 2.2 |
+| Comet | 3.3M | 9.6 | 5.2 |
+| Boneshatter | 29k | 11.1 | 1.9 |
+| Tornado with Hourglass | 165k | 14.7, most of it waiting | 8.8 |
+
+The order looks plausible, apart from two: Flameblast is held until it is full although a tenth of it would do, and
+Boneshatter is an old and weak build. Nobody has measured a real map with a clock.
+
+Two short searches for Lightning Arrow, Deadeye, equally long: the one for maps needs 2.1 seconds for a pack and deals 32k to a boss, the one for
+a boss needs 2.7 seconds and deals 108k.

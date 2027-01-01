@@ -75,6 +75,7 @@ A mechanic counts as done when the search can pick it, the independent rule chec
 | Curses by hand | They cost time and mana, again each time they run out |
 | Blasphemy | One curse as an aura, for Spirit instead of time |
 | Rewards of the campaign with a choice | The better choice for the build |
+| Packs of monsters, for builds for maps | Area, projectiles, chains, pierce, forks and strikes decide how many monsters a use hits. Damage beyond their life is lost, and the way to the next pack takes time. See [PROBLEMS.md](PROBLEMS.md) |
 
 ## Still missing
 

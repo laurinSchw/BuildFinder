@@ -34,7 +34,7 @@ def boot(pob: Path) -> Lua:
     if lua.run("return __mainObject__.promptMsg or ''"):
         raise LuaError(lua.run("return __mainObject__.promptMsg"))
     lua.run("newBuild()", "new build")
-    for part in ("ascended.lua", "bridge.lua"):
+    for part in ("ascended.lua", "reach.lua", "bridge.lua"):
         lua.run(Path(__file__).with_name(part).read_text(encoding="utf-8"), part)
     return lua
 

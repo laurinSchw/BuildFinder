@@ -27,8 +27,9 @@ STATES = ("waiting", "running", "done", "stopped", "failed", "interrupted")
 
 
 FOCUS = {"damage": 0.25, "balanced": 0.5, "survival": 1.0}        # how much effective HP counts beside damage
+PURPOSES = ("boss", "maps")
 # What a search asks for beside skill, level and class. The same for a new build and for improving one.
-SHARED = ("effort", "enemy", "budget", "seed", "price", "good", "uniques", "listed", "min_resist", "min_chaos", "min_ehp", "focus", "total", "league")
+SHARED = ("effort", "enemy", "budget", "seed", "price", "good", "uniques", "listed", "min_resist", "min_chaos", "min_ehp", "focus", "purpose", "total", "league")
 
 
 def usual_ehp(level: int) -> int:
@@ -43,6 +44,7 @@ class Request:
     ascendancies: tuple[str, ...] = ()
     effort: str = "normal"
     enemy: str = "Pinnacle"
+    purpose: str = "boss"               # boss | maps. For maps the enemies are ordinary monsters, whatever enemy says
     budget: str = "medium"
     banned: tuple[str, ...] = ()
     seed: int = 0
@@ -106,6 +108,7 @@ class Request:
             level=number("level", 20, 100, 90), ascendancies=names("ascendancies"),
             effort=one_of("effort", ("quick", "normal", "deep"), "normal"),
             enemy=one_of("enemy", ("Pinnacle", "Uber", "None"), "Pinnacle"),
+            purpose=one_of("purpose", PURPOSES, "boss"),
             budget=one_of("budget", ("cheap", "medium", "high", "any", "none"), "medium"),
             banned=names("banned"), seed=number("seed", 0, 10 ** 6, 0),
             price=number("price", 0, 1_000_000, None, float), good=number("good", 0, 5, None),
@@ -123,7 +126,7 @@ class Request:
         return request
 
     def goal(self) -> Goal:
-        return Goal(enemy=self.enemy, budget=self.budget, banned=frozenset(self.banned), price=self.price, good=self.good,
+        return Goal(enemy="None" if self.purpose == "maps" else self.enemy, purpose=self.purpose, budget=self.budget, banned=frozenset(self.banned), price=self.price, good=self.good,
                     uniques=self.uniques, listed=self.listed, min_resist=self.min_resist, must_resist=self.min_resist,
                     min_chaos_resist=self.min_chaos, weight=FOCUS[self.focus], total=self.total,
                     min_ehp=usual_ehp(self.level) if self.min_ehp is None else self.min_ehp)

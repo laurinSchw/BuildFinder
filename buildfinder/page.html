@@ -91,7 +91,8 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
       <label class="tick"><input type="checkbox" id="uniques" checked> Use unique items</label>
       <label class="tick"><input type="checkbox" id="listed" checked> Only uniques that are easy to buy</label>
       <label>How thorough<select id="effort"><option value="quick">Quick</option><option value="normal" selected>Normal</option><option value="deep">Deep</option></select></label>
-      <label>Enemy<select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
+      <label>What the build is for<select id="purpose"><option value="boss" selected>Bosses</option><option value="maps">Maps, clearing packs of monsters</option></select></label>
+      <label id="enemyBox">Enemy<select id="enemy"><option value="Pinnacle">Pinnacle boss</option><option value="Uber">Uber boss</option><option value="None">Normal monsters</option></select></label>
       <label>What matters more<select id="focus"><option value="damage">Damage</option><option value="balanced" selected>Balanced</option><option value="survival">Survival</option></select></label>
       <label>At least this much effective HP<input type="number" id="min_ehp" min="0" max="200000" step="1" placeholder="20000 at level 90, less before"></label>
       <label>At least this fire, cold and lightning resistance, %<input type="number" id="min_resist" min="0" max="75" value="75" required></label>
@@ -111,7 +112,7 @@ canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: 
   <div id="progress" hidden><h1 id="what"></h1><p id="state" class="soft"></p><ol id="log" aria-live="polite"></ol><button id="stop">Stop the search</button></div>
   <div id="build" hidden>
     <div id="top"><div class="who"><strong id="name"></strong><div id="who" class="soft small"></div></div>
-      <div class="number"><span>DPS</span><strong id="dps"></strong></div><div class="number" id="cautious" title="With cheap items, and with time spent dodging. The notes tell more."><span>Cautious DPS</span><strong id="cautiousDps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
+      <div class="number"><span id="unit">DPS</span><strong id="dps"></strong></div><div class="number" id="cautious" title="With cheap items, and with time spent dodging. The notes tell more."><span>Cautious DPS</span><strong id="cautiousDps"></strong></div><div class="number"><span>Effective HP</span><strong id="ehp"></strong></div>
       <button id="save" aria-pressed="false">Save</button><button id="copy">Copy import code</button><button id="copyCheap" title="The same build with cheap items">Copy cheap version</button></div>
     <div id="warn" class="bad" hidden></div>
     <div id="parts"><section id="steps" aria-label="What to change" tabindex="0" hidden></section><div id="view">
@@ -133,6 +134,7 @@ const words = { waiting: "waiting for its turn", running: "searching", done: "",
 const short = v => v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : String(Math.round(v || 0));
 const improved = job => job.request.kind === "improve";
 const title = job => improved(job) ? "Your " + (job.request.skill || "build") : job.request.skill;
+const inMaps = purpose => purpose === "maps", unit = job => inMaps(job.request.purpose) ? "useful DPS in maps" : "DPS";
 const busy = job => job.state === "running" || job.state === "waiting";
 
 async function api(path, body) {
@@ -185,11 +187,11 @@ function choose() {
 }
 $("way").onchange = choose; choose();
 /* -- options: kept in this browser, a search only gets what it needs -- */
-const settings = ["level", "budget", "price", "uniques", "listed", "effort", "enemy", "focus", "min_ehp", "min_resist", "min_chaos", "good", "dodging", "banned", "total", "league"];
+const settings = ["level", "budget", "price", "uniques", "listed", "effort", "purpose", "enemy", "focus", "min_ehp", "min_resist", "min_chaos", "good", "dodging", "banned", "total", "league"];
 const held = e => e.type === "checkbox" ? e.checked : e.value, usual = Object.fromEntries(settings.map(id => [id, held($(id))]));
 function fill(values) {
   for (const id of settings) if (id in values) $(id)[$(id).type === "checkbox" ? "checked" : "value"] = values[id];
-  $("priceBox").hidden = $("budget").value !== "own";
+  $("priceBox").hidden = $("budget").value !== "own"; $("enemyBox").hidden = inMaps($("purpose").value);
 }
 fill(memory.get("options", {}));
 $("form").addEventListener("change", () => { fill({}); memory.set("options", Object.fromEntries(settings.map(id => [id, held($(id))]))); });
@@ -197,7 +199,7 @@ $("reset").onclick = () => { fill(usual); memory.set("options", {}); estimate();
 const whole = id => $(id).value === "" ? null : Math.round(Number($(id).value));
 function options() {
   const own = $("budget").value === "own";
-  return { effort: $("effort").value, enemy: $("enemy").value, budget: own ? "medium" : $("budget").value, price: own ? Number($("price").value) : null,
+  return { effort: $("effort").value, purpose: $("purpose").value, enemy: $("enemy").value, budget: own ? "medium" : $("budget").value, price: own ? Number($("price").value) : null,
     good: whole("good"), uniques: $("uniques").checked, listed: $("listed").checked, focus: $("focus").value,
     min_ehp: whole("min_ehp"), min_resist: whole("min_resist"), min_chaos: whole("min_chaos"),
     total: $("total").value === "" ? null : Number($("total").value), league: $("league").value };
@@ -226,9 +228,9 @@ const better = job => job.dps !== job.start_dps || job.ehp !== job.start_ehp;
 const change = (from, to) => from === undefined || short(from) === short(to) ? short(to) : `${short(from)} \u2192 ${short(to)}`;
 function summary(job) {
   const state = words[job.state], after = state && ", " + state;
-  if (!improved(job)) return job.dps ? `${job.ascendancy} ${job.request.level}, ${short(job.dps)} DPS` + after : `Level ${job.request.level}, ${state}`;
+  if (!improved(job)) return job.dps ? `${job.ascendancy} ${job.request.level}, ${short(job.dps)} ${unit(job)}` + after : `Level ${job.request.level}, ${state}`;
   if (!job.dps) return state;
-  return `${change(job.start_dps, job.dps)} DPS, ${change(job.start_ehp, job.ehp)} effective HP` + (better(job) ? "" : ", as before") + after;
+  return `${change(job.start_dps, job.dps)} ${unit(job)}, ${change(job.start_ehp, job.ehp)} effective HP` + (better(job) ? "" : ", as before") + after;
 }
 function row(job) {
   const item = make("li"), b = make("button"), line = make("div");
@@ -274,7 +276,7 @@ function copies(button, label, code) {
 let tree = null, view = null;
 async function show(job) {
   $("name").textContent = title(job); $("who").textContent = `${job.ascendancy || "No ascendancy"}, level ${job.request.level}` + (improved(job) && better(job) ? ", with all changes" : "");
-  $("dps").textContent = change(job.start_dps, job.dps); $("ehp").textContent = change(job.start_ehp, job.ehp);
+  $("unit").textContent = unit(job)[0].toUpperCase() + unit(job).slice(1); $("dps").textContent = change(job.start_dps, job.dps); $("ehp").textContent = change(job.start_ehp, job.ehp);
   $("cautious").hidden = !job.cautious; $("cautiousDps").textContent = job.cautious ? short(job.cautious.dps) : "";
   $("steps").hidden = !improved(job); $("steps").replaceChildren(); $("legend").hidden = true;
   const changes = improved(job) ? api(`/api/jobs/${job.id}/steps`) : null; if (changes) steps(job, changes);
@@ -336,7 +338,7 @@ async function steps(job, changes) {
   box.replaceChildren(make("h2", "What to change"), make("p", early + "Best first. Each gain comes on top of the changes above it.", "soft"), ...notice, all);
 }
 function stats(job) {
-  const more = view.dps > 1.02 * job.dps ? [make("p", `These are Path of Building's own values. It shows ${short(view.dps)} DPS, we count ${short(job.dps)}, because a player cannot keep all of it up.`, "soft")] : [];
+  const more = inMaps(job.request.purpose) ? [make("p", `These are Path of Building's own values for one monster that stays alive. We count how fast packs die, the notes tell more.`, "soft")] : view.dps > 1.02 * job.dps ? [make("p", `These are Path of Building's own values. It shows ${short(view.dps)} DPS, we count ${short(job.dps)}, because a player cannot keep all of it up.`, "soft")] : [];
   $("stats").replaceChildren(...more, ...view.stats.map(s => {
     const line = make("div"); if (!s.label) { line.className = "gap"; return line; }
     line.append(coloured(make("span"), s.label), coloured(make("span"), s.value)); return line;
